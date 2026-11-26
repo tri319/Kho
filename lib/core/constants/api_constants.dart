@@ -1,0 +1,45 @@
+class ApiConstants {
+  // Kết nối qua cáp USB bằng ADB reverse (adb reverse tcp:5187 tcp:5187)
+  static const String defaultUsbHost = 'http://127.0.0.1:5187';
+  static const String defaultLanHost = 'http://10.12.79.36:5187';
+
+  // Host đang được sử dụng (tự động chuyển đổi giữa USB và Wi-Fi nếu bị đứt kết nối)
+  static String activeHost = defaultUsbHost;
+
+  static const String host = defaultUsbHost;
+  static const String baseUrl = '$defaultUsbHost/api';
+
+  // Auth endpoints
+  static const String loginUrl = '$baseUrl/Auth/Login';
+  static const String registerUrl = '$baseUrl/Auth/Register';
+  static const String googleLoginUrl = '$baseUrl/Auth/GoogleLogin';
+  static const String currentUserUrl = '$baseUrl/Auth/Me';
+  static const String profileUrl = '$baseUrl/Auth/Profile';
+  static const String changePasswordUrl = '$baseUrl/Auth/Password';
+
+  // Users endpoint (Admin only)
+  static const String usersUrl = '$baseUrl/Users';
+
+  // Reports endpoint
+  static const String reportsOverviewUrl = '$baseUrl/Reports/Overview';
+
+  // AI Chatbot & Gemini API Config endpoints
+  static const String chatAskUrl = '$baseUrl/Chat/Ask';
+  static const String chatConfigUrl = '$baseUrl/Chat/Config';
+  static const String chatTestConnectionUrl = '$baseUrl/Chat/TestConnection';
+
+  // Upload endpoint
+  static const String uploadUrl = '$baseUrl/Upload';
+
+  // Google Sign-In Server Client ID (Web Client ID)
+  static const String googleServerClientId = '859134073878-kr4krund30dmhbv4q5oaepjegvt3fgu7.apps.googleusercontent.com';
+
+  /// Chuẩn hóa đường dẫn hình ảnh (local uploads hoặc URL ngoài)
+  static String resolveImageUrl(String? url) {
+    if (url == null || url.isEmpty) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    final currentHost = activeHost;
+    if (url.startsWith('/')) return '$currentHost$url';
+    return '$currentHost/$url';
+  }
+}

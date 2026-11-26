@@ -1,0 +1,127 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/repository_providers.dart';
+import '../../../data/models/order_model.dart';
+import '../../products/providers/product_provider.dart';
+import '../../customers/providers/customer_provider.dart';
+import '../../inventory/providers/inventory_provider.dart';
+
+final orderSearchQueryProvider = NotifierProvider<OrderSearchQueryNotifier, String>(() {
+  return OrderSearchQueryNotifier();
+});
+
+class OrderSearchQueryNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+  void updateQuery(String query) => state = query;
+}
+
+final orderListProvider = AsyncNotifierProvider<OrderListNotifier, List<OrderModel>>(() {
+  return OrderListNotifier();
+});
+
+class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
+  @override
+  Future<List<OrderModel>> build() async {
+    return _loadOrders();
+  }
+
+  Future<List<OrderModel>> _loadOrders() async {
+    final repo = ref.read(orderRepositoryProvider);
+    return await repo.getAllOrders();
+  }
+
+  Future<int> createOrder(OrderModel order, List<OrderItemModel> items) async {
+    state = const AsyncValue.loading();
+    try {
+      final repo = ref.read(orderRepositoryProvider);
+      final newOrderId = await repo.insertOrder(order, items);
+      
+      // Làm mới sản phẩm, khách hàng và lịch sử kho tự động
+      ref.invalidate(productListProvider);
+      ref.invalidate(customerListProvider);
+      ref.invalidate(inventoryListProvider);
+      ref.invalidate(voucherListProvider);
+
+      final orders = await _loadOrders();
+      state = AsyncValue.data(orders);
+      return newOrderId;
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+      rethrow;
+    }
+  }
+
+  Future<OrderModel> updateOrderPayment(
+    int orderId,
+    double paidAmount, {
+    String? status,
+    String? deliveryProofImageUrl,
+    double? deliveryLatitude,
+    double? deliveryLongitude,
+    double? deliveryAccuracyMeters,
+    String? deliveryAddressNote,
+  }) async {
+    try {
+      final repo = ref.read(orderRepositoryProvider);
+      final updated = await repo.updateOrderPayment(
+        orderId,
+        paidAmount,
+        status: status,
+        deliveryProofImageUrl: deliveryProofImageUrl,
+        deliveryLatitude: deliveryLatitude,
+        deliveryLongitude: deliveryLongitude,
+        deliveryAccuracyMeters: deliveryAccuracyMeters,
+        deliveryAddressNote: deliveryAddressNote,
+      );
+      if (status != null) {
+        ref.invalidate(productListProvider);
+        ref.invalidate(customerListProvider);
+        ref.invalidate(inventoryListProvider);
+        ref.invalidate(voucherListProvider);
+      }
+      final orders = await _loadOrders();
+      state = AsyncValue.data(orders);
+      return updated;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> deleteOrder(int orderId) async {
+    state = const AsyncValue.loading();
+    try {
+      final repo = ref.read(orderRepositoryProvider);
+      await repo.deleteOrder(orderId);
+
+      // Làm mới tồn kho và doanh số khách hàng sau khi hủy đơn
+      ref.invalidate(productListProvider);
+      ref.invalidate(customerListProvider);
+      ref.invalidate(inventoryListProvider);
+      ref.invalidate(voucherListProvider);
+
+      final orders = await _loadOrders();
+      state = AsyncValue.data(orders);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+      rethrow;
+    }
+  }
+
+  void refresh() {
+    state = const AsyncValue.loading();
+    ref.invalidateSelf();
+  }
+}
+
+final filteredOrdersProvider = Provider<AsyncValue<List<OrderModel>>>((ref) {
+  final state = ref.watch(orderListProvider);
+  final query = ref.watch(orderSearchQueryProvider).toLowerCase();
+
+  return state.whenData((orders) {
+    if (query.isEmpty) return orders;
+    return orders.where((order) {
+      return order.status.toLowerCase().contains(query) ||
+             (order.id.toString() == query);
+    }).toList();
+  });
+});
