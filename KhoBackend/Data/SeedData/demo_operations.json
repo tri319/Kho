@@ -1,0 +1,1279 @@
+{
+  "restockImports": [
+    {
+      "sku": "MAT-XMHATIEN-50K",
+      "quantity": 300,
+      "daysAgo": 12
+    },
+    {
+      "sku": "MAT-DULUX-5L",
+      "quantity": 50,
+      "daysAgo": 12
+    },
+    {
+      "sku": "TECH-IP15PM",
+      "quantity": 15,
+      "daysAgo": 12
+    },
+    {
+      "sku": "TECH-LOGI-MX3S",
+      "quantity": 25,
+      "daysAgo": 12
+    },
+    {
+      "sku": "AUD-AIRPODS-P2",
+      "quantity": 20,
+      "daysAgo": 12
+    },
+    {
+      "sku": "STA-DOUBLEA-70G",
+      "quantity": 80,
+      "daysAgo": 12
+    },
+    {
+      "sku": "ELEC-RANGDONG-20W",
+      "quantity": 150,
+      "daysAgo": 12
+    }
+  ],
+  "orders": [
+    {
+      "customerIndex": 0,
+      "daysAgo": 0,
+      "hoursAgo": 1,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TECH-IP15PM",
+          "quantity": 1
+        },
+        {
+          "sku": "TECH-LOGI-MX3S",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 1,
+      "daysAgo": 0,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "AUD-AIRPODS-P2",
+          "quantity": 2
+        },
+        {
+          "sku": "AUD-BOSE-FLEX",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 2,
+      "daysAgo": 0,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "MAT-XMHATIEN-50K",
+          "quantity": 100
+        },
+        {
+          "sku": "MAT-DULUX-5L",
+          "quantity": 15
+        },
+        {
+          "sku": "MAT-WEBER-FIX",
+          "quantity": 20
+        }
+      ]
+    },
+    {
+      "customerIndex": 5,
+      "daysAgo": 0,
+      "hoursAgo": 4,
+      "status": "PROCESSING",
+      "items": [
+        {
+          "sku": "HOME-ECOVACS-T20",
+          "quantity": 1
+        },
+        {
+          "sku": "KIT-PHILIPS-AF",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 6,
+      "daysAgo": 0,
+      "hoursAgo": 5,
+      "status": "PENDING",
+      "items": [
+        {
+          "sku": "ELEC-CADIVI-2X25",
+          "quantity": 5
+        },
+        {
+          "sku": "ELEC-PANASONIC-CB",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 11,
+      "daysAgo": 0,
+      "hoursAgo": 6,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-COFFEE-1KG",
+          "quantity": 3
+        },
+        {
+          "sku": "FOOD-TEA-OOLONG",
+          "quantity": 2
+        },
+        {
+          "sku": "STA-NOTEBOOK-A5",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 4,
+      "daysAgo": 1,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TECH-DELL-U27",
+          "quantity": 3
+        },
+        {
+          "sku": "TECH-LOGI-MX3S",
+          "quantity": 5
+        },
+        {
+          "sku": "TECH-KEYCHRON-Q1",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 7,
+      "daysAgo": 1,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "KIT-BOSCH-PPI",
+          "quantity": 1
+        },
+        {
+          "sku": "KIT-DELONGHI-EC",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 8,
+      "daysAgo": 1,
+      "hoursAgo": 8,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "MAT-KOVA-CT11A",
+          "quantity": 8
+        },
+        {
+          "sku": "MAT-DULUX-18L",
+          "quantity": 4
+        },
+        {
+          "sku": "MAT-JOTUN-PUTTY",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 14,
+      "daysAgo": 1,
+      "hoursAgo": 10,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "STA-DOUBLEA-70G",
+          "quantity": 25
+        },
+        {
+          "sku": "STA-KINGJIM-7CM",
+          "quantity": 30
+        },
+        {
+          "sku": "STA-TLONG-PEN20",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 3,
+      "daysAgo": 1,
+      "hoursAgo": 12,
+      "status": "SHIPPED",
+      "items": [
+        {
+          "sku": "AUD-JBL-CHG5",
+          "quantity": 4
+        },
+        {
+          "sku": "AUD-SONY-1000XM5",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 9,
+      "daysAgo": 2,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "NET-ASUS-AX58U",
+          "quantity": 4
+        },
+        {
+          "sku": "NET-AMP-CAT6",
+          "quantity": 3
+        },
+        {
+          "sku": "NET-RUIJIE-POE",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 12,
+      "daysAgo": 2,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TOOL-MAKITA-DHP",
+          "quantity": 3
+        },
+        {
+          "sku": "TOOL-BOSCH-GSR",
+          "quantity": 4
+        },
+        {
+          "sku": "TOOL-STANLEY-BOX",
+          "quantity": 3
+        }
+      ]
+    },
+    {
+      "customerIndex": 15,
+      "daysAgo": 2,
+      "hoursAgo": 7,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FUR-SIHOO-M57",
+          "quantity": 4
+        },
+        {
+          "sku": "FUR-DESK-MOTOR",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 10,
+      "daysAgo": 2,
+      "hoursAgo": 9,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-CASHEW-SALT",
+          "quantity": 10
+        },
+        {
+          "sku": "FOOD-HONEY-1L",
+          "quantity": 5
+        },
+        {
+          "sku": "FOOD-MILK-NUT12",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "customerIndex": 13,
+      "daysAgo": 2,
+      "hoursAgo": 11,
+      "status": "PENDING",
+      "items": [
+        {
+          "sku": "SEC-HIK-4K",
+          "quantity": 6
+        },
+        {
+          "sku": "SEC-HIK-NVR8",
+          "quantity": 1
+        },
+        {
+          "sku": "SEC-WD-PURPLE4T",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 2,
+      "daysAgo": 3,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "MAT-HOAPHAT-D10",
+          "quantity": 10
+        },
+        {
+          "sku": "MAT-DONGTAM-60",
+          "quantity": 25
+        },
+        {
+          "sku": "MAT-SIKA-LATEX",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "customerIndex": 6,
+      "daysAgo": 3,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "ELEC-SOLAR-200W",
+          "quantity": 4
+        },
+        {
+          "sku": "ELEC-DUHAL-PANEL",
+          "quantity": 8
+        },
+        {
+          "sku": "ELEC-SCHNEIDER-SW",
+          "quantity": 15
+        }
+      ]
+    },
+    {
+      "customerIndex": 16,
+      "daysAgo": 3,
+      "hoursAgo": 8,
+      "status": "CANCELLED",
+      "items": [
+        {
+          "sku": "HOME-DYSON-HP09",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 17,
+      "daysAgo": 3,
+      "hoursAgo": 10,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "KIT-ZOJIRUSHI-18",
+          "quantity": 1
+        },
+        {
+          "sku": "KIT-HUROM-H200",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 4,
+      "daysAgo": 4,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TECH-MAC-M3",
+          "quantity": 2
+        },
+        {
+          "sku": "TECH-IPAD-AIR",
+          "quantity": 2
+        },
+        {
+          "sku": "TECH-ANKER-HUB",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "customerIndex": 18,
+      "daysAgo": 4,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "AUD-MARSHALL-ST3",
+          "quantity": 1
+        },
+        {
+          "sku": "AUD-SENN-HD600",
+          "quantity": 1
+        },
+        {
+          "sku": "KIT-VITAMIX-E310",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 19,
+      "daysAgo": 4,
+      "hoursAgo": 7,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "HOME-SHARP-D20A",
+          "quantity": 2
+        },
+        {
+          "sku": "HOME-PHILIPS-GC",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 20,
+      "daysAgo": 4,
+      "hoursAgo": 9,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-COFFEE-1KG",
+          "quantity": 15
+        },
+        {
+          "sku": "FOOD-MILK-NUT12",
+          "quantity": 8
+        }
+      ]
+    },
+    {
+      "customerIndex": 21,
+      "daysAgo": 5,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "SEC-KAADAS-K9",
+          "quantity": 2
+        },
+        {
+          "sku": "SEC-EZVIZ-DB2",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 22,
+      "daysAgo": 5,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FUR-RACK-4TIER",
+          "quantity": 4
+        },
+        {
+          "sku": "FUR-TROLLEY-150",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 23,
+      "daysAgo": 5,
+      "hoursAgo": 8,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "STA-CASIO-580VN",
+          "quantity": 5
+        },
+        {
+          "sku": "STA-DELI-SHEET",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 8,
+      "daysAgo": 5,
+      "hoursAgo": 11,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "MAT-XMHATIEN-50K",
+          "quantity": 150
+        },
+        {
+          "sku": "MAT-WEBER-FIX",
+          "quantity": 30
+        }
+      ]
+    },
+    {
+      "customerIndex": 0,
+      "daysAgo": 6,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "HOME-DYSON-HP09",
+          "quantity": 1
+        },
+        {
+          "sku": "HOME-DYSON-HD08",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 1,
+      "daysAgo": 6,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "AUD-SHURE-SM7B",
+          "quantity": 1
+        },
+        {
+          "sku": "AUD-HYPERX-C3",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 5,
+      "daysAgo": 6,
+      "hoursAgo": 6,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "KIT-BOSCH-SMS4",
+          "quantity": 1
+        },
+        {
+          "sku": "KIT-ELMICH-5SET",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 24,
+      "daysAgo": 6,
+      "hoursAgo": 9,
+      "status": "SHIPPED",
+      "items": [
+        {
+          "sku": "NET-DRAYTEK-2926",
+          "quantity": 2
+        },
+        {
+          "sku": "NET-AMP-CAT6",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "customerIndex": 25,
+      "daysAgo": 7,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FUR-LOCKER-6DOOR",
+          "quantity": 2
+        },
+        {
+          "sku": "FUR-CHAIR-OFFICE",
+          "quantity": 6
+        }
+      ]
+    },
+    {
+      "customerIndex": 26,
+      "daysAgo": 7,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "ELEC-RANGDONG-20W",
+          "quantity": 50
+        },
+        {
+          "sku": "ELEC-PANASONIC-CB",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "customerIndex": 27,
+      "daysAgo": 8,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "AUD-DALTON-15G",
+          "quantity": 2
+        },
+        {
+          "sku": "AUD-SAMSUNG-Q990",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 28,
+      "daysAgo": 8,
+      "hoursAgo": 6,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "ELEC-KINGLED-12W",
+          "quantity": 10
+        },
+        {
+          "sku": "ELEC-DUHAL-PANEL",
+          "quantity": 6
+        }
+      ]
+    },
+    {
+      "customerIndex": 29,
+      "daysAgo": 9,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TECH-SSD-990PRO",
+          "quantity": 4
+        },
+        {
+          "sku": "TECH-RAM-FURY32",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "customerIndex": 30,
+      "daysAgo": 9,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "SEC-DAHUA-2MP",
+          "quantity": 8
+        },
+        {
+          "sku": "SEC-CABLE-RG59",
+          "quantity": 4
+        },
+        {
+          "sku": "SEC-POWER-12V10",
+          "quantity": 3
+        }
+      ]
+    },
+    {
+      "customerIndex": 31,
+      "daysAgo": 9,
+      "hoursAgo": 8,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "HOME-XIAOMI-TOW",
+          "quantity": 4
+        },
+        {
+          "sku": "HOME-COWAY-1009",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 32,
+      "daysAgo": 10,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-GRANOLA-500",
+          "quantity": 15
+        },
+        {
+          "sku": "FOOD-MAROU-85",
+          "quantity": 20
+        }
+      ]
+    },
+    {
+      "customerIndex": 33,
+      "daysAgo": 10,
+      "hoursAgo": 6,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TOOL-TOTAL-HEX",
+          "quantity": 8
+        },
+        {
+          "sku": "TOOL-TAJIMA-75M",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 34,
+      "daysAgo": 10,
+      "hoursAgo": 9,
+      "status": "CANCELLED",
+      "items": [
+        {
+          "sku": "TECH-ASUS-240HZ",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 2,
+      "daysAgo": 11,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "MAT-XMHATIEN-50K",
+          "quantity": 120
+        },
+        {
+          "sku": "MAT-HOAPHAT-D10",
+          "quantity": 8
+        }
+      ]
+    },
+    {
+      "customerIndex": 4,
+      "daysAgo": 12,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TECH-IP15PM",
+          "quantity": 2
+        },
+        {
+          "sku": "TECH-MAC-M3",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 7,
+      "daysAgo": 12,
+      "hoursAgo": 7,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "ELEC-CADIVI-2X25",
+          "quantity": 8
+        },
+        {
+          "sku": "ELEC-BINHMINH-27",
+          "quantity": 20
+        }
+      ]
+    },
+    {
+      "customerIndex": 9,
+      "daysAgo": 13,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "NET-TPLINK-EAP",
+          "quantity": 4
+        },
+        {
+          "sku": "NET-RJ45-GOLD",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "customerIndex": 12,
+      "daysAgo": 13,
+      "hoursAgo": 6,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TOOL-MAKITA-9553",
+          "quantity": 4
+        },
+        {
+          "sku": "TOOL-BOSCH-DRILL",
+          "quantity": 6
+        }
+      ]
+    },
+    {
+      "customerIndex": 14,
+      "daysAgo": 14,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "STA-HP-TONER85A",
+          "quantity": 3
+        },
+        {
+          "sku": "STA-DOUBLEA-70G",
+          "quantity": 20
+        }
+      ]
+    },
+    {
+      "customerIndex": 15,
+      "daysAgo": 14,
+      "hoursAgo": 8,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FUR-MEETING-24",
+          "quantity": 1
+        },
+        {
+          "sku": "FUR-CHAIR-OFFICE",
+          "quantity": 8
+        }
+      ]
+    },
+    {
+      "customerIndex": 20,
+      "daysAgo": 15,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-COFFEE-1KG",
+          "quantity": 10
+        },
+        {
+          "sku": "FOOD-TEA-OOLONG",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "customerIndex": 3,
+      "daysAgo": 15,
+      "hoursAgo": 9,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "AUD-AIRPODS-P2",
+          "quantity": 3
+        },
+        {
+          "sku": "AUD-JBL-CHG5",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 6,
+      "daysAgo": 16,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TOOL-YQK-300",
+          "quantity": 2
+        },
+        {
+          "sku": "TOOL-SCREW-BOX",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 8,
+      "daysAgo": 16,
+      "hoursAgo": 7,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "MAT-DULUX-5L",
+          "quantity": 20
+        },
+        {
+          "sku": "MAT-KOVA-CT11A",
+          "quantity": 5
+        }
+      ]
+    },
+    {
+      "customerIndex": 10,
+      "daysAgo": 17,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-MONSTER-24",
+          "quantity": 8
+        },
+        {
+          "sku": "FOOD-JUICE-APPLE",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "customerIndex": 21,
+      "daysAgo": 17,
+      "hoursAgo": 8,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "SEC-TUYA-ALARM",
+          "quantity": 2
+        },
+        {
+          "sku": "SEC-SMOKE-ZIG",
+          "quantity": 6
+        }
+      ]
+    },
+    {
+      "customerIndex": 25,
+      "daysAgo": 18,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FUR-PLASTIC-BIN",
+          "quantity": 40
+        },
+        {
+          "sku": "FUR-PALLET-HEAVY",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 2,
+      "daysAgo": 19,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "MAT-XMHATIEN-50K",
+          "quantity": 100
+        },
+        {
+          "sku": "MAT-WEBER-FIX",
+          "quantity": 25
+        }
+      ]
+    },
+    {
+      "customerIndex": 4,
+      "daysAgo": 20,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TECH-DELL-U27",
+          "quantity": 2
+        },
+        {
+          "sku": "TECH-LOGI-MX3S",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "customerIndex": 1,
+      "daysAgo": 21,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "AUD-SONY-1000XM5",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 7,
+      "daysAgo": 22,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "ELEC-RANGDONG-20W",
+          "quantity": 40
+        },
+        {
+          "sku": "ELEC-MIHA-VALVE",
+          "quantity": 15
+        }
+      ]
+    },
+    {
+      "customerIndex": 9,
+      "daysAgo": 23,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "NET-AMP-CAT6",
+          "quantity": 2
+        },
+        {
+          "sku": "NET-RACK-6U",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 12,
+      "daysAgo": 24,
+      "hoursAgo": 6,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "TOOL-DEWALT-SAW",
+          "quantity": 2
+        },
+        {
+          "sku": "TOOL-MAKITA-DHP",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 14,
+      "daysAgo": 25,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "STA-POSTIT-3M",
+          "quantity": 20
+        },
+        {
+          "sku": "STA-TAPE-CLEAR6",
+          "quantity": 8
+        }
+      ]
+    },
+    {
+      "customerIndex": 16,
+      "daysAgo": 26,
+      "hoursAgo": 4,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "KIT-INSTANT-6L",
+          "quantity": 2
+        },
+        {
+          "sku": "KIT-TOSHIBA-24L",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 20,
+      "daysAgo": 27,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-BIRDNEST-50",
+          "quantity": 2
+        },
+        {
+          "sku": "FOOD-HONEY-1L",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "customerIndex": 22,
+      "daysAgo": 28,
+      "hoursAgo": 5,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FUR-SIHOO-M57",
+          "quantity": 2
+        },
+        {
+          "sku": "FUR-LAMP-LEDDESK",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "customerIndex": 24,
+      "daysAgo": 29,
+      "hoursAgo": 2,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "NET-ASUS-AX58U",
+          "quantity": 2
+        },
+        {
+          "sku": "NET-UGREEN-3M",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 26,
+      "daysAgo": 29,
+      "hoursAgo": 7,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "ELEC-NANO-TAPE",
+          "quantity": 10
+        },
+        {
+          "sku": "ELEC-SCHNEIDER-SW",
+          "quantity": 12
+        }
+      ]
+    },
+    {
+      "customerIndex": 28,
+      "daysAgo": 30,
+      "hoursAgo": 3,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "AUD-MARSHALL-ST3",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "customerIndex": 30,
+      "daysAgo": 30,
+      "hoursAgo": 6,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "SEC-HIK-4K",
+          "quantity": 4
+        },
+        {
+          "sku": "SEC-WD-PURPLE4T",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "customerIndex": 32,
+      "daysAgo": 30,
+      "hoursAgo": 8,
+      "status": "COMPLETED",
+      "items": [
+        {
+          "sku": "FOOD-CASHEW-SALT",
+          "quantity": 8
+        },
+        {
+          "sku": "FOOD-MAROU-85",
+          "quantity": 10
+        }
+      ]
+    },
+    {
+      "customerIndex": 11,
+      "daysAgo": 30,
+      "hoursAgo": 10,
+      "status": "CANCELLED",
+      "items": [
+        {
+          "sku": "TECH-IPAD-AIR",
+          "quantity": 1
+        }
+      ]
+    }
+  ],
+  "adjustments": [
+    {
+      "sku": "MAT-XMHATIEN-50K",
+      "diffQuantity": -10,
+      "daysAgo": 3,
+      "note": "Biên bản kiểm kê định kỳ kho #KK-01 - Hao hụt rách bao bì khi bốc xếp"
+    },
+    {
+      "sku": "TECH-LOGI-MX3S",
+      "diffQuantity": 2,
+      "daysAgo": 4,
+      "note": "Biên bản kiểm kê #KK-02 - Thừa thực tế chuột bảo hành đối chiếu hãng"
+    },
+    {
+      "sku": "ELEC-RANGDONG-20W",
+      "diffQuantity": -4,
+      "daysAgo": 5,
+      "note": "Biên bản kiểm kê #KK-03 - Bể vỡ bóng đèn trong quá trình vận chuyển"
+    },
+    {
+      "sku": "NET-AMP-CAT6",
+      "diffQuantity": 1,
+      "daysAgo": 7,
+      "note": "Biên bản kiểm kê #KK-04 - Thừa thực tế 1 thùng cáp mạng đối chiếu kiểm đếm"
+    },
+    {
+      "sku": "TECH-DELL-U27",
+      "diffQuantity": -1,
+      "daysAgo": 9,
+      "note": "Biên bản kiểm kê #KK-05 - Đổi trả hàng bảo hành màn hình lỗi điểm chết"
+    },
+    {
+      "sku": "MAT-DULUX-5L",
+      "diffQuantity": -2,
+      "daysAgo": 11,
+      "note": "Biên bản #KK-06 - Xuất mẫu thử nghiệm cho nhà thầu Hòa Bình kiểm định"
+    },
+    {
+      "sku": "STA-DOUBLEA-70G",
+      "diffQuantity": 5,
+      "daysAgo": 14,
+      "note": "Biên bản #KK-07 - Nhà cung cấp giao bù 5 thùng giấy in đợt khuyến mãi"
+    },
+    {
+      "sku": "FOOD-BIRDNEST-50",
+      "diffQuantity": -1,
+      "daysAgo": 16,
+      "note": "Biên bản #KK-08 - Hỏng hộp quà yến sào do rơi rớt khi sắp xếp kệ"
+    }
+  ]
+}

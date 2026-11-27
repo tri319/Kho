@@ -11,7 +11,7 @@ namespace KhoBackend
 {
     public class Program
     {
-        public static void Main(string[] args)
+        public static async Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
             builder.WebHost.UseUrls("http://0.0.0.0:5187");
@@ -118,7 +118,7 @@ namespace KhoBackend
                 {
                     var context = services.GetRequiredService<AppDbContext>();
                     bool forceSeed = args.Contains("--reseed") || args.Contains("--seed");
-                    DbInitializer.Initialize(context, forceSeed);
+                    await DbInitializer.InitializeAsync(context, app.Environment, builder.Configuration, forceSeed);
                     if (args.Contains("--seed-only"))
                     {
                         Console.WriteLine("Database re-seeded successfully!");

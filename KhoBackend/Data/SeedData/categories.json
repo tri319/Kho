@@ -1,0 +1,62 @@
+[
+  {
+    "key": "catTech",
+    "name": "Thiết bị Điện tử & Công nghệ",
+    "description": "Điện thoại thông minh, máy tính bảng, màn hình đồ họa, laptop và phụ kiện PC chính hãng"
+  },
+  {
+    "key": "catAudio",
+    "name": "Thiết bị Âm thanh & Phụ kiện",
+    "description": "Loa di động bluetooth, tai nghe chống ồn, microphone chuyên dụng, loa thanh soundbar"
+  },
+  {
+    "key": "catHome",
+    "name": "Điện gia dụng & Đời sống",
+    "description": "Robot hút bụi lau nhà, máy lọc không khí bù ẩm, quạt thông minh, máy hút ẩm gia đình"
+  },
+  {
+    "key": "catKitchen",
+    "name": "Thiết bị Nhà bếp & Tiện ích",
+    "description": "Nồi chiên không dầu, bếp từ đôi, lò vi sóng đối lưu, máy xay sinh tố, nồi cơm cao tần"
+  },
+  {
+    "key": "catMaterial",
+    "name": "Vật liệu Xây dựng & Sơn phủ",
+    "description": "Xi măng cao cấp, sơn nước lau chùi ngoại thất, keo dán gạch, phụ gia chống thấm"
+  },
+  {
+    "key": "catTools",
+    "name": "Dụng cụ Cầm tay & Kim khí",
+    "description": "Máy khoan pin động lực, máy mài góc, bộ cờ lê, bulong ốc vít kỹ thuật chuyên nghiệp"
+  },
+  {
+    "key": "catElectric",
+    "name": "Thiết bị Chiếu sáng & Điện nước",
+    "description": "Đèn LED siêu sáng, aptomat chống giật, cuộn dây cáp điện Cadivi, phụ kiện ống nước"
+  },
+  {
+    "key": "catNetwork",
+    "name": "Thiết bị Mạng & Viễn thông",
+    "description": "Router Wi-Fi 6, switch mạng gigabit PoE, dây cáp mạng chuẩn Cat6, tủ rack viễn thông"
+  },
+  {
+    "key": "catSecurity",
+    "name": "Thiết bị An ninh & Giám sát",
+    "description": "Camera an ninh Full HD/4K, đầu ghi NVR, khóa cửa thông minh vân tay, chuông cửa có hình"
+  },
+  {
+    "key": "catFurniture",
+    "name": "Nội thất & Lưu trữ Kho bãi",
+    "description": "Ghế công thái học Ergonomic, bàn làm việc nâng hạ điện, kệ sắt V lỗ đa năng chịu tải lớn"
+  },
+  {
+    "key": "catFood",
+    "name": "Thực phẩm Chế biến & Đồ uống",
+    "description": "Cà phê hạt đặc sản rang mộc, trà Ô Long hảo hạng, sữa hạt dinh dưỡng, yến sào cao cấp"
+  },
+  {
+    "key": "catStationery",
+    "name": "Văn phòng phẩm & Tiêu hao",
+    "description": "Giấy in A4 cao cấp, bìa còng, mực in laser chính hãng, máy tính khoa học, sổ tay da"
+  }
+]

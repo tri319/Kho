@@ -1,0 +1,212 @@
+[
+  {
+    "name": "Nguyễn Văn Tuấn",
+    "phone": "0912345678",
+    "email": "tuan.nguyen@gmail.com",
+    "address": "45 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM"
+  },
+  {
+    "name": "Trần Thị Mai Phương",
+    "phone": "0988765432",
+    "email": "maiphuong.tran@gmail.com",
+    "address": "120 Hai Bà Trưng, Ba Đình, Hà Nội"
+  },
+  {
+    "name": "Phạm Thu Hương",
+    "phone": "0945666777",
+    "email": "thuhuong.pham@gmail.com",
+    "address": "15 Nguyễn Thị Minh Khai, Đa Kao, Quận 1, TP.HCM"
+  },
+  {
+    "name": "Lê Hoàng Nam",
+    "phone": "0978111222",
+    "email": "hoangnam.le@gmail.com",
+    "address": "86 Trần Thái Tông, Dịch Vọng Hậu, Cầu Giấy, Hà Nội"
+  },
+  {
+    "name": "Vũ Minh Trí",
+    "phone": "0935333444",
+    "email": "minhtri.vu@gmail.com",
+    "address": "12 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng"
+  },
+  {
+    "name": "Đỗ Thanh Hằng",
+    "phone": "0917444555",
+    "email": "thanhhang.do@gmail.com",
+    "address": "28 Điện Biên Phủ, Phường 15, Bình Thạnh, TP.HCM"
+  },
+  {
+    "name": "Hoàng Quốc Bảo",
+    "phone": "0939888999",
+    "email": "quocbao.hoang@gmail.com",
+    "address": "154 30 Tháng 4, Hưng Lợi, Ninh Kiều, Cần Thơ"
+  },
+  {
+    "name": "Ngô Bích Ngọc",
+    "phone": "0946222111",
+    "email": "bichngoc.ngo@gmail.com",
+    "address": "68 Nguyễn Thị Thập, Tân Phú, Quận 7, TP.HCM"
+  },
+  {
+    "name": "Đặng Đình Khoa",
+    "phone": "0982333555",
+    "email": "dinhkhoa.dang@gmail.com",
+    "address": "19 Đặng Văn Bi, Trường Thọ, TP. Thủ Đức, TP.HCM"
+  },
+  {
+    "name": "Bùi Ánh Tuyết",
+    "phone": "0913999444",
+    "email": "anhtuyet.bui@gmail.com",
+    "address": "47 Cầu Đất, Ngô Quyền, Hải Phòng"
+  },
+  {
+    "name": "Nguyễn Trọng Khang",
+    "phone": "0975888111",
+    "email": "trongkhang.nguyen@gmail.com",
+    "address": "112 Phạm Văn Thuận, Tân Mai, TP. Biên Hòa, Đồng Nai"
+  },
+  {
+    "name": "Trương Mỹ Linh",
+    "phone": "0943111888",
+    "email": "mylinh.truong@gmail.com",
+    "address": "89 Trần Hưng Đạo, Mỹ Bình, TP. Long Xuyên, An Giang"
+  },
+  {
+    "name": "Chuỗi Cửa Hàng Bán Lẻ Phúc Lộc (Lê Hoàng Phúc)",
+    "phone": "0933222111",
+    "email": "phucloc.store@gmail.com",
+    "address": "78 Trần Hưng Đạo, Ninh Kiều, Cần Thơ"
+  },
+  {
+    "name": "Đại Lý Điện Máy & Gia Dụng Ánh Dương",
+    "phone": "0962333444",
+    "email": "anhduong.store@gmail.com",
+    "address": "102 Lạch Tray, Ngô Quyền, Hải Phòng"
+  },
+  {
+    "name": "Cửa Hàng Kim Khí & Dụng Cụ Nam Long",
+    "phone": "0908666555",
+    "email": "namlong.tools@gmail.com",
+    "address": "450 Kinh Dương Vương, An Lạc, Bình Tân, TP.HCM"
+  },
+  {
+    "name": "Trung Tâm Vật Liệu Xây Dựng Miền Trung",
+    "phone": "0914222333",
+    "email": "vlxd.mientrung@gmail.com",
+    "address": "178 Tôn Đức Thắng, Hòa Minh, Liên Chiểu, Đà Nẵng"
+  },
+  {
+    "name": "Cửa Hàng Thiết Bị Điện & Nước Tuấn Tú",
+    "phone": "0968777666",
+    "email": "tuantu.electric@gmail.com",
+    "address": "312 Giải Phóng, Phương Liệt, Thanh Xuân, Hà Nội"
+  },
+  {
+    "name": "Siêu Thị Điện Máy Tân Thành",
+    "phone": "0907111333",
+    "email": "tanthanh.dienmay@gmail.com",
+    "address": "55 Đại Lộ Bình Dương, Thủ Dầu Một, Bình Dương"
+  },
+  {
+    "name": "Chuỗi Cà Phê & Bánh The Daily Coffee",
+    "phone": "0938666888",
+    "email": "purchasing@thedailycoffee.vn",
+    "address": "98 Thảo Điền, TP. Thủ Đức, TP.HCM"
+  },
+  {
+    "name": "Cửa Hàng Âm Thanh Pro Sound Tech",
+    "phone": "0934777111",
+    "email": "prosound.hanoi@gmail.com",
+    "address": "145 Phố Vọng, Đồng Tâm, Hai Bà Trưng, Hà Nội"
+  },
+  {
+    "name": "Đại Lý Đèn LED & Thiết Bị Tân Thịnh",
+    "phone": "0965888222",
+    "email": "tanthinh.led@gmail.com",
+    "address": "220 Ba Cu, Phường 3, TP. Vũng Tàu"
+  },
+  {
+    "name": "Tiệm Phụ Kiện Điện Tử FastTech",
+    "phone": "0909555111",
+    "email": "fasttech.store@gmail.com",
+    "address": "82 Nguyễn Gia Trí, Phường 25, Bình Thạnh, TP.HCM"
+  },
+  {
+    "name": "Cửa Hàng Thiết Bị Mạng & Camera Gia Định",
+    "phone": "0984666333",
+    "email": "giadinh.cctv@gmail.com",
+    "address": "35 Hoàng Hoa Thám, Phường 13, Tân Bình, TP.HCM"
+  },
+  {
+    "name": "Cửa Hàng Đồ Gia Dụng Tiện Ích Minh Châu",
+    "phone": "0931222888",
+    "email": "minhchau.store@gmail.com",
+    "address": "65 Quang Trung, Vạn Thắng, TP. Nha Trang"
+  },
+  {
+    "name": "Siêu Thị MiniMart 24/7 An Bình",
+    "phone": "0919444666",
+    "email": "anbinh.mart247@gmail.com",
+    "address": "28 Lý Thái Tổ, Phường Ninh Xá, TP. Bắc Ninh"
+  },
+  {
+    "name": "Công ty CP Đầu Tư & Xây Dựng Khang Điền",
+    "phone": "0908999888",
+    "email": "contact@khangdiencons.vn",
+    "address": "KĐT Sala, Mai Chí Thọ, TP. Thủ Đức, TP.HCM"
+  },
+  {
+    "name": "Công ty TNHH Công Nghệ FPT Software",
+    "phone": "0909123456",
+    "email": "procurement@fpt-software.com",
+    "address": "Khu Công Nghệ Cao, TP. Thủ Đức, TP.HCM"
+  },
+  {
+    "name": "Xí Nghiệp Thi Công Cơ Điện Hải Phát",
+    "phone": "0915888999",
+    "email": "codien.haiphat@gmail.com",
+    "address": "34 Nguyễn Hữu Thọ, Cẩm Lệ, Đà Nẵng"
+  },
+  {
+    "name": "Tập Đoàn Xây Dựng Hòa Bình Cons",
+    "phone": "0903888777",
+    "email": "vattu@hoabinhcorp.vn",
+    "address": "235 Võ Thị Sáu, Phường Võ Thị Sáu, Quận 3, TP.HCM"
+  },
+  {
+    "name": "Công ty CP Giải Pháp Công Nghệ Viettel IDC",
+    "phone": "0983112233",
+    "email": "infra@viettelidc.com.vn",
+    "address": "Số 1 Giang Văn Minh, Kim Mã, Ba Đình, Hà Nội"
+  },
+  {
+    "name": "Trường Quốc Tế Saigon South Academy",
+    "phone": "0902999000",
+    "email": "procurement@ssa.edu.vn",
+    "address": "Nguyễn Đức Cảnh, Tân Phong, Quận 7, TP.HCM"
+  },
+  {
+    "name": "Khách Sạn & Resort Golden Sand Phú Quốc",
+    "phone": "0989555666",
+    "email": "supply@goldensandresort.vn",
+    "address": "Bãi Trường, Dương Tơ, TP. Phú Quốc, Kiên Giang"
+  },
+  {
+    "name": "Nhà Máy Sản Xuất Foxconn Việt Nam",
+    "phone": "0971222444",
+    "email": "warehouse.vn@foxconn.com",
+    "address": "KCN Quang Châu, Việt Yên, Bắc Giang"
+  },
+  {
+    "name": "Công Ty TNHH Logistics Vận Tải Đông Á",
+    "phone": "0906333777",
+    "email": "ops@donga-logistics.vn",
+    "address": "Cảng Chùa Vẽ, Đông Hải 1, Hải An, Hải Phòng"
+  },
+  {
+    "name": "Trung Tâm Y Tế Đa Khoa Hoàn Mỹ",
+    "phone": "0918555222",
+    "email": "vattu.hoanmy@hoanmy.com",
+    "address": "60-60A Phan Xích Long, Phường 1, Phú Nhuận, TP.HCM"
+  }
+]

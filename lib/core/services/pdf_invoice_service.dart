@@ -1,14 +1,12 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:http/http.dart' as raw_http;
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
-import '../constants/api_constants.dart';
 import '../../data/models/inventory_voucher_model.dart';
 import '../../data/models/order_model.dart';
 import '../../data/models/product_model.dart';
@@ -32,8 +30,7 @@ class PdfInvoiceService {
 
   static _PdfFontBundle? _cachedFonts;
 
-  static Future<pw.Font?> _tryLoadSingleFont(String assetPath, String serverFileName) async {
-    // 1. Ưu tiên đọc từ Flutter local assets (0ms, không cần mạng)
+  static Future<pw.Font?> _tryLoadSingleFont(String assetPath) async {
     try {
       final data = await rootBundle.load(assetPath);
       if (data.lengthInBytes > 0) {
@@ -41,26 +38,16 @@ class PdfInvoiceService {
       }
     } catch (_) {}
 
-    // 2. Nếu đang chạy Hot Reload (chưa build lại asset bundle), tải từ KhoBackend nội bộ qua USB (<10ms)
-    try {
-      final resp = await raw_http
-          .get(Uri.parse('${ApiConstants.host}/fonts/$serverFileName'))
-          .timeout(const Duration(seconds: 2));
-      if (resp.statusCode == 200 && resp.bodyBytes.isNotEmpty) {
-        return pw.Font.ttf(resp.bodyBytes.buffer.asByteData());
-      }
-    } catch (_) {}
-
     return null;
   }
 
-  /// Tải font tiếng Việt có bộ nhớ đệm (Cache) & chống treo khi mất mạng Internet
+  /// Tải font tiếng Việt OFL (Roboto) có bộ nhớ đệm (Cache) & chống treo khi mất mạng Internet
   static Future<_PdfFontBundle> _loadVietnameseFonts() async {
     if (_cachedFonts != null) return _cachedFonts!;
 
-    pw.Font? regular = await _tryLoadSingleFont('assets/fonts/arial.ttf', 'arial.ttf');
-    pw.Font? bold = await _tryLoadSingleFont('assets/fonts/arialbd.ttf', 'arialbd.ttf');
-    pw.Font? italic = await _tryLoadSingleFont('assets/fonts/ariali.ttf', 'ariali.ttf');
+    pw.Font? regular = await _tryLoadSingleFont('assets/fonts/Roboto-Regular.ttf');
+    pw.Font? bold = await _tryLoadSingleFont('assets/fonts/Roboto-Bold.ttf');
+    pw.Font? italic = await _tryLoadSingleFont('assets/fonts/Roboto-Italic.ttf');
 
     if (regular == null || bold == null || italic == null) {
       try {

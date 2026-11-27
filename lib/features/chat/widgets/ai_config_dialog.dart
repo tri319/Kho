@@ -10,7 +10,7 @@ Future<void> showAiConfigDialog({
 }) async {
   final chatNotifier = ref.read(chatProvider.notifier);
   final chatState = ref.read(chatProvider);
-  final config = await chatNotifier.fetchConfig() ?? chatState.config;
+  final config = await chatNotifier.loadConfigSummary() ?? chatState.config;
 
   final keyController = TextEditingController();
   final promptController = TextEditingController(
@@ -190,29 +190,39 @@ Future<void> showAiConfigDialog({
                     ? null
                     : () async {
                         setDialogState(() => isSaving = true);
-                        final errMsg = await chatNotifier.saveConfig(
-                          isEnabled: enabled,
-                          apiKey: keyController.text.trim().isEmpty
-                              ? null
-                              : keyController.text.trim(),
-                          modelName: selectedModel,
-                          systemPrompt: promptController.text.trim(),
-                        );
-                        if (errMsg == null) {
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Đã lưu cấu hình API Gemini!'),
-                              ),
-                            );
+                        try {
+                          final res = await chatNotifier.saveConfig(
+                            isEnabled: enabled,
+                            apiKey: keyController.text.trim().isEmpty
+                                ? null
+                                : keyController.text.trim(),
+                            modelName: selectedModel,
+                            systemPrompt: promptController.text.trim(),
+                          );
+                          if (res['ok'] == true) {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Đã lưu cấu hình API Gemini!'),
+                                ),
+                              );
+                            }
+                          } else if (ctx.mounted) {
+                            setDialogState(() {
+                              isSaving = false;
+                              testOk = false;
+                              testMsg = (res['message'] ?? 'Lưu thất bại').toString();
+                            });
                           }
-                        } else if (ctx.mounted) {
-                          setDialogState(() {
-                            isSaving = false;
-                            testOk = false;
-                            testMsg = errMsg;
-                          });
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              isSaving = false;
+                              testOk = false;
+                              testMsg = 'Lỗi lưu cấu hình: $e';
+                            });
+                          }
                         }
                       },
                 child: const Text('Lưu cấu hình'),

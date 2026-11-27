@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/customer_model.dart';
-import '../../customers/providers/customer_provider.dart';
 
 class CustomerSelectorCard extends StatelessWidget {
   final AsyncValue<List<CustomerModel>> asyncCustomers;
