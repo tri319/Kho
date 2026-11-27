@@ -1,106 +1,54 @@
+using KhoBackend.DTOs.Partners;
+using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using KhoBackend.Data;
-using KhoBackend.Models;
 
 namespace KhoBackend.Controllers
 {
     [Authorize]
     [Route("api/[controller]")]
     [ApiController]
-    public class CustomersController : ControllerBase
+    public class CustomersController : BaseApiController
     {
-        private readonly AppDbContext _context;
+        private readonly ICustomerService _customerService;
 
-        public CustomersController(AppDbContext context)
+        public CustomersController(ICustomerService customerService)
         {
-            _context = context;
+            _customerService = customerService;
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<Customer>>> GetCustomers()
+        public async Task<ActionResult<IEnumerable<CustomerDto>>> GetCustomers()
         {
-            return await _context.Customers.ToListAsync();
+            return Ok(await _customerService.GetAllAsync());
         }
 
         [HttpGet("{id}")]
-        public async Task<ActionResult<Customer>> GetCustomer(int id)
+        public async Task<IActionResult> GetCustomer(int id)
         {
-            var customer = await _context.Customers.FindAsync(id);
-
-            if (customer == null)
-            {
-                return NotFound();
-            }
-
-            return customer;
+            return FromServiceResult(await _customerService.GetByIdAsync(id));
         }
 
         [HttpPost]
-        public async Task<ActionResult<Customer>> PostCustomer(Customer customer)
+        public async Task<IActionResult> PostCustomer(CreateCustomerDto request)
         {
-            _context.Customers.Add(customer);
-            await _context.SaveChangesAsync();
-
-            return CreatedAtAction("GetCustomer", new { id = customer.Id }, customer);
+            if (!ModelState.IsValid) return ModelStateBadRequest();
+            var result = await _customerService.CreateAsync(request);
+            return FromServiceResult(result, nameof(GetCustomer), c => new { id = c.Id });
         }
-        
+
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutCustomer(int id, Customer customer)
+        public async Task<IActionResult> PutCustomer(int id, UpdateCustomerDto request)
         {
-            if (id != customer.Id)
-            {
-                return BadRequest();
-            }
-
-            _context.Entry(customer).State = EntityState.Modified;
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!CustomerExists(id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-
-            return NoContent();
+            if (!ModelState.IsValid) return ModelStateBadRequest();
+            return FromServiceResult(await _customerService.UpdateAsync(id, request));
         }
-        
-        // Chỉ Admin mới có quyền xóa khách hàng
+
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> DeleteCustomer(int id)
         {
-            var customer = await _context.Customers.FindAsync(id);
-            if (customer == null)
-            {
-                return NotFound(new { message = "Khách hàng không tồn tại." });
-            }
-
-            if (await _context.Orders.AnyAsync(o => o.CustomerId == id) ||
-                await _context.InventoryVouchers.AnyAsync(v => v.CustomerId == id))
-            {
-                return BadRequest(new { message = $"Không thể xóa khách hàng '{customer.Name}' vì đã có lịch sử đơn hàng hoặc phiếu kho." });
-            }
-
-            _context.Customers.Remove(customer);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
-        
-        private bool CustomerExists(int id)
-        {
-            return _context.Customers.Any(e => e.Id == id);
+            return FromServiceResult(await _customerService.DeleteAsync(id));
         }
     }
 }

@@ -1,0 +1,67 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace KhoBackend.DTOs.Partners
+{
+    public class CustomerDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
+        public string? Address { get; set; }
+        public string? Email { get; set; }
+        public double TotalPurchased { get; set; }
+    }
+
+    public class CreateCustomerDto
+    {
+        [Required(ErrorMessage = "Tên khách hàng không được để trống.")]
+        public string Name { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Số điện thoại không được để trống.")]
+        public string Phone { get; set; } = string.Empty;
+        public string? Address { get; set; }
+        public string? Email { get; set; }
+        public double TotalPurchased { get; set; } = 0.0;
+    }
+
+    public class UpdateCustomerDto
+    {
+        public int Id { get; set; }
+        [Required(ErrorMessage = "Tên khách hàng không được để trống.")]
+        public string Name { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Số điện thoại không được để trống.")]
+        public string Phone { get; set; } = string.Empty;
+        public string? Address { get; set; }
+        public string? Email { get; set; }
+        public double TotalPurchased { get; set; }
+    }
+
+    public class SupplierDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
+        public string? Address { get; set; }
+        public string? Email { get; set; }
+    }
+
+    public class CreateSupplierDto
+    {
+        [Required(ErrorMessage = "Tên nhà cung cấp không được để trống.")]
+        public string Name { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Số điện thoại không được để trống.")]
+        public string Phone { get; set; } = string.Empty;
+        public string? Address { get; set; }
+        public string? Email { get; set; }
+    }
+
+    public class UpdateSupplierDto
+    {
+        public int Id { get; set; }
+        [Required(ErrorMessage = "Tên nhà cung cấp không được để trống.")]
+        public string Name { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Số điện thoại không được để trống.")]
+        public string Phone { get; set; } = string.Empty;
+        public string? Address { get; set; }
+        public string? Email { get; set; }
+    }
+}

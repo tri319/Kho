@@ -1,0 +1,258 @@
+﻿/* ==========================================================================
+   FULL-WIDTH SPATIAL GLASS SHELL (Tràn 2 bên)
+   ========================================================================== */
+.app-container {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  min-height: 100vh;
+  background: var(--glass-shell);
+  backdrop-filter: blur(30px) saturate(140%);
+  -webkit-backdrop-filter: blur(30px) saturate(140%);
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px 32px;
+  position: relative;
+}
+
+/* ==========================================================================
+   TOP SPATIAL HEADER BAR (Brand Pill + Center Capsule Tabs + Right Actions)
+   ========================================================================== */
+.spatial-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.brand-pill-spatial {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 14px rgba(38, 30, 20, 0.05);
+  cursor: pointer;
+  user-select: none;
+}
+
+.brand-icon-cube {
+  font-size: 14px;
+  color: var(--obsidian);
+}
+
+.brand-title-spatial {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--obsidian);
+  letter-spacing: -0.4px;
+}
+
+.brand-dot-gold {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--solar-gold);
+  box-shadow: 0 0 8px var(--solar-gold);
+}
+
+/* Center Horizontal Capsule Navigation Bar (Exact match to Download.mp4) */
+.capsule-nav-track {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 1px 2px rgba(38, 30, 20, 0.04);
+  overflow-x: auto;
+  max-width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.capsule-nav-track::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  border: 1px solid transparent;
+}
+
+.nav-link i {
+  font-size: 13px;
+  opacity: 0.78;
+}
+
+.nav-link:hover {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--obsidian);
+}
+
+.nav-link.active {
+  background: var(--obsidian);
+  color: var(--text-on-dark);
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(30, 29, 27, 0.22);
+}
+
+.nav-link.active i {
+  color: var(--solar-gold);
+  opacity: 1;
+}
+
+.nav-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(30, 29, 27, 0.08);
+  color: inherit;
+}
+
+.nav-link.active .nav-badge {
+  background: var(--solar-gold);
+  color: var(--obsidian);
+}
+
+.nav-badge.danger {
+  background: var(--danger);
+  color: #FFFFFF;
+}
+
+/* Top Right Utility Cluster */
+.topbar-right-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.server-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(31, 157, 99, 0.2);
+}
+
+.circle-utility-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  color: var(--obsidian);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  font-size: 14px;
+}
+
+.circle-utility-btn:hover {
+  background: var(--obsidian);
+  color: var(--solar-gold);
+  border-color: var(--obsidian);
+}
+
+.user-pill-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-radius: var(--radius-pill);
+}
+
+.user-pill-info {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  line-height: 1.15;
+}
+
+.user-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--obsidian);
+  max-width: 120px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-role-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--warning);
+}
+
+.user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--obsidian);
+  color: var(--solar-gold);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-logout {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+
+.btn-logout:hover {
+  background: var(--danger-light);
+  color: var(--danger);
+}
+

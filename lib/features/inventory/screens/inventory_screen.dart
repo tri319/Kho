@@ -238,10 +238,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Row(
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
                                         children: [
                                           GlassStatusPill(label: typeText, tone: pillTone),
-                                          const SizedBox(width: 6),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                             decoration: BoxDecoration(
@@ -255,6 +257,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                                 color: Color(0xFFD92D20),
                                                 fontWeight: FontWeight.w800,
                                               ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                         ],

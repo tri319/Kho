@@ -1,35 +1,18 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/api/api_client.dart' as http;
-import '../../../core/constants/api_constants.dart';
+import '../../../core/providers/repository_providers.dart';
 import '../../../data/models/user_model.dart';
 
 class UserManagementNotifier extends AsyncNotifier<List<UserModel>> {
   @override
   Future<List<UserModel>> build() async {
-    return _fetchUsers();
-  }
-
-  Future<List<UserModel>> _fetchUsers() async {
-    final response = await http.get(Uri.parse(ApiConstants.usersUrl));
-    if (response.statusCode == 200) {
-      final List<dynamic> data = jsonDecode(response.body);
-      return data.map((json) => UserModel.fromMap(json)).toList();
-    } else {
-      throw Exception('Không thể tải danh sách người dùng: ${response.body}');
-    }
+    return ref.read(userRepositoryProvider).getUsers();
   }
 
   Future<bool> updateUserRole(int userId, String newRole) async {
     try {
-      final response = await http.put(
-        Uri.parse('${ApiConstants.usersUrl}/$userId/role'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'role': newRole}),
-      );
-
-      if (response.statusCode == 200) {
-        state = AsyncData(await _fetchUsers());
+      final ok = await ref.read(userRepositoryProvider).updateUserRole(userId, newRole);
+      if (ok) {
+        state = AsyncData(await ref.read(userRepositoryProvider).getUsers());
         return true;
       }
       return false;
@@ -40,9 +23,9 @@ class UserManagementNotifier extends AsyncNotifier<List<UserModel>> {
 
   Future<bool> deleteUser(int userId) async {
     try {
-      final response = await http.delete(Uri.parse('${ApiConstants.usersUrl}/$userId'));
-      if (response.statusCode == 200) {
-        state = AsyncData(await _fetchUsers());
+      final ok = await ref.read(userRepositoryProvider).deleteUser(userId);
+      if (ok) {
+        state = AsyncData(await ref.read(userRepositoryProvider).getUsers());
         return true;
       }
       return false;
@@ -53,7 +36,7 @@ class UserManagementNotifier extends AsyncNotifier<List<UserModel>> {
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = AsyncData(await _fetchUsers());
+    state = AsyncData(await ref.read(userRepositoryProvider).getUsers());
   }
 }
 

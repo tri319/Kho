@@ -1,0 +1,281 @@
+import { state, chatState } from '../core/state.js';
+import { api } from '../core/api.js';
+import { formatDate, escapeHtml } from '../core/utils.js';
+import { showToast, openModal, closeModal } from '../core/ui.js';
+
+function formatChatMessageHtml(text) {
+  let safe = escapeHtml(text || '');
+  safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  safe = safe.replace(/`([^`]+)`/g, '<code style="background:rgba(30,29,27,0.08);padding:1px 5px;border-radius:6px;font-size:12px;">$1</code>');
+  safe = safe.replace(/\n/g, '<br>');
+  return safe;
+}
+
+function appendChatMessage(role, text, metaText = '') {
+  const container = document.getElementById('chatbot-messages');
+  if (!container) return null;
+
+  const wrapper = document.createElement('div');
+  wrapper.className = `chat-msg ${role === 'user' ? 'user' : 'bot'}`;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
+  bubble.innerHTML = formatChatMessageHtml(text);
+  wrapper.appendChild(bubble);
+
+  if (metaText) {
+    const meta = document.createElement('div');
+    meta.className = 'chat-meta';
+    meta.textContent = metaText;
+    wrapper.appendChild(meta);
+  }
+
+  container.appendChild(wrapper);
+  container.scrollTop = container.scrollHeight;
+  return wrapper;
+}
+
+export function openChatbotPanel() {
+  const panel = document.getElementById('chatbot-panel');
+  if (!panel) return;
+  panel.classList.add('active');
+  panel.setAttribute('aria-hidden', 'false');
+  loadAiConfigSummary();
+  setTimeout(() => document.getElementById('chatbot-input')?.focus(), 180);
+}
+
+export function closeChatbotPanel() {
+  const panel = document.getElementById('chatbot-panel');
+  if (!panel) return;
+  panel.classList.remove('active');
+  panel.setAttribute('aria-hidden', 'true');
+}
+
+export function toggleChatbotPanel() {
+  const panel = document.getElementById('chatbot-panel');
+  if (!panel) return;
+  if (panel.classList.contains('active')) {
+    closeChatbotPanel();
+  } else {
+    openChatbotPanel();
+  }
+}
+
+export async function loadAiConfigSummary() {
+  if (!state.token) return null;
+  try {
+    const cfg = await api('/api/Chat/Config');
+    chatState.config = cfg;
+    const sub = document.getElementById('chatbot-model-subtitle');
+    if (sub) {
+      if (!cfg.isEnabled) {
+        sub.textContent = 'Chatbot đang tắt • Bấm cài đặt để bật';
+      } else if (!cfg.hasApiKey) {
+        sub.textContent = 'Chưa có API Key • Cần cấu hình';
+      } else {
+        sub.textContent = `${cfg.modelName || 'gemini-3.5-flash'} • Dữ liệu máy chủ trực tiếp`;
+      }
+    }
+    return cfg;
+  } catch {
+    return null;
+  }
+}
+
+export async function openAiConfigModal() {
+  const testBox = document.getElementById('ai-cfg-test-result');
+  if (testBox) {
+    testBox.style.display = 'none';
+    testBox.textContent = '';
+  }
+
+  const cfg = await loadAiConfigSummary();
+  if (cfg) {
+    document.getElementById('ai-cfg-enabled').checked = !!cfg.isEnabled;
+    document.getElementById('ai-cfg-apikey').value = cfg.apiKey || '';
+    document.getElementById('ai-cfg-masked-hint').textContent = cfg.hasApiKey
+      ? `Khóa hiện tại: ${cfg.maskedApiKey}`
+      : 'Chưa cấu hình API Key';
+
+    const modelSelect = document.getElementById('ai-cfg-model');
+    if (cfg.modelName && !Array.from(modelSelect.options).some(o => o.value === cfg.modelName)) {
+      const opt = document.createElement('option');
+      opt.value = cfg.modelName;
+      opt.textContent = cfg.modelName;
+      modelSelect.appendChild(opt);
+    }
+    if (cfg.modelName) modelSelect.value = cfg.modelName;
+
+    document.getElementById('ai-cfg-prompt').value = cfg.systemPrompt || '';
+    const statusBadge = document.getElementById('ai-config-status-badge');
+    if (statusBadge) {
+      statusBadge.textContent = cfg.isEnabled ? 'Đang bật' : 'Đang tắt';
+      statusBadge.className = `badge ${cfg.isEnabled ? 'badge-success' : 'badge-danger'}`;
+    }
+
+    const updatedMeta = document.getElementById('ai-cfg-updated-meta');
+    if (updatedMeta) {
+      updatedMeta.textContent = `Cập nhật lần cuối: ${formatDate(cfg.updatedAt)} bởi ${cfg.updatedBy || 'System'}`;
+    }
+
+    const isAdmin = !!cfg.isAdmin;
+    document.getElementById('btn-save-ai-config').disabled = !isAdmin;
+    document.getElementById('btn-test-ai-connection').disabled = !isAdmin;
+    if (!isAdmin && testBox) {
+      testBox.style.display = 'block';
+      testBox.style.background = 'var(--warning-light)';
+      testBox.style.color = 'var(--warning)';
+      testBox.textContent = 'Chỉ tài khoản Admin mới có quyền chỉnh sửa hoặc kiểm tra API Key trên máy chủ.';
+    }
+  }
+
+  openModal('modal-ai-config');
+}
+
+async function sendChatMessage(rawText) {
+  const text = (rawText || '').trim();
+  if (!text || chatState.isSending) return;
+  if (!state.token) {
+    openModal('modal-login');
+    return;
+  }
+
+  const input = document.getElementById('chatbot-input');
+  const sendBtn = document.getElementById('btn-chat-send');
+  if (input) input.value = '';
+
+  appendChatMessage('user', text);
+  chatState.isSending = true;
+  if (sendBtn) sendBtn.disabled = true;
+
+  const loadingEl = appendChatMessage('bot', 'Đang đọc dữ liệu máy chủ và phân tích...');
+
+  try {
+    const res = await api('/api/Chat/Ask', 'POST', {
+      message: text,
+      history: chatState.history.slice(-10)
+    });
+
+    if (loadingEl) loadingEl.remove();
+
+    const reply = res.reply || 'Không nhận được nội dung phản hồi.';
+    const meta = res.modelUsed ? `Model: ${res.modelUsed} • Nguồn: SQL Server KhoXR` : '';
+    appendChatMessage('bot', reply, meta);
+
+    chatState.history.push({ role: 'user', text });
+    chatState.history.push({ role: 'model', text: reply });
+  } catch (err) {
+    if (loadingEl) loadingEl.remove();
+    appendChatMessage('bot', `Lỗi: ${err.message}`);
+  } finally {
+    chatState.isSending = false;
+    if (sendBtn) sendBtn.disabled = false;
+    input?.focus();
+  }
+}
+
+export function setupChatbotEvents() {
+  document.getElementById('chatbot-fab')?.addEventListener('click', toggleChatbotPanel);
+  document.getElementById('btn-chat-close')?.addEventListener('click', closeChatbotPanel);
+  document.getElementById('btn-chat-open-config')?.addEventListener('click', openAiConfigModal);
+
+  document.getElementById('btn-chat-clear')?.addEventListener('click', () => {
+    chatState.history = [];
+    const container = document.getElementById('chatbot-messages');
+    if (container) {
+      container.innerHTML = `
+        <div class="chat-msg bot">
+          <div class="chat-bubble">
+            Đã làm mới hội thoại. Hãy đặt câu hỏi về dữ liệu kho hàng, đơn hàng hoặc công nợ!
+          </div>
+        </div>
+      `;
+    }
+  });
+
+  document.querySelectorAll('.chatbot-chip[data-prompt]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const prompt = chip.getAttribute('data-prompt');
+      sendChatMessage(prompt);
+    });
+  });
+
+  document.getElementById('form-chatbot')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('chatbot-input');
+    sendChatMessage(input?.value || '');
+  });
+
+  document.getElementById('btn-toggle-apikey-visibility')?.addEventListener('click', () => {
+    const keyInput = document.getElementById('ai-cfg-apikey');
+    const icon = document.querySelector('#btn-toggle-apikey-visibility i');
+    if (!keyInput) return;
+    const show = keyInput.type === 'password';
+    keyInput.type = show ? 'text' : 'password';
+    if (icon) icon.className = show ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+  });
+
+  document.getElementById('btn-test-ai-connection')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-test-ai-connection');
+    const testBox = document.getElementById('ai-cfg-test-result');
+    const apiKey = document.getElementById('ai-cfg-apikey').value.trim();
+    const modelName = document.getElementById('ai-cfg-model').value;
+
+    if (btn) btn.disabled = true;
+    if (testBox) {
+      testBox.style.display = 'block';
+      testBox.style.background = 'rgba(255,255,255,0.8)';
+      testBox.style.color = 'var(--obsidian)';
+      testBox.textContent = 'Đang kiểm tra kết nối tới Google Gemini API...';
+    }
+
+    try {
+      const res = await api('/api/Chat/TestConnection', 'POST', {
+        apiKey: apiKey || null,
+        modelName,
+        pingGenerate: true
+      });
+
+      if (testBox) {
+        testBox.style.background = res.ok ? 'var(--success-light)' : 'var(--danger-light)';
+        testBox.style.color = res.ok ? 'var(--success)' : 'var(--danger)';
+        const detail = res.ok
+          ? `${res.message} (${res.latencyMs}ms)${res.pingReply ? ` — Phản hồi thử [${res.testedModel}]: "${res.pingReply}"` : ''}`
+          : res.message;
+        testBox.textContent = detail;
+      }
+    } catch (err) {
+      if (testBox) {
+        testBox.style.background = 'var(--danger-light)';
+        testBox.style.color = 'var(--danger)';
+        testBox.textContent = `Lỗi kiểm tra kết nối: ${err.message}`;
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  document.getElementById('form-ai-config')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById('btn-save-ai-config');
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+      const payload = {
+        isEnabled: document.getElementById('ai-cfg-enabled').checked,
+        apiKey: document.getElementById('ai-cfg-apikey').value.trim() || null,
+        modelName: document.getElementById('ai-cfg-model').value,
+        systemPrompt: document.getElementById('ai-cfg-prompt').value.trim()
+      };
+
+      const res = await api('/api/Chat/Config', 'PUT', payload);
+      showToast(res.message || 'Đã lưu cấu hình API Gemini!', 'success');
+      await loadAiConfigSummary();
+      closeModal('modal-ai-config');
+    } catch (err) {
+      showToast(`Lỗi lưu cấu hình API: ${err.message}`, 'error');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+}

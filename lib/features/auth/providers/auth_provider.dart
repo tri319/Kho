@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../core/api/api_client.dart' as http;
 import '../../../core/constants/api_constants.dart';
+import '../../../core/providers/repository_providers.dart';
 import '../../../core/services/biometric_service.dart';
+import '../../../data/repositories/auth_repository.dart';
 
 class AuthState {
   final bool isAuthenticated;
@@ -162,140 +163,96 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> _verifyTokenAsync(String token) async {
     try {
-      final response = await http.get(
-        Uri.parse(ApiConstants.currentUserUrl),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 401) {
-        await logout(forgetBiometric: true);
-      } else if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['user'] != null) {
-          final updatedUser = data['user'] as Map<String, dynamic>;
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(_userKey, jsonEncode(updatedUser));
-          if (prefs.getBool(_biometricEnabledKey) == true) {
-            await _saveBiometricSnapshot(prefs, token, updatedUser);
-          }
-          state = state.copyWith(
-            user: updatedUser,
-            savedBiometricUser: updatedUser,
-          );
+      final updatedUser = await ref.read(authRepositoryProvider).getCurrentUser(token);
+      if (updatedUser != null) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_userKey, jsonEncode(updatedUser));
+        if (prefs.getBool(_biometricEnabledKey) == true) {
+          await _saveBiometricSnapshot(prefs, token, updatedUser);
         }
+        state = state.copyWith(
+          user: updatedUser,
+          savedBiometricUser: updatedUser,
+        );
       }
+    } on UnauthorizedException {
+      await logout(forgetBiometric: true);
     } catch (_) {
       // Bỏ qua lỗi mạng khi verify nền
     }
   }
 
-  /// Đăng nhập bằng Email & Mật khẩu
   Future<bool> loginWithEmail(String email, String password) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final response = await http.post(
-        Uri.parse(ApiConstants.loginUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'email': email.trim(),
-          'password': password,
-        }),
-      );
+      final data = await ref.read(authRepositoryProvider).loginWithEmail(email, password);
+      final token = data['token'] as String;
+      final user = data['user'] as Map<String, dynamic>;
 
-      final Map<String, dynamic> data = jsonDecode(response.body);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenKey, token);
+      await prefs.setString(_userKey, jsonEncode(user));
 
-      if (response.statusCode == 200) {
-        final token = data['token'] as String;
-        final user = data['user'] as Map<String, dynamic>;
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_tokenKey, token);
-        await prefs.setString(_userKey, jsonEncode(user));
-
-        final bioSupported = await BiometricService.isAvailable();
-        final bioEnabled = prefs.getBool(_biometricEnabledKey) ?? false;
-        if (bioEnabled) {
-          await _saveBiometricSnapshot(prefs, token, user);
-        }
-
-        state = state.copyWith(
-          isAuthenticated: true,
-          token: token,
-          user: user,
-          isLoading: false,
-          clearError: true,
-          isBiometricLocked: false,
-          isBiometricSupported: bioSupported,
-          isBiometricEnabled: bioEnabled,
-          hasSavedBiometricAccount: bioEnabled,
-          savedBiometricUser: user,
-        );
-        return true;
-      } else {
-        final errorMsg = data['message'] ?? 'Đăng nhập không thành công.';
-        state = state.copyWith(isLoading: false, error: errorMsg.toString());
-        return false;
+      final bioSupported = await BiometricService.isAvailable();
+      final bioEnabled = prefs.getBool(_biometricEnabledKey) ?? false;
+      if (bioEnabled) {
+        await _saveBiometricSnapshot(prefs, token, user);
       }
+
+      state = state.copyWith(
+        isAuthenticated: true,
+        token: token,
+        user: user,
+        isLoading: false,
+        clearError: true,
+        isBiometricLocked: false,
+        isBiometricSupported: bioSupported,
+        isBiometricEnabled: bioEnabled,
+        hasSavedBiometricAccount: bioEnabled,
+        savedBiometricUser: user,
+      );
+      return true;
     } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         isLoading: false,
-        error: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.',
+        error: msg.isNotEmpty
+            ? msg
+            : 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.',
       );
       return false;
     }
   }
 
-  /// Đăng ký tài khoản mới bằng Email & Mật khẩu
   Future<bool> register(String name, String email, String password) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final response = await http.post(
-        Uri.parse(ApiConstants.registerUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'name': name.trim(),
-          'email': email.trim(),
-          'password': password,
-        }),
+      final data = await ref.read(authRepositoryProvider).register(name, email, password);
+      final token = data['token'] as String;
+      final user = data['user'] as Map<String, dynamic>;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenKey, token);
+      await prefs.setString(_userKey, jsonEncode(user));
+
+      state = state.copyWith(
+        isAuthenticated: true,
+        token: token,
+        user: user,
+        isLoading: false,
+        clearError: true,
+        isBiometricLocked: false,
       );
-
-      final Map<String, dynamic> data = jsonDecode(response.body);
-
-      if (response.statusCode == 200) {
-        final token = data['token'] as String;
-        final user = data['user'] as Map<String, dynamic>;
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_tokenKey, token);
-        await prefs.setString(_userKey, jsonEncode(user));
-
-        state = state.copyWith(
-          isAuthenticated: true,
-          token: token,
-          user: user,
-          isLoading: false,
-          clearError: true,
-          isBiometricLocked: false,
-        );
-        return true;
-      } else {
-        final errorMsg = data['message'] ?? 'Đăng ký không thành công.';
-        state = state.copyWith(isLoading: false, error: errorMsg.toString());
-        return false;
-      }
+      return true;
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.',
+        error: e.toString().replaceFirst('Exception: ', ''),
       );
       return false;
     }
   }
 
-  /// Đăng nhập bằng Google (tự động lưu & bật xác thực vân tay lần sau nếu máy hỗ trợ)
   Future<void> loginWithGoogle() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -307,56 +264,42 @@ class AuthNotifier extends Notifier<AuthState> {
 
       final googleAuth = await googleUser.authentication;
       final idToken = googleAuth.idToken;
-
       if (idToken == null) {
         throw Exception('Không thể lấy ID Token từ Google.');
       }
 
-      final response = await http.post(
-        Uri.parse(ApiConstants.googleLoginUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'idToken': idToken}),
-      );
+      final data = await ref.read(authRepositoryProvider).googleLogin(idToken);
+      final token = data['token'] as String;
+      final user = data['user'] as Map<String, dynamic>;
 
-      final data = jsonDecode(response.body);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenKey, token);
+      await prefs.setString(_userKey, jsonEncode(user));
 
-      if (response.statusCode == 200) {
-        final token = data['token'] as String;
-        final user = data['user'] as Map<String, dynamic>;
+      final bioSupported = await BiometricService.isAvailable();
+      bool bioEnabled = prefs.getBool(_biometricEnabledKey) ?? false;
 
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_tokenKey, token);
-        await prefs.setString(_userKey, jsonEncode(user));
-
-        final bioSupported = await BiometricService.isAvailable();
-        bool bioEnabled = prefs.getBool(_biometricEnabledKey) ?? false;
-
-        // Khi đăng nhập Google lần đầu trên thiết bị có vân tay -> tự động kích hoạt lưu tài khoản vân tay
-        if (!prefs.containsKey(_biometricEnabledKey) && bioSupported) {
-          bioEnabled = true;
-          await prefs.setBool(_biometricEnabledKey, true);
-        }
-
-        if (bioEnabled) {
-          await _saveBiometricSnapshot(prefs, token, user);
-        }
-
-        state = state.copyWith(
-          isAuthenticated: true,
-          token: token,
-          user: user,
-          isLoading: false,
-          clearError: true,
-          isBiometricLocked: false,
-          isBiometricSupported: bioSupported,
-          isBiometricEnabled: bioEnabled,
-          hasSavedBiometricAccount: bioEnabled,
-          savedBiometricUser: user,
-        );
-      } else {
-        final errorMsg = data['message'] ?? 'Lỗi xác thực từ Server.';
-        throw Exception(errorMsg.toString());
+      if (!prefs.containsKey(_biometricEnabledKey) && bioSupported) {
+        bioEnabled = true;
+        await prefs.setBool(_biometricEnabledKey, true);
       }
+
+      if (bioEnabled) {
+        await _saveBiometricSnapshot(prefs, token, user);
+      }
+
+      state = state.copyWith(
+        isAuthenticated: true,
+        token: token,
+        user: user,
+        isLoading: false,
+        clearError: true,
+        isBiometricLocked: false,
+        isBiometricSupported: bioSupported,
+        isBiometricEnabled: bioEnabled,
+        hasSavedBiometricAccount: bioEnabled,
+        savedBiometricUser: user,
+      );
     } catch (e) {
       await _googleSignIn.signOut();
       state = state.copyWith(
@@ -366,7 +309,6 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  /// Mở khóa app (hoặc đăng nhập nhanh từ tài khoản đã lưu) bằng vân tay
   Future<BiometricAuthResult> unlockWithBiometrics() async {
     final result = await BiometricService.authenticate(
       reason: 'Xác nhận vân tay để mở khóa tài khoản KhoXR',
@@ -378,7 +320,6 @@ class AuthNotifier extends Notifier<AuthState> {
       return result;
     }
 
-    // Nếu đang ở màn hình Login -> khôi phục phiên đã lưu từ sinh trắc học
     final prefs = await SharedPreferences.getInstance();
     final savedToken = prefs.getString(_biometricSavedTokenKey);
     final savedUserStr = prefs.getString(_biometricSavedUserKey);
@@ -404,7 +345,6 @@ class AuthNotifier extends Notifier<AuthState> {
     );
   }
 
-  /// Bật / Tắt xác thực vân tay cho tài khoản hiện tại
   Future<BiometricAuthResult> setBiometricEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -454,80 +394,54 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<String> uploadAvatar(String filePath) async {
-    final response = await http.uploadFile(
-      Uri.parse('${ApiConstants.uploadUrl}?folder=avatars'),
-      filePath,
-    );
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode == 200 && data['url'] != null) {
-      return data['url'].toString();
-    }
-    throw Exception(data['message'] ?? 'Không thể tải ảnh đại diện lên máy chủ.');
+  Future<String> uploadAvatar(String filePath) {
+    return ref.read(authRepositoryProvider).uploadAvatar(filePath);
   }
 
   Future<void> updateProfile({
     required String name,
     String? pictureUrl,
   }) async {
-    final response = await http.put(
-      Uri.parse(ApiConstants.profileUrl),
-      body: jsonEncode({
-        'name': name.trim(),
-        'pictureUrl': ?pictureUrl,
-      }),
-      timeout: const Duration(seconds: 10),
-    );
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode == 200) {
-      final newToken = (data['token'] ?? state.token) as String?;
-      final updatedUser = data['user'] as Map<String, dynamic>;
-      final prefs = await SharedPreferences.getInstance();
-      if (newToken != null) {
-        await prefs.setString(_tokenKey, newToken);
-      }
-      await prefs.setString(_userKey, jsonEncode(updatedUser));
-      if (state.isBiometricEnabled && newToken != null) {
-        await _saveBiometricSnapshot(prefs, newToken, updatedUser);
-      }
-      state = state.copyWith(
-        token: newToken,
-        user: updatedUser,
-        savedBiometricUser: updatedUser,
-      );
-    } else {
-      throw Exception(data['message'] ?? 'Cập nhật thông tin thất bại.');
+    final data = await ref.read(authRepositoryProvider).updateProfile(
+          name: name,
+          pictureUrl: pictureUrl,
+        );
+    final newToken = (data['token'] ?? state.token) as String?;
+    final updatedUser = data['user'] as Map<String, dynamic>;
+    final prefs = await SharedPreferences.getInstance();
+    if (newToken != null) {
+      await prefs.setString(_tokenKey, newToken);
     }
+    await prefs.setString(_userKey, jsonEncode(updatedUser));
+    if (state.isBiometricEnabled && newToken != null) {
+      await _saveBiometricSnapshot(prefs, newToken, updatedUser);
+    }
+    state = state.copyWith(
+      token: newToken,
+      user: updatedUser,
+      savedBiometricUser: updatedUser,
+    );
   }
 
   Future<void> changePassword({
     String? currentPassword,
     required String newPassword,
   }) async {
-    final response = await http.put(
-      Uri.parse(ApiConstants.changePasswordUrl),
-      body: jsonEncode({
-        'currentPassword': ?currentPassword,
-        'newPassword': newPassword,
-      }),
-      timeout: const Duration(seconds: 10),
-    );
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode == 200) {
-      if (data['user'] != null) {
-        final updatedUser = data['user'] as Map<String, dynamic>;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_userKey, jsonEncode(updatedUser));
-        if (state.isBiometricEnabled && state.token != null) {
-          await _saveBiometricSnapshot(prefs, state.token!, updatedUser);
-        }
-        state = state.copyWith(
-          user: updatedUser,
-          savedBiometricUser: updatedUser,
+    final data = await ref.read(authRepositoryProvider).changePassword(
+          currentPassword: currentPassword,
+          newPassword: newPassword,
         );
+    if (data['user'] != null) {
+      final updatedUser = data['user'] as Map<String, dynamic>;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_userKey, jsonEncode(updatedUser));
+      if (state.isBiometricEnabled && state.token != null) {
+        await _saveBiometricSnapshot(prefs, state.token!, updatedUser);
       }
-    } else {
-      throw Exception(data['message'] ?? 'Đổi mật khẩu thất bại.');
+      state = state.copyWith(
+        user: updatedUser,
+        savedBiometricUser: updatedUser,
+      );
     }
   }
 

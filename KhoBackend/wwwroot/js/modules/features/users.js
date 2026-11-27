@@ -1,0 +1,137 @@
+import { state } from '../core/state.js';
+import { api } from '../core/api.js';
+import { formatDate, escapeHtml } from '../core/utils.js';
+import { showToast, openModal, closeModal } from '../core/ui.js';
+
+export async function loadUsers(force = false) {
+  try {
+    if (!state.users || !state.users.length || force) {
+      state.users = await api('/api/Users');
+    }
+    renderUsersTable(state.users);
+    loadAuditLogs();
+  } catch (err) {
+    showToast(`Lỗi tải danh sách người dùng: ${err.message}`, 'error');
+  }
+}
+
+function renderUsersTable(users) {
+  const tbody = document.getElementById('table-users-body');
+  if (!tbody) return;
+  if (!users.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center" style="padding: 32px; color: var(--text-muted);">Chưa có dữ liệu người dùng.</td></tr>`;
+    return;
+  }
+
+  const currentUserId = state.user ? state.user.id : null;
+  const primaryAdminEmail = 'trin99832@gmail.com';
+
+  tbody.innerHTML = users.map(u => {
+    const isAdmin = String(u.role || '').toLowerCase() === 'admin';
+    const isPrimary = String(u.email || '').toLowerCase() === primaryAdminEmail;
+    const isSelf = u.id === currentUserId;
+    const nextRole = isAdmin ? 'Employee' : 'Admin';
+    const disabledAttr = (isPrimary || isSelf) ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : '';
+
+    return `
+      <tr>
+        <td style="font-family: monospace; font-weight: 700;">#${u.id}</td>
+        <td style="font-weight: 600;">${escapeHtml(u.name)}</td>
+        <td>${escapeHtml(u.email)}</td>
+        <td>
+          <span class="badge ${isAdmin ? 'badge-primary' : 'badge-secondary'}">
+            ${isAdmin ? '<i class="fa-solid fa-shield"></i> Admin' : '<i class="fa-solid fa-user"></i> Nhân viên'}
+          </span>
+        </td>
+        <td style="font-size: 13px; color: var(--text-muted);">${formatDate(u.createdAt)}</td>
+        <td>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="btn btn-secondary btn-sm" ${disabledAttr}
+              onclick="toggleUserRole(${u.id}, '${nextRole}', '${escapeHtml(u.email)}')"
+              title="${isPrimary ? 'Không thể hạ quyền Admin gốc' : (isSelf ? 'Không thể tự đổi quyền mình' : `Đổi sang ${nextRole}`)}">
+              <i class="fa-solid fa-user-gear"></i> ${isAdmin ? 'Hạ Nhân viên' : 'Lên Admin'}
+            </button>
+            <button type="button" class="icon-btn danger" ${disabledAttr}
+              onclick="deleteUserAccount(${u.id}, '${escapeHtml(u.email)}')"
+              title="Xóa tài khoản">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+export async function toggleUserRole(userId, newRole, email) {
+  if (!confirm(`Đổi vai trò của ${email} sang ${newRole}?`)) return;
+  try {
+    const res = await api(`/api/Users/${userId}/role`, 'PUT', { role: newRole });
+    showToast(res.message || 'Đã cập nhật phân quyền!', 'success');
+    await loadUsers(true);
+  } catch (err) {
+    showToast(`Lỗi đổi quyền: ${err.message}`, 'error');
+  }
+}
+
+export async function deleteUserAccount(userId, email) {
+  if (!confirm(`Bạn có chắc chắn muốn xóa tài khoản ${email}?`)) return;
+  try {
+    const res = await api(`/api/Users/${userId}`, 'DELETE');
+    showToast(res.message || 'Đã xóa tài khoản!', 'success');
+    await loadUsers(true);
+  } catch (err) {
+    showToast(`Không thể xóa tài khoản: ${err.message}`, 'error');
+  }
+}
+
+export async function loadAuditLogs() {
+  const tbody = document.getElementById('table-audit-logs-body');
+  if (!tbody) return;
+  try {
+    const logs = await api('/api/AuditLogs?limit=50');
+    if (!logs || !logs.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding: 24px; color: var(--text-muted);">Chưa có nhật ký thao tác nào.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = logs.map(l => `
+      <tr>
+        <td style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">${formatDate(l.createdAt)}</td>
+        <td style="font-weight: 600;">${escapeHtml(l.actorName || l.actorEmail || 'Hệ thống')}</td>
+        <td><span class="badge badge-secondary">${escapeHtml(l.action)}</span></td>
+        <td style="font-family: monospace; font-size: 12px;">${escapeHtml(l.entityType)}${l.entityId ? ` #${l.entityId}` : ''}</td>
+        <td style="font-size: 12.5px;">${escapeHtml(l.details)}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding: 20px; color: var(--text-muted);">Chỉ tài khoản Admin mới xem được nhật ký hệ thống.</td></tr>`;
+  }
+}
+
+export function setupUserEvents() {
+  document.getElementById('form-user')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = {
+      name: document.getElementById('user-name').value.trim(),
+      email: document.getElementById('user-email').value.trim(),
+      password: document.getElementById('user-password').value,
+      role: document.getElementById('user-role').value
+    };
+
+    try {
+      await api('/api/Users', 'POST', data);
+      showToast('Tạo người dùng mới thành công!', 'success');
+      closeModal('modal-user');
+      loadUsers(true);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('btn-add-user')?.addEventListener('click', () => {
+    document.getElementById('form-user').reset();
+    openModal('modal-user');
+  });
+
+  document.getElementById('btn-refresh-audit-logs')?.addEventListener('click', loadAuditLogs);
+}

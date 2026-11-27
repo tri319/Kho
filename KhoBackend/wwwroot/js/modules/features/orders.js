@@ -1,0 +1,607 @@
+import { state } from '../core/state.js';
+import { api } from '../core/api.js';
+import { formatCurrency, formatDate, escapeHtml, getProductImageUrl, downloadCsvFile, debounce } from '../core/utils.js';
+import { showToast, openModal, closeModal } from '../core/ui.js';
+import { loadProducts } from './products.js';
+import { loadTransactions } from './inventory.js';
+import { loadCustomers } from './partners.js';
+import { loadDashboard } from './dashboard.js';
+import { loadReports } from './reports.js';
+
+export async function loadOrders(force = false) {
+  if (state.orders && state.orders.length && !force) {
+    renderOrdersTable(state.orders);
+    return;
+  }
+  try {
+    state.orders = await api('/api/Orders');
+    renderOrdersTable(state.orders);
+  } catch (err) {
+    showToast(`Lỗi tải danh sách đơn hàng: ${err.message}`, 'error');
+  }
+}
+
+export function renderOrdersTable(orders) {
+  const tbody = document.getElementById('table-orders-body');
+  if (!tbody) return;
+  if (!orders.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="text-center" style="padding: 32px; color: var(--text-muted);">Chưa có đơn hàng nào phù hợp với bộ lọc.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = orders.map(o => {
+    let statusBadge = '';
+    if (o.status === 'COMPLETED') {
+      statusBadge = `<span class="badge badge-success"><i class="fa-solid fa-check"></i> Hoàn Thành</span>`;
+    } else if (o.status === 'SHIPPED') {
+      statusBadge = `<span class="badge badge-primary"><i class="fa-solid fa-truck"></i> Đang Giao</span>`;
+    } else if (o.status === 'PROCESSING') {
+      statusBadge = `<span class="badge badge-info" style="background: rgba(30,144,255,0.15); color: #1E90FF;"><i class="fa-solid fa-spinner"></i> Chuẩn Bị</span>`;
+    } else if (o.status === 'PENDING') {
+      statusBadge = `<span class="badge badge-warning"><i class="fa-solid fa-clock"></i> Chờ Xử Lý</span>`;
+    } else {
+      statusBadge = `<span class="badge badge-danger"><i class="fa-solid fa-xmark"></i> Đã Hủy</span>`;
+    }
+
+    const custName = o.customer ? o.customer.name : `Khách #${o.customerId}`;
+    const itemCount = o.orderItems ? o.orderItems.length : 0;
+    const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
+    const debt = Math.max(0, o.totalAmount - paid);
+
+    let debtBadge = '';
+    if (debt <= 0.01) {
+      debtBadge = `<span class="badge-paid"><i class="fa-solid fa-circle-check"></i> Đã trả 100%</span>`;
+    } else if (paid <= 0.01) {
+      debtBadge = `<span class="badge-debt"><i class="fa-solid fa-circle-exclamation"></i> Nợ 100% (${formatCurrency(debt)})</span>`;
+    } else {
+      debtBadge = `<span class="badge-debt"><i class="fa-solid fa-clock"></i> Nợ: ${formatCurrency(debt)}</span>`;
+    }
+
+    const hasPod = !!(o.deliveryProofImageUrl || (o.deliveryLatitude != null && o.deliveryLongitude != null));
+    const podBadge = hasPod
+      ? ` <span class="badge badge-success" title="Có ảnh & GPS xác nhận giao hàng"><i class="fa-solid fa-location-dot"></i> POD</span>`
+      : '';
+
+    return `
+      <tr>
+        <td style="font-family: monospace; font-weight: 700;">#${o.id}</td>
+        <td style="font-weight: 600;">${custName}</td>
+        <td style="font-size: 13px; color: var(--text-muted);">${formatDate(o.orderDate)}</td>
+        <td style="font-size: 13px; color: var(--text-secondary);">
+          <i class="fa-solid fa-user-tie" style="margin-right: 4px;"></i>${o.createdByName || 'Hệ thống'}
+        </td>
+        <td><span class="badge badge-secondary">${itemCount} sản phẩm</span></td>
+        <td style="font-weight: 700; color: var(--obsidian); font-size: 15px;">${formatCurrency(o.totalAmount)}</td>
+        <td>${debtBadge}</td>
+        <td>${statusBadge}${podBadge}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm" onclick="viewOrderDetail(${o.id})" title="Xem Hóa Đơn Chi Tiết">
+            <i class="fa-solid fa-eye"></i> Chi Tiết
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+export function openCreateOrderModal() {
+  document.getElementById('form-create-order').reset();
+
+  const custSelect = document.getElementById('order-customer');
+  custSelect.innerHTML = `<option value="">-- Chọn Khách Hàng --</option>` +
+    state.customers.map(c => `<option value="${c.id}">${c.name} (${c.phone})</option>`).join('');
+
+  const payFullChk = document.getElementById('order-pay-full');
+  const paidInput = document.getElementById('order-paid-amount');
+  if (payFullChk) payFullChk.checked = true;
+  if (paidInput) {
+    paidInput.value = '0';
+    paidInput.readOnly = true;
+  }
+
+  document.getElementById('order-items-container').innerHTML = '';
+  addOrderItemRow();
+  recalculateOrderTotal();
+
+  openModal('modal-order');
+}
+
+export function onOrderCustomerChange() {
+  const custId = document.getElementById('order-customer').value;
+  const cust = state.customers.find(c => c.id == custId);
+  if (cust) {
+    document.getElementById('order-shipping-address').value = cust.address || '';
+  }
+}
+
+export function addOrderItemRow() {
+  const container = document.getElementById('order-items-container');
+  const rowId = 'item-row-' + Date.now() + Math.random().toString(36).substring(7);
+
+  const row = document.createElement('div');
+  row.className = 'order-item-row';
+  row.id = rowId;
+
+  const productOptions = state.products.map(p =>
+    `<option value="${p.id}" data-price="${p.price}" data-stock="${p.stockQuantity}">
+      ${p.sku} - ${p.name} (Tồn: ${p.stockQuantity} | ${formatCurrency(p.price)})
+    </option>`
+  ).join('');
+
+  row.innerHTML = `
+    <select class="form-control item-product" required onchange="onOrderItemProductChange('${rowId}')">
+      <option value="">-- Chọn sản phẩm --</option>
+      ${productOptions}
+    </select>
+    <input type="number" class="form-control item-qty" value="1" min="1" required oninput="recalculateOrderTotal()">
+    <input type="text" class="form-control item-price" readonly placeholder="0 ₫">
+    <button type="button" class="icon-btn danger" onclick="removeOrderItemRow('${rowId}')" title="Xóa dòng">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  `;
+
+  container.appendChild(row);
+}
+
+export function removeOrderItemRow(rowId) {
+  const row = document.getElementById(rowId);
+  if (row) {
+    row.remove();
+    recalculateOrderTotal();
+  }
+}
+
+export function onOrderItemProductChange(rowId) {
+  const row = document.getElementById(rowId);
+  if (!row) return;
+
+  const select = row.querySelector('.item-product');
+  const priceInput = row.querySelector('.item-price');
+  const selectedOption = select.options[select.selectedIndex];
+  const price = parseFloat(selectedOption.getAttribute('data-price')) || 0;
+
+  priceInput.value = formatCurrency(price);
+  recalculateOrderTotal();
+}
+
+export function recalculateOrderTotal() {
+  let total = 0;
+  const rows = document.querySelectorAll('.order-item-row');
+
+  rows.forEach(row => {
+    const select = row.querySelector('.item-product');
+    const qtyInput = row.querySelector('.item-qty');
+    const selectedOption = select.options[select.selectedIndex];
+    const price = parseFloat(selectedOption.getAttribute('data-price')) || 0;
+    const qty = parseInt(qtyInput.value, 10) || 0;
+    total += price * qty;
+  });
+
+  document.getElementById('order-total-amount').textContent = formatCurrency(total);
+
+  const payFullChk = document.getElementById('order-pay-full');
+  const paidInput = document.getElementById('order-paid-amount');
+  if (payFullChk && paidInput && payFullChk.checked) {
+    paidInput.value = Math.round(total);
+  }
+}
+
+export async function viewOrderDetail(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+
+  document.getElementById('order-detail-title').textContent = `Chi Tiết Đơn Hàng #${order.id}`;
+
+  const custName = order.customer ? order.customer.name : `Khách #${order.customerId}`;
+  const custPhone = order.customer ? order.customer.phone : '--';
+  const custEmail = order.customer ? order.customer.email : '--';
+  const paid = order.paidAmount != null ? order.paidAmount : (order.status === 'COMPLETED' ? order.totalAmount : 0);
+  const debt = Math.max(0, order.totalAmount - paid);
+
+  const itemsHtml = (order.orderItems || []).map((it, idx) => {
+    const pName = it.product ? it.product.name : `Sản phẩm #${it.productId}`;
+    const pSku = it.product ? it.product.sku : '';
+    const lineTotal = it.price * it.quantity;
+
+    return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>
+          <strong>${pName}</strong><br>
+          <small style="color: var(--text-light); font-family: monospace;">${pSku}</small>
+        </td>
+        <td>${it.quantity}</td>
+        <td>${formatCurrency(it.price)}</td>
+        <td style="font-weight: 700;">${formatCurrency(lineTotal)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  document.getElementById('order-detail-content').innerHTML = `
+    <div class="invoice-box">
+      <div style="display: flex; justify-content: space-between; margin-bottom: 20px;">
+        <div>
+          <h2 style="font-family: var(--font-heading); color: var(--obsidian); margin: 0 0 4px 0;">KHO VẬT TƯ PRO</h2>
+          <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Hệ thống Quản lý Kho Vận & Phân phối Bán hàng</p>
+        </div>
+        <div style="text-align: right;">
+          <h3 style="font-size: 16px; margin: 0 0 4px 0;">ĐƠN HÀNG #${order.id}</h3>
+          <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 6px 0;">${formatDate(order.orderDate)}</p>
+          <span class="badge ${order.status === 'COMPLETED' ? 'badge-success' : (order.status === 'CANCELLED' ? 'badge-danger' : 'badge-warning')}">${order.status}</span>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; padding: 12px; background: #F8FAFC; border-radius: 8px;">
+        <div>
+          <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Khách Hàng:</span>
+          <div style="font-weight: 700;">${custName}</div>
+          <div style="font-size: 13px;">${custPhone} • ${custEmail}</div>
+        </div>
+        <div>
+          <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Địa Chỉ & Người Lập:</span>
+          <div style="font-size: 13px;"><strong>Giao hàng:</strong> ${order.shippingAddress || 'Nhận tại kho'}</div>
+          <div style="font-size: 13px;"><strong>Người lập đơn:</strong> ${order.createdByName || 'Quản trị viên'}</div>
+        </div>
+      </div>
+
+      <table class="data-table" style="margin-bottom: 16px;">
+        <thead>
+          <tr>
+            <th>STT</th>
+            <th>Mặt Hàng</th>
+            <th>SL</th>
+            <th>Đơn Giá</th>
+            <th>Thành Tiền</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${itemsHtml}
+        </tbody>
+      </table>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; background: #FAF7F2; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--warm-divider);">
+        <div>
+          <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Tổng Tiền Đơn:</span>
+          <div style="font-size: 16px; font-weight: 800; color: var(--obsidian); margin-top: 2px;">${formatCurrency(order.totalAmount)}</div>
+        </div>
+        <div>
+          <span style="font-size: 11px; font-weight: 700; color: var(--success); text-transform: uppercase;">Đã Thu:</span>
+          <div style="font-size: 16px; font-weight: 800; color: var(--success); margin-top: 2px;">${formatCurrency(paid)}</div>
+        </div>
+        <div>
+          <span style="font-size: 11px; font-weight: 700; color: var(--warning); text-transform: uppercase;">Công Nợ Còn Lại:</span>
+          <div style="font-size: 16px; font-weight: 800; color: ${debt > 0 ? 'var(--danger)' : 'var(--success)'}; margin-top: 2px;">${formatCurrency(debt)}</div>
+        </div>
+      </div>
+
+      ${(() => {
+        const hasGps = order.deliveryLatitude != null && order.deliveryLongitude != null;
+        const hasImg = !!order.deliveryProofImageUrl;
+        if (!hasGps && !hasImg && !order.deliveredAt) return '';
+        const imgSrc = hasImg ? getProductImageUrl(order.deliveryProofImageUrl) : '';
+        const mapsUrl = hasGps ? `https://www.google.com/maps?q=${order.deliveryLatitude},${order.deliveryLongitude}` : '';
+        return `
+          <div style="padding: 14px; background: rgba(31, 157, 99, 0.08); border: 1px solid rgba(31, 157, 99, 0.25); border-radius: 12px; margin-bottom: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
+              <div style="font-size: 13px; font-weight: 800; color: var(--success); display: flex; align-items: center; gap: 7px;">
+                <i class="fa-solid fa-location-dot"></i>
+                Xác Thực Giao Hàng (Proof of Delivery)
+              </div>
+              ${hasGps ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><i class="fa-solid fa-map-location-dot"></i> Xem trên Google Maps</a>` : ''}
+            </div>
+            <div style="display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap;">
+              ${hasImg ? `<a href="${imgSrc}" target="_blank" rel="noopener" title="Bấm xem ảnh kích thước đầy đủ"><img src="${imgSrc}" alt="Ảnh bàn giao" style="width: 130px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(0,0,0,0.12);"></a>` : ''}
+              <div style="flex: 1; min-width: 200px; font-size: 12.5px; line-height: 1.6;">
+                <div><strong>Người giao:</strong> ${escapeHtml(order.deliveredByName || order.createdByName || '--')}</div>
+                <div><strong>Thời gian giao:</strong> ${order.deliveredAt ? formatDate(order.deliveredAt) : '--'}</div>
+                ${hasGps ? `<div><strong>Tọa độ GPS:</strong> <code>${Number(order.deliveryLatitude).toFixed(6)}, ${Number(order.deliveryLongitude).toFixed(6)}</code> ${order.deliveryAccuracyMeters != null ? `(±${Math.round(order.deliveryAccuracyMeters)}m)` : ''}</div>` : ''}
+                ${order.deliveryAddressNote ? `<div><strong>Ghi chú giao hàng:</strong> ${escapeHtml(order.deliveryAddressNote)}</div>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      })()}
+
+      <div style="padding: 16px; background: rgba(42, 32, 21, 0.04); border: 1px solid var(--warm-divider); border-radius: 12px;">
+        <div style="font-size: 13px; font-weight: 700; color: var(--obsidian); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-hand-holding-dollar" style="color: var(--solar-gold-deep);"></i>
+          Thu Nợ & Cập Nhật Trạng Thái Giao Dịch
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: flex-end;">
+          <div>
+            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Tiền Đã Thu (VNĐ):</label>
+            <input type="number" id="detail-paid-amount" class="form-control" value="${paid}" min="0" max="${order.totalAmount}" style="font-weight: 700;">
+          </div>
+          <div>
+            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Trạng Thái:</label>
+            <select id="detail-order-status" class="form-control" style="font-weight: 600;">
+              <option value="PENDING" ${order.status === 'PENDING' ? 'selected' : ''}>Chờ Xử Lý (PENDING)</option>
+              <option value="PROCESSING" ${order.status === 'PROCESSING' ? 'selected' : ''}>Đang Chuẩn Bị (PROCESSING)</option>
+              <option value="SHIPPED" ${order.status === 'SHIPPED' ? 'selected' : ''}>Đang Giao Hàng (SHIPPED)</option>
+              <option value="COMPLETED" ${order.status === 'COMPLETED' ? 'selected' : ''}>Hoàn Thành (COMPLETED)</option>
+              <option value="CANCELLED" ${order.status === 'CANCELLED' ? 'selected' : ''}>Đã Hủy (CANCELLED)</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="updateOrderPayment(${order.id})" style="height: 40px;">
+            <i class="fa-solid fa-floppy-disk"></i> Lưu Thay Đổi
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const printBtn = document.querySelector('#modal-order-detail .modal-footer .btn-secondary');
+  if (printBtn) {
+    printBtn.onclick = () => printOrderInvoice(order.id);
+  }
+
+  openModal('modal-order-detail');
+}
+
+export async function updateOrderPayment(orderId) {
+  const paidVal = parseFloat(document.getElementById('detail-paid-amount').value) || 0;
+  const statusVal = document.getElementById('detail-order-status').value;
+  try {
+    await api(`/api/Orders/${orderId}/Payment`, 'PUT', {
+      paidAmount: paidVal,
+      status: statusVal
+    });
+    showToast('Cập nhật thanh toán & trạng thái đơn hàng thành công!', 'success');
+    closeModal('modal-order-detail');
+    await loadOrders(true);
+    loadProducts(true);
+    loadTransactions(true);
+    loadCustomers(true);
+    if (state.currentView === 'reports') loadReports(true);
+    if (state.currentView === 'dashboard') loadDashboard(true);
+  } catch (err) {
+    showToast(`Lỗi cập nhật: ${err.message}`, 'error');
+  }
+}
+
+function printOrderInvoice(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+
+  const custName = order.customer ? order.customer.name : `Khách #${order.customerId}`;
+  const custPhone = order.customer ? order.customer.phone : '--';
+  const custAddress = order.shippingAddress || (order.customer ? order.customer.address : 'Nhận tại kho');
+  const paid = order.paidAmount != null ? order.paidAmount : (order.status === 'COMPLETED' ? order.totalAmount : 0);
+  const debt = Math.max(0, order.totalAmount - paid);
+
+  const itemsRows = (order.orderItems || []).map((it, idx) => {
+    const pName = it.product ? it.product.name : `Sản phẩm #${it.productId}`;
+    const pSku = it.product ? it.product.sku : '';
+    const lineTotal = it.price * it.quantity;
+    return `
+      <tr>
+        <td style="text-align: center; border: 1px solid #CCC; padding: 8px;">${idx + 1}</td>
+        <td style="border: 1px solid #CCC; padding: 8px;">
+          <div style="font-weight: 700;">${pName}</div>
+          <small style="font-family: monospace; color: #666;">Mã SKU: ${pSku}</small>
+        </td>
+        <td style="text-align: center; border: 1px solid #CCC; padding: 8px;">Đơn vị</td>
+        <td style="text-align: center; font-weight: 700; border: 1px solid #CCC; padding: 8px;">${it.quantity}</td>
+        <td style="text-align: right; border: 1px solid #CCC; padding: 8px;">${formatCurrency(it.price)}</td>
+        <td style="text-align: right; font-weight: 700; border: 1px solid #CCC; padding: 8px;">${formatCurrency(lineTotal)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const invoiceHtml = `
+    <div class="invoice-print-sheet" style="font-family: 'Inter', -apple-system, sans-serif; color: #111; padding: 24px; max-width: 800px; margin: 0 auto; background: white;">
+      <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #1E1D1B; padding-bottom: 16px; margin-bottom: 20px;">
+        <div>
+          <h1 style="font-size: 22px; font-weight: 900; margin: 0; color: #1E1D1B; letter-spacing: -0.5px;">KHO VẬT TƯ & PHÂN PHỐI PRO</h1>
+          <div style="font-size: 12px; color: #555; margin-top: 4px;">Địa chỉ: 123 Đại Lộ Doanh Nghiệp, Quận 1, TP. Hồ Chí Minh</div>
+          <div style="font-size: 12px; color: #555;">Hotline: 0987.654.321 • Email: contact@khohangpro.vn</div>
+          <div style="font-size: 12px; color: #555;">Mã số thuế: 0314988721</div>
+        </div>
+        <div style="text-align: right;">
+          <h2 style="font-size: 20px; font-weight: 800; color: #B45309; margin: 0;">HÓA ĐƠN BÁN HÀNG</h2>
+          <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">Mã số: #HD-${order.id}</div>
+          <div style="font-size: 12px; color: #555; margin-top: 2px;">Ngày: ${formatDate(order.orderDate)}</div>
+          <div style="font-size: 12px; margin-top: 4px;"><span style="display: inline-block; padding: 2px 8px; border-radius: 4px; background: #EEE; font-weight: 700;">${order.status}</span></div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; padding: 14px; border: 1px solid #DDD; border-radius: 8px; background: #FAFAFA;">
+        <div>
+          <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #777;">Thông tin khách hàng:</div>
+          <div style="font-size: 15px; font-weight: 800; color: #111; margin-top: 4px;">${custName}</div>
+          <div style="font-size: 13px; color: #444; margin-top: 2px;">Điện thoại: ${custPhone}</div>
+          <div style="font-size: 13px; color: #444;">Địa chỉ: ${custAddress}</div>
+        </div>
+        <div>
+          <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #777;">Chi tiết lập phiếu:</div>
+          <div style="font-size: 13px; color: #444; margin-top: 4px;">Người lập đơn: <strong>${order.createdByName || 'Quản trị viên'}</strong></div>
+          <div style="font-size: 13px; color: #444;">Phương thức: Bán lẻ / Xuất kho trực tiếp</div>
+          <div style="font-size: 13px; color: #444;">Thời gian in: ${new Date().toLocaleString('vi-VN')}</div>
+        </div>
+      </div>
+
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px;">
+        <thead>
+          <tr style="background: #2A2015; color: white;">
+            <th style="padding: 10px 8px; text-align: center; border: 1px solid #2A2015; width: 40px;">STT</th>
+            <th style="padding: 10px 8px; text-align: left; border: 1px solid #2A2015;">Tên Hàng Hóa / Quy Cách</th>
+            <th style="padding: 10px 8px; text-align: center; border: 1px solid #2A2015; width: 90px;">ĐVT</th>
+            <th style="padding: 10px 8px; text-align: center; border: 1px solid #2A2015; width: 70px;">SL</th>
+            <th style="padding: 10px 8px; text-align: right; border: 1px solid #2A2015; width: 120px;">Đơn Giá</th>
+            <th style="padding: 10px 8px; text-align: right; border: 1px solid #2A2015; width: 130px;">Thành Tiền</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${itemsRows}
+        </tbody>
+      </table>
+
+      <div style="display: flex; justify-content: flex-end; margin-bottom: 30px;">
+        <div style="width: 320px; border: 1px solid #DDD; border-radius: 8px; padding: 14px; background: #FAFAFA;">
+          <div style="display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px;">
+            <span>Tổng cộng tiền hàng:</span>
+            <strong style="font-size: 16px;">${formatCurrency(order.totalAmount)}</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px; color: #15803D; margin-bottom: 8px;">
+            <span>Tiền đã thanh toán:</span>
+            <strong style="font-size: 15px;">${formatCurrency(paid)}</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 14px; color: #B45309; border-top: 1px dashed #CCC; padding-top: 8px;">
+            <span>Còn nợ lại:</span>
+            <strong style="font-size: 16px;">${formatCurrency(debt)}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin-top: 40px; page-break-inside: avoid;">
+        <div>
+          <div style="font-weight: 700; font-size: 13px;">NGƯỜI MUA HÀNG</div>
+          <div style="font-size: 11px; color: #777; font-style: italic;">(Ký & ghi rõ họ tên)</div>
+        </div>
+        <div>
+          <div style="font-weight: 700; font-size: 13px;">THỦ KHO XUẤT</div>
+          <div style="font-size: 11px; color: #777; font-style: italic;">(Ký & ghi rõ họ tên)</div>
+        </div>
+        <div>
+          <div style="font-weight: 700; font-size: 13px;">NGƯỜI LẬP PHIẾU</div>
+          <div style="font-size: 11px; color: #777; font-style: italic;">(Ký & ghi rõ họ tên)</div>
+          <div style="margin-top: 45px; font-weight: 700; font-size: 13px;">${order.createdByName || 'Quản trị viên'}</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const printArea = document.getElementById('print-invoice-area');
+  printArea.innerHTML = invoiceHtml;
+  document.body.classList.add('printing-invoice');
+  window.print();
+  setTimeout(() => {
+    document.body.classList.remove('printing-invoice');
+  }, 1000);
+}
+
+export function exportOrdersCsvWeb() {
+  if (!state.orders || !state.orders.length) {
+    showToast('Chưa có đơn hàng nào để xuất CSV!', 'warning');
+    return;
+  }
+  const rows = [['Mã đơn', 'Khách hàng', 'Ngày đặt', 'Nhân viên', 'Trạng thái', 'Tổng tiền', 'Đã thanh toán', 'Còn nợ']];
+  state.orders.forEach(o => {
+    const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
+    const debt = Math.max(0, (o.totalAmount || 0) - paid);
+    rows.push([
+      `#${o.id}`,
+      o.customer ? o.customer.name : `Khách #${o.customerId}`,
+      formatDate(o.orderDate),
+      o.createdByName || 'Hệ thống',
+      o.status,
+      o.totalAmount || 0,
+      paid,
+      debt
+    ]);
+  });
+  downloadCsvFile(`KhoXR_DonHang_${Date.now()}.csv`, rows);
+  showToast(`Đã xuất ${state.orders.length} đơn hàng ra file CSV.`, 'success');
+}
+
+export function setupOrderEvents() {
+  document.getElementById('form-create-order')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const custId = parseInt(document.getElementById('order-customer').value, 10);
+    const status = document.getElementById('order-status').value;
+    const address = document.getElementById('order-shipping-address').value.trim();
+
+    const rows = document.querySelectorAll('.order-item-row');
+    const orderItems = [];
+
+    rows.forEach(row => {
+      const select = row.querySelector('.item-product');
+      const qtyInput = row.querySelector('.item-qty');
+      const prodId = parseInt(select.value, 10);
+      const qty = parseInt(qtyInput.value, 10) || 0;
+      const selectedOption = select.options[select.selectedIndex];
+      const price = parseFloat(selectedOption.getAttribute('data-price')) || 0;
+
+      if (prodId && qty > 0) {
+        orderItems.push({ productId: prodId, quantity: qty, price });
+      }
+    });
+
+    if (!orderItems.length) {
+      showToast('Vui lòng chọn ít nhất 1 mặt hàng đặt mua!', 'warning');
+      return;
+    }
+
+    const payFull = document.getElementById('order-pay-full')?.checked;
+    const rawPaid = parseFloat(document.getElementById('order-paid-amount')?.value) || 0;
+    const totalCalc = orderItems.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+    const paidAmount = payFull ? totalCalc : Math.max(0, Math.min(totalCalc, rawPaid));
+
+    const payload = {
+      customerId: custId,
+      status,
+      paidAmount,
+      shippingAddress: address,
+      orderItems
+    };
+
+    try {
+      const created = await api('/api/Orders', 'POST', payload);
+      showToast(`Tạo đơn hàng #${created.id} thành công!`, 'success');
+      closeModal('modal-order');
+      loadOrders(true);
+      loadProducts(true);
+      loadTransactions(true);
+      loadCustomers(true);
+      if (state.currentView === 'dashboard') loadDashboard(true);
+    } catch (err) {
+      showToast(`Lỗi tạo đơn hàng: ${err.message}`, 'error');
+    }
+  });
+
+  function applyOrderFilters() {
+    const status = document.getElementById('filter-order-status').value;
+    const debtFilter = document.getElementById('filter-order-debt')?.value || 'ALL';
+    const q = document.getElementById('search-orders').value.toLowerCase().trim();
+
+    const filtered = state.orders.filter(o => {
+      const matchStatus = status === 'ALL' || o.status === status;
+      const custName = o.customer ? o.customer.name.toLowerCase() : '';
+      const creatorName = o.createdByName ? o.createdByName.toLowerCase() : '';
+      const matchQ = !q || o.id.toString().includes(q) || custName.includes(q) || creatorName.includes(q);
+
+      const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
+      const debt = Math.max(0, o.totalAmount - paid);
+
+      let matchDebt = true;
+      if (debtFilter === 'DEBT') {
+        matchDebt = debt > 0.01;
+      } else if (debtFilter === 'PAID') {
+        matchDebt = debt <= 0.01;
+      } else if (debtFilter === 'UNPAID') {
+        matchDebt = paid <= 0.01;
+      }
+
+      return matchStatus && matchQ && matchDebt;
+    });
+
+    renderOrdersTable(filtered);
+  }
+
+  document.getElementById('search-orders')?.addEventListener('input', debounce(applyOrderFilters, 150));
+  document.getElementById('filter-order-status')?.addEventListener('change', applyOrderFilters);
+  document.getElementById('filter-order-debt')?.addEventListener('change', applyOrderFilters);
+
+  document.getElementById('btn-create-order')?.addEventListener('click', openCreateOrderModal);
+  document.getElementById('btn-quick-new-order')?.addEventListener('click', openCreateOrderModal);
+  document.getElementById('btn-export-orders-csv')?.addEventListener('click', exportOrdersCsvWeb);
+
+  document.getElementById('order-pay-full')?.addEventListener('change', (e) => {
+    const paidInput = document.getElementById('order-paid-amount');
+    if (!paidInput) return;
+    paidInput.readOnly = e.target.checked;
+    if (e.target.checked) {
+      recalculateOrderTotal();
+    }
+  });
+}

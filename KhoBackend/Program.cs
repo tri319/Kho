@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using KhoBackend.Data;
+using KhoBackend.Services.Implementations;
+using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -57,6 +59,19 @@ namespace KhoBackend
                 options.EnableForHttps = true;
             });
             builder.Services.AddHttpClient();
+            builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+            builder.Services.AddScoped<IAuthService, AuthService>();
+            builder.Services.AddScoped<IUserService, UserService>();
+            builder.Services.AddScoped<ICategoryService, CategoryService>();
+            builder.Services.AddScoped<IProductService, ProductService>();
+            builder.Services.AddScoped<ICustomerService, CustomerService>();
+            builder.Services.AddScoped<ISupplierService, SupplierService>();
+            builder.Services.AddScoped<IInventoryService, InventoryService>();
+            builder.Services.AddScoped<IOrderService, OrderService>();
+            builder.Services.AddScoped<IReportService, ReportService>();
+            builder.Services.AddScoped<IAiChatService, AiChatService>();
+            builder.Services.AddScoped<IFileUploadService, FileUploadService>();
+
             builder.Services.AddControllers()
                 .AddJsonOptions(options =>
                 {

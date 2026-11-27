@@ -1,0 +1,20 @@
+# QUY TẮC BẤT BIẾN CHO QUÁ TRÌNH REFACTORING
+
+Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ xuyên suốt quá trình refactoring dự án (bao gồm `KhoBackend`, Web UI `KhoBackend/wwwroot` và ứng dụng Flutter `lib/`).
+
+## 1. BẢO TOÀN HỢP ĐỒNG API (ZERO BREAKING CHANGES)
+- Giữ nguyên **100%** URL routes, HTTP methods, status codes, cấu trúc phân trang/lọc và tên trường JSON (casing) mà `KhoBackend` đang trả về, vì cả `KhoBackend/wwwroot/app.js` lẫn ứng dụng Flutter trong `lib/` đều đang gọi trực tiếp các endpoint này.
+- Không tự ý đổi tên field, đổi kiểu dữ liệu trả về hoặc thay đổi format error response nếu chưa được kiểm chứng tương thích ngược hoàn toàn ở cả Web và Flutter.
+
+## 2. BẢO TOÀN NGHIỆP VỤ & GIAO DIỆN
+- Giữ nguyên toàn bộ tính năng nghiệp vụ hiện có.
+- Giữ nguyên câu chữ tiếng Việt trên giao diện.
+- Giữ nguyên phong cách thiết kế **Glassmorphism** của cả giao diện Web và Flutter.
+
+## 3. NGUYÊN TẮC AN TOÀN DỮ LIỆU
+- Mọi thao tác làm thay đổi số lượng tồn kho (`Product`), tạo/hủy/cập nhật đơn hàng (`Order`), hoặc tạo/sửa/xóa phiếu kho (`InventoryVoucher`, `InventoryTransaction`) đều bắt buộc nằm trong Database Transaction (`BeginTransactionAsync`) có rollback khi xảy ra lỗi.
+- Tuyệt đối không trả trực tiếp trường mật khẩu băm hoặc khóa bí mật (`AiApiConfig` API Key dạng thô chưa che) ra response API.
+
+## 4. QUY TRÌNH TỰ NGHIỆM THU
+- Sau mỗi giai đoạn chỉnh sửa Backend, bắt buộc chạy `dotnet build KhoBackend/KhoBackend.csproj` và sửa đến khi **0 Error**.
+- Sau mỗi giai đoạn chỉnh sửa Flutter, bắt buộc chạy `flutter analyze` và sửa đến khi không còn lỗi biên dịch.

@@ -1,0 +1,66 @@
+using KhoBackend.DTOs.Catalog;
+using KhoBackend.DTOs.Partners;
+
+namespace KhoBackend.DTOs.Orders
+{
+    public class OrderItemDto
+    {
+        public int Id { get; set; }
+        public int OrderId { get; set; }
+        public int ProductId { get; set; }
+        public ProductDto? Product { get; set; }
+        public int Quantity { get; set; }
+        public double Price { get; set; }
+        public double CostPrice { get; set; }
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public int CustomerId { get; set; }
+        public CustomerDto? Customer { get; set; }
+        public DateTime OrderDate { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public double TotalAmount { get; set; }
+        public double PaidAmount { get; set; }
+        public string? ShippingAddress { get; set; }
+        public string? CreatedByName { get; set; }
+        public string? DeliveryProofImageUrl { get; set; }
+        public double? DeliveryLatitude { get; set; }
+        public double? DeliveryLongitude { get; set; }
+        public double? DeliveryAccuracyMeters { get; set; }
+        public string? DeliveryAddressNote { get; set; }
+        public DateTime? DeliveredAt { get; set; }
+        public string? DeliveredByName { get; set; }
+        public List<OrderItemDto> OrderItems { get; set; } = new();
+    }
+
+    public class CreateOrderItemDto
+    {
+        public int ProductId { get; set; }
+        public int Quantity { get; set; }
+        public double Price { get; set; }
+    }
+
+    public class CreateOrderDto
+    {
+        public int CustomerId { get; set; }
+        public string? Status { get; set; }
+        public double TotalAmount { get; set; }
+        public double PaidAmount { get; set; }
+        public string? ShippingAddress { get; set; }
+        public string? CreatedByName { get; set; }
+        public List<CreateOrderItemDto> OrderItems { get; set; } = new();
+    }
+
+    public class UpdateOrderPaymentDto
+    {
+        public double PaidAmount { get; set; }
+        public string? Status { get; set; }
+        public string? DeliveryProofImageUrl { get; set; }
+        public double? DeliveryLatitude { get; set; }
+        public double? DeliveryLongitude { get; set; }
+        public double? DeliveryAccuracyMeters { get; set; }
+        public string? DeliveryAddressNote { get; set; }
+    }
+}

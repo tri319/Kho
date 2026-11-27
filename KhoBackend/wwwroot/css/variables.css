@@ -1,0 +1,93 @@
+﻿/* ==========================================================================
+   KhoXR — Glassy Dashboard V4 Web Design System (Exact Match to Download.mp4)
+   Horizontal Floating Capsule Nav • 4-Column Bento Grid • Obsidian & Solar Gold
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap');
+
+:root {
+  --font-main: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Be Vietnam Pro', sans-serif;
+
+  /* Core Palette from Download.mp4 */
+  --obsidian: #1E1D1B;
+  --obsidian-soft: #2B2926;
+  --obsidian-card: #191817;
+  --solar-gold: #F5D042;
+  --solar-gold-deep: #E0B622;
+  --solar-gold-soft: rgba(245, 208, 66, 0.22);
+
+  /* Warm Spatial Glass Surfaces */
+  --glass-shell: rgba(238, 231, 220, 0.72);
+  --glass-card: rgba(255, 255, 255, 0.64);
+  --glass-card-strong: rgba(255, 255, 255, 0.82);
+  --glass-milky: rgba(255, 255, 255, 0.45);
+  --glass-border: rgba(255, 255, 255, 0.88);
+  --glass-border-subtle: rgba(255, 255, 255, 0.55);
+  --warm-divider: rgba(42, 34, 24, 0.08);
+
+  /* Text Hierarchy */
+  --text-main: #1E1D1B;
+  --text-secondary: #5C554C;
+  --text-muted: #8A8175;
+  --text-light: #ABA296;
+  --text-on-dark: #FAF6F0;
+  --text-on-dark-muted: #9E968B;
+
+  /* Semantic Status Colors */
+  --primary: #1E1D1B;
+  --primary-hover: #000000;
+  --primary-light: rgba(245, 208, 66, 0.2);
+  --success: #1F9D63;
+  --success-light: rgba(31, 157, 99, 0.14);
+  --warning: #D97706;
+  --warning-light: rgba(245, 158, 11, 0.18);
+  --danger: #D94848;
+  --danger-light: rgba(217, 72, 72, 0.14);
+  --purple: #7C5CFA;
+  --purple-light: rgba(124, 92, 250, 0.14);
+
+  /* Shadows & Radii */
+  --shadow-shell: 0 28px 70px rgba(28, 22, 16, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-card: 0 10px 28px -4px rgba(38, 30, 20, 0.06), 0 2px 6px rgba(38, 30, 20, 0.03);
+  --shadow-card-hover: 0 18px 38px -6px rgba(38, 30, 20, 0.11), 0 4px 12px rgba(38, 30, 20, 0.05);
+  --shadow-obsidian: 0 22px 46px -8px rgba(18, 16, 14, 0.36);
+
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
+  --radius-shell: 34px;
+  --radius-pill: 999px;
+
+  --transition-fast: 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-normal: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Warm Spatial Interior Background Canvas (Matches Download.mp4) */
+body {
+  font-family: var(--font-main);
+  color: var(--text-main);
+  min-height: 100vh;
+  background-color: #CFC3B2;
+  background-image:
+    radial-gradient(at 14% 12%, rgba(255, 248, 231, 0.85) 0px, transparent 48%),
+    radial-gradient(at 86% 18%, rgba(245, 208, 66, 0.25) 0px, transparent 42%),
+    radial-gradient(at 50% 88%, rgba(164, 142, 116, 0.45) 0px, transparent 55%),
+    linear-gradient(135deg, #E6DDD0 0%, #D5C8B6 48%, #C2B29D 100%);
+  background-attachment: fixed;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+

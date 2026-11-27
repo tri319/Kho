@@ -1,33 +1,25 @@
-using KhoBackend.Data;
+using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace KhoBackend.Controllers
 {
     [Authorize(Roles = "Admin")]
     [Route("api/[controller]")]
     [ApiController]
-    public class AuditLogsController : ControllerBase
+    public class AuditLogsController : BaseApiController
     {
-        private readonly AppDbContext _context;
+        private readonly IAuditLogService _auditLogService;
 
-        public AuditLogsController(AppDbContext context)
+        public AuditLogsController(IAuditLogService auditLogService)
         {
-            _context = context;
+            _auditLogService = auditLogService;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetAuditLogs([FromQuery] int limit = 100)
         {
-            var clampedLimit = Math.Clamp(limit, 1, 500);
-            var logs = await _context.AuditLogs
-                .AsNoTracking()
-                .OrderByDescending(l => l.CreatedAt)
-                .ThenByDescending(l => l.Id)
-                .Take(clampedLimit)
-                .ToListAsync();
-
+            var logs = await _auditLogService.GetLogsAsync(limit);
             return Ok(logs);
         }
     }

@@ -1,0 +1,71 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace KhoBackend.DTOs.Catalog
+{
+    public class CategoryDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+    }
+
+    public class CreateCategoryDto
+    {
+        [Required(ErrorMessage = "Tên danh mục không được để trống.")]
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+    }
+
+    public class UpdateCategoryDto
+    {
+        public int Id { get; set; }
+        [Required(ErrorMessage = "Tên danh mục không được để trống.")]
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+    }
+
+    public class ProductDto
+    {
+        public int Id { get; set; }
+        public string Sku { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public int CategoryId { get; set; }
+        public double Price { get; set; }
+        public double CostPrice { get; set; }
+        public string? ImageUrl { get; set; }
+        public int StockQuantity { get; set; }
+        public int MinStockLevel { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public DateTime? ManufacturingDate { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class CreateProductDto
+    {
+        public string Sku { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public int CategoryId { get; set; }
+        public double Price { get; set; }
+        public double CostPrice { get; set; }
+        public string? ImageUrl { get; set; }
+        public int StockQuantity { get; set; }
+        public int MinStockLevel { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public DateTime? ManufacturingDate { get; set; }
+    }
+
+    public class UpdateProductDto
+    {
+        public int Id { get; set; }
+        public string Sku { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public int CategoryId { get; set; }
+        public double Price { get; set; }
+        public double CostPrice { get; set; }
+        public string? ImageUrl { get; set; }
+        public int StockQuantity { get; set; }
+        public int MinStockLevel { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public DateTime? ManufacturingDate { get; set; }
+    }
+}

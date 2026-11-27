@@ -1,13 +1,32 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/category_repository.dart';
-import '../../data/repositories/product_repository.dart';
+import '../../data/repositories/chat_repository.dart';
+import '../../data/repositories/customer_repository.dart';
 import '../../data/repositories/inventory_repository.dart';
 import '../../data/repositories/order_repository.dart';
-import '../../data/repositories/customer_repository.dart';
+import '../../data/repositories/product_repository.dart';
+import '../../data/repositories/report_repository.dart';
 import '../../data/repositories/supplier_repository.dart';
+import '../../data/repositories/user_repository.dart';
 
-// Repository Providers
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepository();
+});
+
+final userRepositoryProvider = Provider<UserRepository>((ref) {
+  return UserRepository();
+});
+
+final reportRepositoryProvider = Provider<ReportRepository>((ref) {
+  return ReportRepository();
+});
+
+final chatRepositoryProvider = Provider<ChatRepository>((ref) {
+  return ChatRepository();
+});
+
 final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
   return CategoryRepository();
 });

@@ -1,106 +1,54 @@
+using KhoBackend.DTOs.Catalog;
+using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using KhoBackend.Data;
-using KhoBackend.Models;
 
 namespace KhoBackend.Controllers
 {
     [Authorize]
     [Route("api/[controller]")]
     [ApiController]
-    public class CategoriesController : ControllerBase
+    public class CategoriesController : BaseApiController
     {
-        private readonly AppDbContext _context;
+        private readonly ICategoryService _categoryService;
 
-        public CategoriesController(AppDbContext context)
+        public CategoriesController(ICategoryService categoryService)
         {
-            _context = context;
+            _categoryService = categoryService;
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<Category>>> GetCategories()
+        public async Task<ActionResult<IEnumerable<CategoryDto>>> GetCategories()
         {
-            return await _context.Categories.ToListAsync();
+            return Ok(await _categoryService.GetAllAsync());
         }
 
         [HttpGet("{id}")]
-        public async Task<ActionResult<Category>> GetCategory(int id)
+        public async Task<IActionResult> GetCategory(int id)
         {
-            var category = await _context.Categories.FindAsync(id);
-
-            if (category == null)
-            {
-                return NotFound();
-            }
-
-            return category;
+            return FromServiceResult(await _categoryService.GetByIdAsync(id));
         }
 
         [HttpPost]
-        public async Task<ActionResult<Category>> PostCategory(Category category)
+        public async Task<IActionResult> PostCategory(CreateCategoryDto request)
         {
-            _context.Categories.Add(category);
-            await _context.SaveChangesAsync();
-
-            return CreatedAtAction("GetCategory", new { id = category.Id }, category);
+            if (!ModelState.IsValid) return ModelStateBadRequest();
+            var result = await _categoryService.CreateAsync(request);
+            return FromServiceResult(result, nameof(GetCategory), c => new { id = c.Id });
         }
-        
+
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutCategory(int id, Category category)
+        public async Task<IActionResult> PutCategory(int id, UpdateCategoryDto request)
         {
-            if (id != category.Id)
-            {
-                return BadRequest();
-            }
-
-            _context.Entry(category).State = EntityState.Modified;
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!CategoryExists(id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-
-            return NoContent();
+            if (!ModelState.IsValid) return ModelStateBadRequest();
+            return FromServiceResult(await _categoryService.UpdateAsync(id, request));
         }
-        
-        // Chỉ Admin mới có quyền xóa danh mục
+
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> DeleteCategory(int id)
         {
-            var category = await _context.Categories.FindAsync(id);
-            if (category == null)
-            {
-                return NotFound(new { message = "Danh mục không tồn tại." });
-            }
-
-            var prodCount = await _context.Products.CountAsync(p => p.CategoryId == id);
-            if (prodCount > 0)
-            {
-                return BadRequest(new { message = $"Không thể xóa danh mục '{category.Name}' vì đang có {prodCount} sản phẩm." });
-            }
-
-            _context.Categories.Remove(category);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
-        
-        private bool CategoryExists(int id)
-        {
-            return _context.Categories.Any(e => e.Id == id);
+            return FromServiceResult(await _categoryService.DeleteAsync(id));
         }
     }
 }
