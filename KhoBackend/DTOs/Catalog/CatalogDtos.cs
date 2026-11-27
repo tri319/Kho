@@ -30,8 +30,8 @@ namespace KhoBackend.DTOs.Catalog
         public string Sku { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public int CategoryId { get; set; }
-        public double Price { get; set; }
-        public double CostPrice { get; set; }
+        public decimal Price { get; set; }
+        public decimal CostPrice { get; set; }
         public string? ImageUrl { get; set; }
         public int StockQuantity { get; set; }
         public int MinStockLevel { get; set; }
@@ -45,8 +45,8 @@ namespace KhoBackend.DTOs.Catalog
         public string Sku { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public int CategoryId { get; set; }
-        public double Price { get; set; }
-        public double CostPrice { get; set; }
+        public decimal Price { get; set; }
+        public decimal CostPrice { get; set; }
         public string? ImageUrl { get; set; }
         public int StockQuantity { get; set; }
         public int MinStockLevel { get; set; }
@@ -60,8 +60,8 @@ namespace KhoBackend.DTOs.Catalog
         public string Sku { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public int CategoryId { get; set; }
-        public double Price { get; set; }
-        public double CostPrice { get; set; }
+        public decimal Price { get; set; }
+        public decimal CostPrice { get; set; }
         public string? ImageUrl { get; set; }
         public int StockQuantity { get; set; }
         public int MinStockLevel { get; set; }

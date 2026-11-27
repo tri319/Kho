@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace KhoBackend.Tests
 {
+    [Collection("EnvDependentTests")]
     public class DbInitializerTests
     {
         private sealed class TestHostEnvironment : IHostEnvironment
@@ -20,6 +21,8 @@ namespace KhoBackend.Tests
         {
             var db = new SqlServerTestDb();
             await db.InitializeAsync();
+            Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "bootstrap@kho.test");
+            Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "Bootstrap@2026!");
             try
             {
                 await DbInitializer.InitializeAsync(
@@ -27,7 +30,7 @@ namespace KhoBackend.Tests
                     new TestHostEnvironment(),
                     SqlServerTestDb.CreateTestConfiguration());
 
-                Assert.True(await db.Context.Users.CountAsync() >= 7);
+                Assert.True(await db.Context.Users.AnyAsync(u => u.Email == "bootstrap@kho.test" && u.Role == "Admin"));
                 Assert.Equal(12, await db.Context.Categories.CountAsync());
                 Assert.Equal(16, await db.Context.Suppliers.CountAsync());
                 Assert.Equal(35, await db.Context.Customers.CountAsync());

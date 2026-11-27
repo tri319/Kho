@@ -241,7 +241,13 @@ namespace KhoBackend.Services.Implementations
         private string GenerateJwtToken(User user)
         {
             var jwtSettings = _config.GetSection("Jwt");
-            var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
+            var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET_KEY")
+                ?? _config["JWT_SECRET_KEY"];
+            if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
+            {
+                throw new InvalidOperationException("Biến môi trường JWT_SECRET_KEY chưa được cấu hình hợp lệ (>= 32 ký tự).");
+            }
+            var key = Encoding.UTF8.GetBytes(jwtSecret);
 
             var claims = new List<Claim>
             {

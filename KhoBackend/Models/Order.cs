@@ -8,8 +8,8 @@ namespace KhoBackend.Models
         
         public DateTime OrderDate { get; set; } = DateTime.UtcNow;
         public required string Status { get; set; } // 'PENDING', 'CONFIRMED', 'SHIPPED', 'COMPLETED', 'CANCELLED'
-        public double TotalAmount { get; set; }
-        public double PaidAmount { get; set; } = 0; // Số tiền khách đã thanh toán
+        public decimal TotalAmount { get; set; }
+        public decimal PaidAmount { get; set; } = 0m; // Số tiền khách đã thanh toán
         public string? ShippingAddress { get; set; }
         public string? CreatedByName { get; set; } // Nhân viên tạo đơn
 
@@ -35,7 +35,7 @@ namespace KhoBackend.Models
         public Product? Product { get; set; }
         
         public int Quantity { get; set; }
-        public double Price { get; set; }
-        public double CostPrice { get; set; } = 0; // Giá vốn tại thời điểm bán
+        public decimal Price { get; set; }
+        public decimal CostPrice { get; set; } = 0m; // Giá vốn tại thời điểm bán
     }
 }

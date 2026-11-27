@@ -1,0 +1,73 @@
+name: KhoXR CI
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master, develop ]
+
+jobs:
+  backend:
+    name: Backend (.NET 8 + SQL Server)
+    runs-on: ubuntu-latest
+
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "Your_Strong_Password123!"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Your_Strong_Password123! -C -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      JWT_SECRET_KEY: "CI_Test_Jwt_Secret_Key_At_Least_32_Characters_Long!"
+      KHO_TEST_SQLSERVER: "Server=localhost,1433;Database=KhoAppDB;User Id=sa;Password=Your_Strong_Password123!;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;"
+      KHO_BOOTSTRAP_ADMIN_USER: "ci-admin@kho.test"
+      KHO_BOOTSTRAP_ADMIN_PASSWORD: "CiAdminPassword@2026!"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore KhoBackend/KhoBackend.sln
+
+      - name: Build solution
+        run: dotnet build KhoBackend/KhoBackend.sln --no-restore --configuration Release
+
+      - name: Run xUnit tests against SQL Server
+        run: dotnet test KhoBackend/KhoBackend.sln --no-build --configuration Release --verbosity normal
+
+  mobile:
+    name: Flutter Mobile (Analyze & Test)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+
+      - name: Install pub dependencies
+        run: flutter pub get
+
+      - name: Run flutter analyze
+        run: flutter analyze
+
+      - name: Run flutter test
+        run: flutter test

@@ -23,8 +23,40 @@ namespace KhoBackend.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
-            
-            // Additional configurations if needed
+
+            modelBuilder.Entity<Product>(e =>
+            {
+                e.Property(p => p.Price).HasColumnType("decimal(18,2)");
+                e.Property(p => p.CostPrice).HasColumnType("decimal(18,2)");
+            });
+
+            modelBuilder.Entity<Customer>(e =>
+            {
+                e.Property(c => c.TotalPurchased).HasColumnType("decimal(18,2)");
+            });
+
+            modelBuilder.Entity<Order>(e =>
+            {
+                e.Property(o => o.TotalAmount).HasColumnType("decimal(18,2)");
+                e.Property(o => o.PaidAmount).HasColumnType("decimal(18,2)");
+            });
+
+            modelBuilder.Entity<OrderItem>(e =>
+            {
+                e.Property(oi => oi.Price).HasColumnType("decimal(18,2)");
+                e.Property(oi => oi.CostPrice).HasColumnType("decimal(18,2)");
+            });
+
+            modelBuilder.Entity<InventoryTransaction>(e =>
+            {
+                e.Property(t => t.UnitPrice).HasColumnType("decimal(18,2)");
+                e.Property(t => t.LineTotal).HasColumnType("decimal(18,2)");
+            });
+
+            modelBuilder.Entity<InventoryVoucher>(e =>
+            {
+                e.Property(v => v.TotalAmount).HasColumnType("decimal(18,2)");
+            });
         }
     }
 }

@@ -21,7 +21,7 @@ namespace KhoBackend.Data
             }
 
             var seedUsers = await SeedDataLoader.LoadAsync<List<SeedUserItem>>("users.json") ?? new();
-            await EnsureBootstrapAdminAsync(context, seedUsers);
+            await EnsureBootstrapAdminAsync(context);
 
             bool shouldSeedDemo = forceRecreate
                 || environment.IsDevelopment()
@@ -32,7 +32,10 @@ namespace KhoBackend.Data
                 return;
             }
 
-            await SeedUsersAsync(context, seedUsers);
+            if (seedUsers.Count > 0)
+            {
+                await SeedUsersAsync(context, seedUsers);
+            }
             var categoryMap = await SeedCategoriesAsync(context);
             await SeedSuppliersAsync(context);
             await SeedCustomersAsync(context);
@@ -54,34 +57,29 @@ namespace KhoBackend.Data
             await context.SaveChangesAsync();
         }
 
-        private static async Task EnsureBootstrapAdminAsync(AppDbContext context, List<SeedUserItem> seedUsers)
+        private static async Task EnsureBootstrapAdminAsync(AppDbContext context)
         {
-            if (await context.Users.AnyAsync(u => u.Role == "Admin")) return;
+            if (await context.Users.AnyAsync()) return;
 
-            var admins = seedUsers.Where(u => u.IsBootstrapAdmin).ToList();
-            if (admins.Count == 0)
+            var adminEmail = Environment.GetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER")?.Trim().ToLowerInvariant();
+            var adminPassword = Environment.GetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD");
+
+            if (string.IsNullOrWhiteSpace(adminEmail) ||
+                string.IsNullOrWhiteSpace(adminPassword) ||
+                adminPassword.Length < 8)
             {
-                admins.Add(new SeedUserItem
-                {
-                    Email = "admin@kho.com",
-                    Name = "Quản trị viên hệ thống",
-                    Role = "Admin",
-                    Password = "admin123"
-                });
+                Console.WriteLine("[DbInitializer] Bảng Users đang trống. Đặt KHO_BOOTSTRAP_ADMIN_USER và KHO_BOOTSTRAP_ADMIN_PASSWORD (>= 8 ký tự) để khởi tạo Admin đầu tiên.");
+                return;
             }
 
-            foreach (var item in admins)
+            context.Users.Add(new User
             {
-                if (await context.Users.AnyAsync(u => u.Email.ToLower() == item.Email.ToLower())) continue;
-                context.Users.Add(new User
-                {
-                    Email = item.Email,
-                    Name = item.Name,
-                    Role = "Admin",
-                    PasswordHash = string.IsNullOrEmpty(item.Password) ? null : PasswordHelper.HashPassword(item.Password),
-                    CreatedAt = DateTime.UtcNow.AddDays(-item.CreatedDaysAgo)
-                });
-            }
+                Email = adminEmail,
+                Name = "Quản trị viên hệ thống",
+                Role = "Admin",
+                PasswordHash = PasswordHelper.HashPassword(adminPassword),
+                CreatedAt = DateTime.UtcNow
+            });
             await context.SaveChangesAsync();
         }
 

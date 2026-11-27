@@ -41,17 +41,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  void _fillSampleAdmin() {
-    _loginEmailController.text = 'admin@kho.com';
-    _loginPasswordController.text = 'admin123';
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Đã điền tài khoản Quản trị viên mẫu (admin@kho.com)'),
-        duration: Duration(seconds: 2),
-      ),
-    );
-  }
-
   Future<void> _handleLogin() async {
     if (!(_loginFormKey.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
@@ -242,35 +231,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      Center(
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() => _activeTab = 0);
-                            _fillSampleAdmin();
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: AppTheme.solarGoldSoft.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: Colors.white),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.shield_outlined, size: 15, color: AppTheme.obsidian),
-                                SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    'Điền tài khoản Admin mẫu (admin@kho.com)',
-                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.obsidian),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                      const SizedBox(height: 16),
+                      const Center(
+                        child: Text(
+                          'Chưa có tài khoản? Liên hệ Quản trị viên để được cấp quyền.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                         ),
                       ),
                     ],

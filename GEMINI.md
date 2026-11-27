@@ -1,4 +1,4 @@
-# QUY TẮC BẤT BIẾN CHO QUÁ TRÌNH REFACTORING
+  # QUY TẮC BẤT BIẾN CHO QUÁ TRÌNH REFACTORING
 
 Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ xuyên suốt quá trình refactoring dự án (bao gồm `KhoBackend`, Web UI `KhoBackend/wwwroot` và ứng dụng Flutter `lib/`).
 
@@ -15,6 +15,8 @@ Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ 
 - Hệ thống chỉ sử dụng duy nhất **Microsoft SQL Server** (`Microsoft.EntityFrameworkCore.SqlServer`), tuyệt đối **cấm** dùng SQLite hoặc `InMemoryDatabase` ở cả project chính (`KhoBackend`) lẫn project kiểm thử (`KhoBackend.Tests`).
 - Mọi thao tác làm thay đổi số lượng tồn kho (`Product`), tạo/hủy/cập nhật đơn hàng (`Order`), hoặc tạo/sửa/xóa phiếu kho (`InventoryVoucher`, `InventoryTransaction`) đều bắt buộc nằm trong `CreateExecutionStrategy().ExecuteAsync(...)` kết hợp `BeginTransactionAsync(IsolationLevel.RepeatableRead)` có rollback khi xảy ra lỗi.
 - Tuyệt đối không trả trực tiếp trường mật khẩu băm hoặc khóa bí mật (`AiApiConfig` API Key dạng thô chưa che) ra response API.
+- Khóa ký JWT đọc bắt buộc từ biến môi trường `JWT_SECRET_KEY` (>= 32 ký tự); không lưu tài khoản/mật khẩu mặc định trong mã nguồn hay `SeedData/users.json` (chỉ Bootstrap Admin qua `KHO_BOOTSTRAP_ADMIN_USER` & `KHO_BOOTSTRAP_ADMIN_PASSWORD` khi bảng `Users` trống).
+- Giá bán và `TotalAmount` đơn hàng phải được tính lại hoàn toàn tại Server bằng `decimal(18,2)` từ bảng `Products`; Web Portal dùng `HttpOnly; SameSite=Strict` Cookie và `escapeHtml`, Flutter dùng `flutter_secure_storage` và chặn cleartext HTTP ở bản Release.
 
 ## 4. QUY TRÌNH TỰ NGHIỆM THU
 - Sau mỗi giai đoạn chỉnh sửa Backend, bắt buộc chạy `dotnet build KhoBackend/KhoBackend.csproj` và sửa đến khi **0 Error**.

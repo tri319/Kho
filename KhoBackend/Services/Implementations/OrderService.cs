@@ -99,7 +99,7 @@ namespace KhoBackend.Services.Implementations
                     }
 
                     bool deductStockNow = normalizedStatus != "PENDING";
-                    double calculatedTotal = 0;
+                    decimal calculatedTotal = 0m;
                     var orderItems = new List<OrderItem>();
 
                     foreach (var itemReq in request.OrderItems)
@@ -129,8 +129,9 @@ namespace KhoBackend.Services.Implementations
                             product.StockQuantity -= itemReq.Quantity;
                         }
 
-                        var unitPrice = itemReq.Price <= 0 ? product.Price : itemReq.Price;
-                        var costPrice = product.CostPrice > 0 ? product.CostPrice : Math.Round(unitPrice * 0.78);
+                        // Luôn lấy đơn giá bán chuẩn từ bảng Products trong SQL Server (bỏ qua giá/tổng tiền client gửi)
+                        var unitPrice = product.Price;
+                        var costPrice = product.CostPrice > 0m ? product.CostPrice : Math.Round(unitPrice * 0.78m, 2);
                         calculatedTotal += unitPrice * itemReq.Quantity;
 
                         orderItems.Add(new OrderItem
@@ -142,8 +143,8 @@ namespace KhoBackend.Services.Implementations
                         });
                     }
 
-                    var totalAmount = request.TotalAmount <= 0 ? calculatedTotal : request.TotalAmount;
-                    var paidAmount = Math.Clamp(request.PaidAmount, 0, totalAmount);
+                    var totalAmount = calculatedTotal;
+                    var paidAmount = Math.Clamp(request.PaidAmount, 0m, totalAmount);
                     var createdBy = string.IsNullOrWhiteSpace(request.CreatedByName) ? actorName : request.CreatedByName.Trim();
 
                     var order = new Order

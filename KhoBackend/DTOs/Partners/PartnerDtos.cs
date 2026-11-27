@@ -9,7 +9,7 @@ namespace KhoBackend.DTOs.Partners
         public string Phone { get; set; } = string.Empty;
         public string? Address { get; set; }
         public string? Email { get; set; }
-        public double TotalPurchased { get; set; }
+        public decimal TotalPurchased { get; set; }
     }
 
     public class CreateCustomerDto
@@ -20,7 +20,7 @@ namespace KhoBackend.DTOs.Partners
         public string Phone { get; set; } = string.Empty;
         public string? Address { get; set; }
         public string? Email { get; set; }
-        public double TotalPurchased { get; set; } = 0.0;
+        public decimal TotalPurchased { get; set; } = 0m;
     }
 
     public class UpdateCustomerDto
@@ -32,7 +32,7 @@ namespace KhoBackend.DTOs.Partners
         public string Phone { get; set; } = string.Empty;
         public string? Address { get; set; }
         public string? Email { get; set; }
-        public double TotalPurchased { get; set; }
+        public decimal TotalPurchased { get; set; }
     }
 
     public class SupplierDto

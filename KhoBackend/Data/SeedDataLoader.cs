@@ -32,8 +32,8 @@ namespace KhoBackend.Data
         public string Sku { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string CategoryKey { get; set; } = string.Empty;
-        public double Price { get; set; }
-        public double CostPrice { get; set; }
+        public decimal Price { get; set; }
+        public decimal CostPrice { get; set; }
         public int MinStockLevel { get; set; }
         public string ImageUrl { get; set; } = string.Empty;
         public int? ManufacturingOffsetDays { get; set; }

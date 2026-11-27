@@ -83,9 +83,14 @@ kho/
 
 ## Hướng dẫn cài đặt & chạy Backend
 
-### 1. Cấu hình môi trường
+### 1. Cấu hình môi trường & Bảo mật
 1. Sao chép `KhoBackend/appsettings.Example.json` thành `KhoBackend/appsettings.Development.json` (khi phát triển) hoặc `KhoBackend/appsettings.Production.json` (khi triển khai).
-2. Điền chuỗi kết nối SQL Server (`ConnectionStrings:DefaultConnection`), khóa ký JWT tối thiểu 32 ký tự (`Jwt:Key`) và khóa Gemini (`Gemini:ApiKey` — tùy chọn, có thể cấu hình trực tiếp trong giao diện Admin).
+2. Điền chuỗi kết nối Microsoft SQL Server (`ConnectionStrings:DefaultConnection`).
+3. Thiết lập các biến môi trường bắt buộc (đã có mẫu dev trong `KhoBackend/Properties/launchSettings.json`):
+   - `JWT_SECRET_KEY`: Khóa ký JWT (tối thiểu 32 ký tự; backend sẽ fail-fast nếu thiếu).
+   - `KHO_BOOTSTRAP_ADMIN_USER` & `KHO_BOOTSTRAP_ADMIN_PASSWORD` (tối thiểu 8 ký tự): Tự động tạo tài khoản Admin đầu tiên nếu bảng `Users` đang trống.
+4. Đăng ký công khai `/api/Auth/Register` đã được khóa (`403`); tài khoản mới do Admin tạo và phân quyền trong mục Quản lý người dùng. Đăng nhập áp dụng Rate Limit 5 lần/phút theo IP (`429 Too Many Requests`).
+5. Web Portal sử dụng `HttpOnly; SameSite=Strict` Cookie (`kho_jwt`) và `escapeHtml` chống XSS; Flutter Mobile lưu JWT bằng `flutter_secure_storage` và chặn HTTP không mã hóa ở bản Release.
 
 ### 2. Migration & Seed Data (Microsoft SQL Server)
 - Đảm bảo **Microsoft SQL Server** (ví dụ `KKKK\SQLEXPRESS`) đang chạy. Có thể cập nhật database thủ công qua EF Core CLI:

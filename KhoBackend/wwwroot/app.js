@@ -3,7 +3,7 @@
  */
 import { state } from './js/modules/core/state.js';
 import { showToast, openModal, closeModal, toggleLeftDrawer, closeLeftDrawer, registerViewLoaders, switchView } from './js/modules/core/ui.js';
-import { handleUnauthorized, updateUserUI, quickFillLogin, handleGoogleCredentialResponse, setOnAuthenticatedHandler, setupAuthEvents } from './js/modules/features/auth.js';
+import { handleUnauthorized, updateUserUI, handleGoogleCredentialResponse, setOnAuthenticatedHandler, setupAuthEvents } from './js/modules/features/auth.js';
 import { loadDashboard } from './js/modules/features/dashboard.js';
 import { loadReports, printReportSummary } from './js/modules/features/reports.js';
 import { loadProducts, loadCategories, toggleProductExpiryFields, handleProductImageUpload, removeProductImage, openEditProductModal, deleteProduct, openPrintBarcodeModal, printBarcodeLabels, openEditCategoryModal, deleteCategory, setupProductAndCategoryEvents } from './js/modules/features/products.js';
@@ -81,7 +81,7 @@ function setupNavigation() {
 
 // Explicit global bridge for inline HTML handlers and GIS callback
 Object.assign(window, {
-  closeModal, loadReports, printReportSummary, quickFillLogin, handleGoogleCredentialResponse,
+  closeModal, loadReports, printReportSummary, handleGoogleCredentialResponse,
   toggleProductExpiryFields, handleProductImageUpload, removeProductImage, openPrintBarcodeModal,
   openEditProductModal, deleteProduct, printBarcodeLabels, onTxTypeChange, onTxPartnerSelectChange,
   addTxItemRow, removeTxItemRow, onTxItemProductChange, recalculateTxTotal, viewVoucherDetail,
@@ -101,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupUserEvents();
   setupChatbotEvents();
 
-  if (!state.token || !state.user) {
+  if (!state.user) {
     openModal('modal-login');
   } else {
     updateUserUI();

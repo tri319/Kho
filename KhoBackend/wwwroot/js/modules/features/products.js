@@ -1,6 +1,6 @@
 import { API_BASE, state } from '../core/state.js';
 import { api } from '../core/api.js';
-import { formatCurrency, getProductImageUrl, downloadCsvFile, debounce } from '../core/utils.js';
+import { formatCurrency, getProductImageUrl, downloadCsvFile, debounce, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal, syncDrawerBadges } from '../core/ui.js';
 import { loadDashboard } from './dashboard.js';
 
@@ -41,8 +41,8 @@ export function renderProductsList(products) {
     return `
       <div class="product-item-card">
         <div class="product-img-wrapper">
-          <img src="${imgUrl}" alt="${p.name}" class="product-img" onerror="this.src='/uploads/products/p1.jpg'">
-          <span class="product-sku-badge">${p.sku}</span>
+          <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(p.name)}" class="product-img" onerror="this.src='/uploads/products/p1.jpg'">
+          <span class="product-sku-badge">${escapeHtml(p.sku)}</span>
           <div class="product-stock-badge">
             ${isLow
               ? `<span class="badge badge-danger"><i class="fa-solid fa-triangle-exclamation"></i> Tồn: ${p.stockQuantity}</span>`
@@ -50,8 +50,8 @@ export function renderProductsList(products) {
           </div>
         </div>
         <div class="product-body">
-          <div class="product-cat-name">${catName}</div>
-          <h4 class="product-name-title" title="${p.name}">${p.name}</h4>
+          <div class="product-cat-name">${escapeHtml(catName)}</div>
+          <h4 class="product-name-title" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h4>
           <div style="margin: 8px 0 10px 0;">
             ${getProductExpiryOrAgeBadge(p)}
           </div>
@@ -144,6 +144,7 @@ export async function handleProductImageUpload(event) {
     const res = await fetch(`${API_BASE}/api/Upload`, {
       method: 'POST',
       headers,
+      credentials: 'same-origin',
       body: formData
     });
 
@@ -202,7 +203,7 @@ function populateProductFilterDropdown() {
   if (!select) return;
   const currentVal = select.value;
   select.innerHTML = `<option value="ALL">Tất cả danh mục (${state.products.length})</option>` +
-    state.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   select.value = currentVal || 'ALL';
 }
 
@@ -218,7 +219,7 @@ export function openAddProductModal() {
   setProductImagePreview('');
 
   const catSelect = document.getElementById('prod-category');
-  catSelect.innerHTML = state.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  catSelect.innerHTML = state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
   openModal('modal-product');
 }
@@ -245,7 +246,7 @@ export function openEditProductModal(id) {
   setProductImagePreview(prod.imageUrl || '');
 
   const catSelect = document.getElementById('prod-category');
-  catSelect.innerHTML = state.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  catSelect.innerHTML = state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   catSelect.value = prod.categoryId;
 
   openModal('modal-product');
@@ -415,8 +416,8 @@ function renderCategoriesTable(categories) {
   tbody.innerHTML = categories.map(c => `
     <tr>
       <td style="font-family: monospace; font-weight: 700;">#${c.id}</td>
-      <td style="font-weight: 600; color: var(--primary);">${c.name}</td>
-      <td style="font-size: 13px; color: var(--text-muted);">${c.description || '--'}</td>
+      <td style="font-weight: 600; color: var(--primary);">${escapeHtml(c.name)}</td>
+      <td style="font-size: 13px; color: var(--text-muted);">${escapeHtml(c.description || '--')}</td>
       <td><span class="badge badge-secondary">${(state.products.filter(p => p.categoryId === c.id)).length} SP</span></td>
       <td>
         <button class="icon-btn" onclick="openEditCategoryModal(${c.id})" title="Sửa"><i class="fa-solid fa-pen"></i></button>

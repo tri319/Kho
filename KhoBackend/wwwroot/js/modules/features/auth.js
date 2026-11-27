@@ -13,6 +13,7 @@ export function handleUnauthorized() {
   state.user = null;
   localStorage.removeItem('kho_jwt_token');
   localStorage.removeItem('kho_user');
+  fetch('/api/Auth/Logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   updateUserUI();
   openModal('modal-login');
 }
@@ -65,12 +66,6 @@ export function updateUserUI() {
   }
 }
 
-export function quickFillLogin(email, password) {
-  document.getElementById('login-email').value = email;
-  document.getElementById('login-password').value = password;
-  document.getElementById('form-login').dispatchEvent(new Event('submit'));
-}
-
 export async function handleGoogleCredentialResponse(response) {
   if (!response || !response.credential) {
     showToast('Không nhận được thông tin xác thực từ Google.', 'error');
@@ -80,10 +75,10 @@ export async function handleGoogleCredentialResponse(response) {
   try {
     showToast('Đang xác thực tài khoản Google...', 'info');
     const res = await api('/api/Auth/GoogleLogin', 'POST', { idToken: response.credential });
-    state.token = res.token;
+    state.token = '';
     state.user = res.user;
 
-    localStorage.setItem('kho_jwt_token', state.token);
+    localStorage.removeItem('kho_jwt_token');
     localStorage.setItem('kho_user', JSON.stringify(state.user));
 
     updateUserUI();
@@ -103,10 +98,10 @@ export function setupAuthEvents() {
 
     try {
       const res = await api('/api/Auth/Login', 'POST', { email, password });
-      state.token = res.token;
+      state.token = '';
       state.user = res.user;
 
-      localStorage.setItem('kho_jwt_token', state.token);
+      localStorage.removeItem('kho_jwt_token');
       localStorage.setItem('kho_user', JSON.stringify(state.user));
 
       updateUserUI();

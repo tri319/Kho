@@ -95,5 +95,34 @@ namespace KhoBackend.Tests
                 await db.DisposeAsync();
             }
         }
+
+        [Fact]
+        public async Task CreateVoucherAsync_NegativeUnitPrice_Returns400()
+        {
+            var db = new SqlServerTestDb();
+            await db.InitializeAsync();
+            try
+            {
+                var product = await SeedProductAsync(db, initialStock: 10);
+                var service = new InventoryService(db.Context);
+
+                var result = await service.CreateVoucherAsync(new CreateVoucherRequestDto
+                {
+                    Type = "IN",
+                    Items = new List<VoucherItemRequestDto>
+                    {
+                        new() { ProductId = product.Id, Quantity = 2, UnitPrice = -5000m }
+                    }
+                }, actorName: "Thủ kho Test");
+
+                Assert.False(result.Success);
+                Assert.Equal(400, result.StatusCode);
+                Assert.Empty(db.Context.InventoryVouchers);
+            }
+            finally
+            {
+                await db.DisposeAsync();
+            }
+        }
     }
 }

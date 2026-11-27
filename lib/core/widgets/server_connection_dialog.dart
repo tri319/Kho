@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,6 +45,14 @@ class _ServerConnectionDialogState extends State<ServerConnectionDialog> {
         _isTesting = false;
         _testSuccess = false;
         _testResult = 'Vui lòng nhập địa chỉ máy chủ hợp lệ!';
+      });
+      return;
+    }
+    if (kReleaseMode && trimmed.startsWith('http://')) {
+      setState(() {
+        _isTesting = false;
+        _testSuccess = false;
+        _testResult = 'Bản phát hành không cho phép kết nối HTTP không mã hóa. Vui lòng dùng HTTPS.';
       });
       return;
     }
@@ -108,6 +117,14 @@ class _ServerConnectionDialogState extends State<ServerConnectionDialog> {
 
   Future<void> _saveAndApply(String hostUrl) async {
     final trimmed = hostUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (kReleaseMode && trimmed.startsWith('http://')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bản phát hành yêu cầu kết nối HTTPS an toàn.'),
+        ),
+      );
+      return;
+    }
     ApiConstants.activeHost = trimmed;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('preferred_server_host', trimmed);

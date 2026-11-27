@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KhoBackend
 {
@@ -33,7 +35,14 @@ namespace KhoBackend
 
             // Configure JWT Authentication
             var jwtSettings = builder.Configuration.GetSection("Jwt");
-            var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
+            var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET_KEY")
+                ?? builder.Configuration["JWT_SECRET_KEY"];
+            if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
+            {
+                throw new InvalidOperationException(
+                    "Biến môi trường JWT_SECRET_KEY chưa được cấu hình hoặc ngắn hơn 32 ký tự. Vui lòng thiết lập JWT_SECRET_KEY trước khi khởi động.");
+            }
+            var key = Encoding.UTF8.GetBytes(jwtSecret);
 
             builder.Services.AddAuthentication(options =>
             {
@@ -42,6 +51,18 @@ namespace KhoBackend
             })
             .AddJwtBearer(options =>
             {
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        if (string.IsNullOrEmpty(context.Token) &&
+                            context.Request.Cookies.TryGetValue("kho_jwt", out var cookieToken))
+                        {
+                            context.Token = cookieToken;
+                        }
+                        return Task.CompletedTask;
+                    }
+                };
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
@@ -52,6 +73,29 @@ namespace KhoBackend
                     ValidAudience = jwtSettings["Audience"],
                     IssuerSigningKey = new SymmetricSecurityKey(key)
                 };
+            });
+
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.OnRejected = async (context, cancellationToken) =>
+                {
+                    context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+                    await context.HttpContext.Response.WriteAsJsonAsync(new
+                    {
+                        message = "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 1 phút."
+                    }, cancellationToken);
+                };
+                options.AddPolicy("login", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 5,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        }));
             });
 
             builder.Services.AddResponseCompression(options =>
@@ -152,6 +196,7 @@ namespace KhoBackend
             app.UseDefaultFiles();
             app.UseStaticFiles();
 
+            app.UseRateLimiter();
             app.UseAuthentication();
             app.UseAuthorization();
             app.MapControllers();

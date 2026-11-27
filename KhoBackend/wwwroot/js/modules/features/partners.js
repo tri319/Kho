@@ -1,6 +1,6 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
-import { formatCurrency, formatDate } from '../core/utils.js';
+import { formatCurrency, formatDate, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal } from '../core/ui.js';
 
 export async function loadCustomers(force = false) {
@@ -27,10 +27,10 @@ function renderCustomersTable(customers) {
   tbody.innerHTML = customers.map(c => `
     <tr>
       <td style="font-family: monospace; font-weight: 700;">#${c.id}</td>
-      <td style="font-weight: 600;">${c.name}</td>
-      <td><span style="font-family: monospace;">${c.phone}</span></td>
-      <td>${c.email || '--'}</td>
-      <td style="font-size: 13px; color: var(--text-muted); max-width: 250px;">${c.address || '--'}</td>
+      <td style="font-weight: 600;">${escapeHtml(c.name)}</td>
+      <td><span style="font-family: monospace;">${escapeHtml(c.phone)}</span></td>
+      <td>${escapeHtml(c.email || '--')}</td>
+      <td style="font-size: 13px; color: var(--text-muted); max-width: 250px;">${escapeHtml(c.address || '--')}</td>
       <td style="font-weight: 700; color: var(--obsidian);">${formatCurrency(c.totalPurchased)}</td>
       <td>
         <button class="icon-btn" onclick="openCustomerHistory(${c.id})" title="Lịch sử giao dịch & đối soát công nợ">
@@ -155,10 +155,10 @@ function renderSuppliersTable(suppliers) {
   tbody.innerHTML = suppliers.map(s => `
     <tr>
       <td style="font-family: monospace; font-weight: 700;">#${s.id}</td>
-      <td style="font-weight: 600;">${s.name}</td>
-      <td><span style="font-family: monospace;">${s.phone}</span></td>
-      <td>${s.email || '--'}</td>
-      <td style="font-size: 13px; color: var(--text-muted); max-width: 280px;">${s.address || '--'}</td>
+      <td style="font-weight: 600;">${escapeHtml(s.name)}</td>
+      <td><span style="font-family: monospace;">${escapeHtml(s.phone)}</span></td>
+      <td>${escapeHtml(s.email || '--')}</td>
+      <td style="font-size: 13px; color: var(--text-muted); max-width: 280px;">${escapeHtml(s.address || '--')}</td>
       <td>
         <button class="icon-btn" onclick="openEditSupplierModal(${s.id})" title="Sửa"><i class="fa-solid fa-pen"></i></button>
         <button class="icon-btn danger" onclick="deleteSupplier(${s.id})" title="Xóa"><i class="fa-solid fa-trash"></i></button>

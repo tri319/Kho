@@ -27,7 +27,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('KhoXR'), findsOneWidget);
-    expect(find.text('Đăng nhập'), findsWidgets);
+    expect(find.text('Đăng nhập tài khoản'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

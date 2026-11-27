@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as standard_http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
+import '../services/secure_token_storage.dart';
 
 export 'package:http/http.dart' show Response;
 
@@ -35,13 +37,12 @@ class BackendConnectionException implements Exception {
 }
 
 Future<Map<String, String>> _getHeaders(Map<String, String>? additionalHeaders) async {
-  final prefs = await _getPrefs();
-  final token = prefs.getString('jwt_token');
+  final token = await SecureTokenStorage.getToken();
   final headers = <String, String>{
     'Content-Type': 'application/json',
     'Accept-Encoding': 'gzip',
   };
-  if (token != null) {
+  if (token != null && token.isNotEmpty) {
     headers['Authorization'] = 'Bearer $token';
   }
   if (additionalHeaders != null) {
@@ -52,11 +53,12 @@ Future<Map<String, String>> _getHeaders(Map<String, String>? additionalHeaders) 
 
 /// Chuyển đổi URL sang host đang hoạt động
 Uri _resolveUrl(Uri originalUri) {
+  Uri resolved = originalUri;
   if (ApiConstants.activeHost.isNotEmpty) {
     try {
       final active = Uri.parse(ApiConstants.activeHost);
       if (originalUri.host == '127.0.0.1' || originalUri.host == 'localhost') {
-        return originalUri.replace(
+        resolved = originalUri.replace(
           scheme: active.scheme,
           host: active.host,
           port: active.hasPort ? active.port : (active.scheme == 'https' ? 443 : (active.scheme == 'http' ? 80 : null)),
@@ -66,7 +68,10 @@ Uri _resolveUrl(Uri originalUri) {
       // Bỏ qua nếu activeHost không hợp lệ
     }
   }
-  return originalUri;
+  if (kReleaseMode && resolved.scheme == 'http') {
+    throw BackendConnectionException('Bản phát hành yêu cầu kết nối HTTPS an toàn.');
+  }
+  return resolved;
 }
 
 /// Thay đổi host dự phòng khi kết nối gặp sự cố (USB <-> Wi-Fi LAN)
@@ -196,14 +201,13 @@ Future<standard_http.Response> uploadFile(
   String fieldName = 'file',
   Duration timeout = const Duration(seconds: 25),
 }) async {
-  final prefs = await _getPrefs();
-  final token = prefs.getString('jwt_token');
+  final token = await SecureTokenStorage.getToken();
 
   return _executeWithFallback(
     url,
     (target) async {
       final request = standard_http.MultipartRequest('POST', target);
-      if (token != null) {
+      if (token != null && token.isNotEmpty) {
         request.headers['Authorization'] = 'Bearer $token';
       }
       request.files.add(await standard_http.MultipartFile.fromPath(fieldName, filePath));

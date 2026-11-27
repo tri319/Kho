@@ -26,8 +26,8 @@ namespace KhoBackend.DTOs.Inventory
         public int? VoucherId { get; set; }
         public string? VoucherNumber { get; set; }
         public string? Unit { get; set; }
-        public double UnitPrice { get; set; }
-        public double LineTotal { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal LineTotal { get; set; }
         public string? WarehouseName { get; set; }
         public string? PartnerName { get; set; }
         public string? DelivererName { get; set; }
@@ -49,7 +49,7 @@ namespace KhoBackend.DTOs.Inventory
         public int? VoucherId { get; set; }
         public string? VoucherNumber { get; set; }
         public string? Unit { get; set; }
-        public double UnitPrice { get; set; }
+        public decimal UnitPrice { get; set; }
         public string? WarehouseName { get; set; }
         public string? PartnerName { get; set; }
         public string? DelivererName { get; set; }
@@ -64,7 +64,7 @@ namespace KhoBackend.DTOs.Inventory
         public int ProductId { get; set; }
         public int Quantity { get; set; }
         public string? Unit { get; set; }
-        public double UnitPrice { get; set; }
+        public decimal UnitPrice { get; set; }
         public string? Note { get; set; }
     }
 
@@ -106,7 +106,7 @@ namespace KhoBackend.DTOs.Inventory
         public string? CreatedByName { get; set; }
         public string? Note { get; set; }
         public int TotalQuantity { get; set; }
-        public double TotalAmount { get; set; }
+        public decimal TotalAmount { get; set; }
         public List<InventoryTransactionDto> Items { get; set; } = new();
     }
 

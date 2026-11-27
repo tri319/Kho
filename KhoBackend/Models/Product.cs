@@ -6,8 +6,8 @@ namespace KhoBackend.Models
         public required string Sku { get; set; }
         public required string Name { get; set; }
         public int CategoryId { get; set; }
-        public double Price { get; set; }
-        public double CostPrice { get; set; } = 0; // Giá vốn / Giá nhập
+        public decimal Price { get; set; }
+        public decimal CostPrice { get; set; } = 0m; // Giá vốn / Giá nhập
         public string? ImageUrl { get; set; }
         public int StockQuantity { get; set; } = 0;
         public int MinStockLevel { get; set; } = 0;

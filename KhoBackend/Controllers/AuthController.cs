@@ -3,6 +3,7 @@ using KhoBackend.DTOs.Common;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KhoBackend.Controllers
 {
@@ -10,6 +11,7 @@ namespace KhoBackend.Controllers
     [ApiController]
     public class AuthController : BaseApiController
     {
+        private const string AuthCookieName = "kho_jwt";
         private readonly IAuthService _authService;
 
         public AuthController(IAuthService authService)
@@ -18,24 +20,62 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost("Login")]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();
-            return FromServiceResult(await _authService.LoginAsync(request));
+            var result = await _authService.LoginAsync(request);
+            if (result.Success && result.Data != null && !string.IsNullOrEmpty(result.Data.Token))
+            {
+                AppendAuthCookie(result.Data.Token);
+            }
+            return FromServiceResult(result);
         }
 
         [HttpPost("Register")]
-        public async Task<IActionResult> Register([FromBody] RegisterOrCreateUserDto request)
+        public IActionResult Register([FromBody] RegisterOrCreateUserDto request)
         {
-            if (!ModelState.IsValid) return ModelStateBadRequest();
-            return FromServiceResult(await _authService.RegisterAsync(request));
+            return StatusCode(403, new ApiMessageDto
+            {
+                Message = "Chức năng đăng ký công khai đã bị khóa. Vui lòng liên hệ Quản trị viên để được cấp tài khoản."
+            });
         }
 
         [HttpPost("GoogleLogin")]
         public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequestDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();
-            return FromServiceResult(await _authService.GoogleLoginAsync(request));
+            var result = await _authService.GoogleLoginAsync(request);
+            if (result.Success && result.Data != null && !string.IsNullOrEmpty(result.Data.Token))
+            {
+                AppendAuthCookie(result.Data.Token);
+            }
+            return FromServiceResult(result);
+        }
+
+        [HttpPost("Logout")]
+        public IActionResult Logout()
+        {
+            Response.Cookies.Delete(AuthCookieName, new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = true,
+                SameSite = SameSiteMode.Strict,
+                Secure = Request.IsHttps
+            });
+            return Ok(new ApiMessageDto { Message = "Đã đăng xuất thành công." });
+        }
+
+        private void AppendAuthCookie(string token)
+        {
+            Response.Cookies.Append(AuthCookieName, token, new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Strict,
+                Secure = Request.IsHttps,
+                Expires = DateTimeOffset.UtcNow.AddDays(7),
+                Path = "/"
+            });
         }
 
         [HttpGet("Me")]

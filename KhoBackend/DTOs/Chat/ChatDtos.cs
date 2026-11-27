@@ -19,7 +19,7 @@ namespace KhoBackend.DTOs.Chat
         public int LowStockCount { get; set; }
         public int ExpiringCount { get; set; }
         public int PendingOrders { get; set; }
-        public double TotalDebt { get; set; }
+        public decimal TotalDebt { get; set; }
     }
 
     public class ChatAskResponseDto

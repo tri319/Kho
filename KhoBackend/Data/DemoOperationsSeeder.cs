@@ -54,21 +54,21 @@ namespace KhoBackend.Data
                     OrderItems = new List<OrderItem>()
                 };
 
-                double total = 0;
+                decimal total = 0m;
                 foreach (var item in cfg.Items)
                 {
                     if (!pDict.TryGetValue(item.Sku, out var p)) continue;
                     order.OrderItems.Add(new OrderItem
                     {
                         ProductId = p.Id, Quantity = item.Quantity, Price = p.Price,
-                        CostPrice = p.CostPrice > 0 ? p.CostPrice : Math.Round(p.Price * 0.76)
+                        CostPrice = p.CostPrice > 0m ? p.CostPrice : Math.Round(p.Price * 0.76m, 2)
                     });
                     total += p.Price * item.Quantity;
                 }
                 order.TotalAmount = total;
-                order.PaidAmount = cfg.Status == "CANCELLED" ? 0
-                    : (cfg.Status is "PENDING" or "PROCESSING") ? Math.Round((total * 0.3) / 1000.0) * 1000.0
-                    : (cfg.CustomerIndex is 2 or 8 or 9 or 14) ? Math.Round((total * 0.6) / 1000.0) * 1000.0
+                order.PaidAmount = cfg.Status == "CANCELLED" ? 0m
+                    : (cfg.Status is "PENDING" or "PROCESSING") ? Math.Round((total * 0.3m) / 1000m) * 1000m
+                    : (cfg.CustomerIndex is 2 or 8 or 9 or 14) ? Math.Round((total * 0.6m) / 1000m) * 1000m
                     : total;
                 orders.Add(order);
             }
@@ -156,7 +156,7 @@ namespace KhoBackend.Data
         }
 
         private static InventoryTransaction BuildTx(int productId, string type, int qty, DateTime date, int? supplierId,
-            double unitPrice, string createdBy, string note, string? partnerName = null, int? refId = null) => new()
+            decimal unitPrice, string createdBy, string note, string? partnerName = null, int? refId = null) => new()
         {
             ProductId = productId, Type = type, Quantity = qty, TransactionDate = date, ReferenceId = refId,
             SupplierId = supplierId, Unit = "Cái", UnitPrice = unitPrice, LineTotal = Math.Abs(qty) * unitPrice,

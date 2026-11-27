@@ -22,8 +22,8 @@ namespace KhoBackend.Models
         public InventoryVoucher? Voucher { get; set; }
         public string? VoucherNumber { get; set; }
         public string? Unit { get; set; } = "Cái"; // ĐVT
-        public double UnitPrice { get; set; } = 0;   // Đơn giá nhập / xuất
-        public double LineTotal { get; set; } = 0;   // Thành tiền (Quantity * UnitPrice)
+        public decimal UnitPrice { get; set; } = 0m;   // Đơn giá nhập / xuất
+        public decimal LineTotal { get; set; } = 0m;   // Thành tiền (Quantity * UnitPrice)
 
         public string? WarehouseName { get; set; }
         public string? PartnerName { get; set; }

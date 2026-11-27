@@ -151,5 +151,67 @@ namespace KhoBackend.Tests
                 await db.DisposeAsync();
             }
         }
+
+        [Fact]
+        public async Task CreateOrderAsync_TamperedClientPriceAndTotal_RecalculatesUsingSqlServerProductPrice()
+        {
+            var db = new SqlServerTestDb();
+            await db.InitializeAsync();
+            try
+            {
+                var (customer, product) = await SeedDataAsync(db, initialStock: 10);
+                var service = new OrderService(db.Context, new AuditLogService(db.Context));
+
+                var result = await service.CreateOrderAsync(new CreateOrderDto
+                {
+                    CustomerId = customer.Id,
+                    Status = "COMPLETED",
+                    TotalAmount = 1m,
+                    PaidAmount = 600000m,
+                    OrderItems = new List<CreateOrderItemDto>
+                    {
+                        new() { ProductId = product.Id, Quantity = 3, Price = 1m }
+                    }
+                }, actorEmail: "sales@kho.vn", actorName: "Nhân viên Bán hàng");
+
+                Assert.True(result.Success);
+                Assert.Equal(600000m, result.Data!.TotalAmount);
+                Assert.Equal(200000m, result.Data.OrderItems.Single().Price);
+            }
+            finally
+            {
+                await db.DisposeAsync();
+            }
+        }
+
+        [Fact]
+        public async Task CreateOrderAsync_NegativeQuantity_Returns400AndRollsBack()
+        {
+            var db = new SqlServerTestDb();
+            await db.InitializeAsync();
+            try
+            {
+                var (customer, product) = await SeedDataAsync(db, initialStock: 10);
+                var service = new OrderService(db.Context, new AuditLogService(db.Context));
+
+                var result = await service.CreateOrderAsync(new CreateOrderDto
+                {
+                    CustomerId = customer.Id,
+                    Status = "COMPLETED",
+                    OrderItems = new List<CreateOrderItemDto>
+                    {
+                        new() { ProductId = product.Id, Quantity = -2, Price = 200000m }
+                    }
+                }, actorEmail: "sales@kho.vn", actorName: "Nhân viên Bán hàng");
+
+                Assert.False(result.Success);
+                Assert.Equal(400, result.StatusCode);
+                Assert.Empty(db.Context.Orders);
+            }
+            finally
+            {
+                await db.DisposeAsync();
+            }
+        }
     }
 }

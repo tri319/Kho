@@ -8,7 +8,7 @@ namespace KhoBackend.Data
         {
             const string sql = @"
                 IF COL_LENGTH('Products', 'CostPrice') IS NULL
-                    ALTER TABLE Products ADD CostPrice float NOT NULL DEFAULT 0;
+                    ALTER TABLE Products ADD CostPrice decimal(18,2) NOT NULL DEFAULT 0;
 
                 IF COL_LENGTH('Products', 'ManufacturingDate') IS NULL
                     ALTER TABLE Products ADD ManufacturingDate datetime2 NULL;
@@ -17,7 +17,7 @@ namespace KhoBackend.Data
                     ALTER TABLE Products ADD ExpiryDate datetime2 NULL;
 
                 IF COL_LENGTH('Orders', 'PaidAmount') IS NULL
-                    ALTER TABLE Orders ADD PaidAmount float NOT NULL DEFAULT 0;
+                    ALTER TABLE Orders ADD PaidAmount decimal(18,2) NOT NULL DEFAULT 0;
 
                 IF COL_LENGTH('Orders', 'CreatedByName') IS NULL
                     ALTER TABLE Orders ADD CreatedByName nvarchar(max) NULL;
@@ -44,7 +44,7 @@ namespace KhoBackend.Data
                     ALTER TABLE Orders ADD DeliveredByName nvarchar(max) NULL;
 
                 IF COL_LENGTH('OrderItems', 'CostPrice') IS NULL
-                    ALTER TABLE OrderItems ADD CostPrice float NOT NULL DEFAULT 0;
+                    ALTER TABLE OrderItems ADD CostPrice decimal(18,2) NOT NULL DEFAULT 0;
 
                 IF COL_LENGTH('InventoryTransactions', 'CreatedByName') IS NULL
                     ALTER TABLE InventoryTransactions ADD CreatedByName nvarchar(max) NULL;
@@ -68,7 +68,7 @@ namespace KhoBackend.Data
                         CreatedByName nvarchar(max) NULL,
                         Note nvarchar(max) NULL,
                         TotalQuantity int NOT NULL DEFAULT 0,
-                        TotalAmount float NOT NULL DEFAULT 0,
+                        TotalAmount decimal(18,2) NOT NULL DEFAULT 0,
                         CONSTRAINT FK_InventoryVouchers_Suppliers_SupplierId FOREIGN KEY (SupplierId) REFERENCES Suppliers(Id),
                         CONSTRAINT FK_InventoryVouchers_Customers_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customers(Id)
                     );
@@ -84,10 +84,10 @@ namespace KhoBackend.Data
                     ALTER TABLE InventoryTransactions ADD Unit nvarchar(max) NULL;
 
                 IF COL_LENGTH('InventoryTransactions', 'UnitPrice') IS NULL
-                    ALTER TABLE InventoryTransactions ADD UnitPrice float NOT NULL DEFAULT 0;
+                    ALTER TABLE InventoryTransactions ADD UnitPrice decimal(18,2) NOT NULL DEFAULT 0;
 
                 IF COL_LENGTH('InventoryTransactions', 'LineTotal') IS NULL
-                    ALTER TABLE InventoryTransactions ADD LineTotal float NOT NULL DEFAULT 0;
+                    ALTER TABLE InventoryTransactions ADD LineTotal decimal(18,2) NOT NULL DEFAULT 0;
 
                 IF COL_LENGTH('InventoryTransactions', 'WarehouseName') IS NULL
                     ALTER TABLE InventoryTransactions ADD WarehouseName nvarchar(max) NULL;

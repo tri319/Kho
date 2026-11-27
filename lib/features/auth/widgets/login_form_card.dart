@@ -57,50 +57,24 @@ class LoginFormCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.72),
+              color: AppTheme.obsidian,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white),
             ),
-            child: Row(
-              children: [
-                Expanded(child: _buildAuthTabPill('Đăng nhập', 0)),
-                Expanded(child: _buildAuthTabPill('Đăng ký', 1)),
-              ],
+            child: const Text(
+              'Đăng nhập tài khoản',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.solarGold,
+              ),
             ),
           ),
           const SizedBox(height: 16),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            child: activeTab == 0 ? _buildLoginForm() : _buildRegisterForm(),
-          ),
+          _buildLoginForm(),
         ],
-      ),
-    );
-  }
-
-  Widget _buildAuthTabPill(String label, int index) {
-    final isSelected = activeTab == index;
-    return GestureDetector(
-      onTap: () => onTabChanged(index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? AppTheme.obsidian : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            color: isSelected ? AppTheme.textOnDark : AppTheme.textSecondary,
-          ),
-        ),
       ),
     );
   }
@@ -160,94 +134,6 @@ class LoginFormCard extends StatelessWidget {
                       Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.solarGold),
                     ],
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRegisterForm() {
-    return Form(
-      key: registerFormKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextFormField(
-            controller: registerNameController,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Họ và tên',
-              hintText: 'Nguyễn Văn A',
-              prefixIcon: Icon(Icons.person_outline),
-            ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) return 'Vui lòng nhập họ và tên';
-              return null;
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: registerEmailController,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'Email',
-              hintText: 'name@example.com',
-              prefixIcon: Icon(Icons.email_outlined),
-            ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) return 'Vui lòng nhập email';
-              if (!value.contains('@') || !value.contains('.')) return 'Email không đúng định dạng';
-              return null;
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: registerPasswordController,
-            obscureText: registerObscurePassword,
-            decoration: InputDecoration(
-              labelText: 'Mật khẩu',
-              hintText: 'Ít nhất 6 ký tự',
-              prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(
-                icon: Icon(registerObscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
-                onPressed: onToggleRegisterObscure,
-              ),
-            ),
-            validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng nhập mật khẩu';
-              if (value.length < 6) return 'Mật khẩu phải có ít nhất 6 ký tự';
-              return null;
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: registerConfirmPasswordController,
-            obscureText: registerObscureConfirmPassword,
-            decoration: InputDecoration(
-              labelText: 'Xác nhận mật khẩu',
-              prefixIcon: const Icon(Icons.lock_reset_outlined),
-              suffixIcon: IconButton(
-                icon: Icon(registerObscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
-                onPressed: onToggleRegisterConfirmObscure,
-              ),
-            ),
-            validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng xác nhận lại mật khẩu';
-              if (value != registerPasswordController.text) return 'Mật khẩu xác nhận không khớp';
-              return null;
-            },
-          ),
-          const SizedBox(height: 18),
-          ElevatedButton(
-            onPressed: isLoading ? null : onSubmitRegister,
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
-            child: isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.3, color: AppTheme.solarGold),
-                  )
-                : const Text('Tạo tài khoản mới', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           ),
         ],
       ),

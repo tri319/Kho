@@ -33,7 +33,7 @@ namespace KhoBackend.Models
         public string? Note { get; set; }
 
         public int TotalQuantity { get; set; } = 0;
-        public double TotalAmount { get; set; } = 0;
+        public decimal TotalAmount { get; set; } = 0m;
 
         public List<InventoryTransaction> Items { get; set; } = new();
     }

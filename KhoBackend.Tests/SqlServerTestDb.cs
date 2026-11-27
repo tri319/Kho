@@ -13,6 +13,10 @@ namespace KhoBackend.Tests
 
         public async Task InitializeAsync()
         {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("JWT_SECRET_KEY")))
+            {
+                Environment.SetEnvironmentVariable("JWT_SECRET_KEY", "TestSecretKeyForUnitTestingWhichIsAtLeast32CharsLong!");
+            }
             var baseConnStr = ResolveBaseConnectionString();
             var builder = new SqlConnectionStringBuilder(baseConnStr)
             {
@@ -44,7 +48,7 @@ namespace KhoBackend.Tests
             return new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Jwt:Key"] = "TestSecretKeyForUnitTestingWhichIsAtLeast32CharsLong!",
+                    ["JWT_SECRET_KEY"] = "TestSecretKeyForUnitTestingWhichIsAtLeast32CharsLong!",
                     ["Jwt:Issuer"] = "KhoTestIssuer",
                     ["Jwt:Audience"] = "KhoTestAudience",
                     ["SeedDemoData"] = "true"

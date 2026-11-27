@@ -12,7 +12,7 @@ export async function api(endpoint, method = 'GET', data = null) {
     headers['Authorization'] = `Bearer ${state.token}`;
   }
 
-  const options = { method, headers };
+  const options = { method, headers, credentials: 'same-origin' };
   if (data) {
     options.body = JSON.stringify(data);
   }

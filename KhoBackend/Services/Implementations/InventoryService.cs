@@ -54,6 +54,10 @@ namespace KhoBackend.Services.Implementations
             {
                 return ServiceResult<InventoryTransactionDto>.Fail(400, "Số lượng phải lớn hơn 0.");
             }
+            if (request.UnitPrice < 0m)
+            {
+                return ServiceResult<InventoryTransactionDto>.Fail(400, "Đơn giá không được âm.");
+            }
 
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
@@ -290,7 +294,7 @@ namespace KhoBackend.Services.Implementations
                     };
 
                     int totalQty = 0;
-                    double totalAmt = 0;
+                    decimal totalAmt = 0m;
                     var itemEntities = new List<InventoryTransaction>();
 
                     foreach (var itemReq in request.Items)
@@ -304,6 +308,11 @@ namespace KhoBackend.Services.Implementations
                         {
                             await dbTransaction.RollbackAsync();
                             return ServiceResult<InventoryVoucherDto>.Fail(400, "Số lượng điều chỉnh phải khác 0.");
+                        }
+                        if (itemReq.UnitPrice < 0m)
+                        {
+                            await dbTransaction.RollbackAsync();
+                            return ServiceResult<InventoryVoucherDto>.Fail(400, "Đơn giá từng mặt hàng không được âm.");
                         }
 
                         var product = await _context.Products.FindAsync(itemReq.ProductId);
@@ -419,11 +428,11 @@ namespace KhoBackend.Services.Implementations
             }
         }
 
-        private static double ResolveUnitPrice(double requestedPrice, string typeUpper, Product product)
+        private static decimal ResolveUnitPrice(decimal requestedPrice, string typeUpper, Product product)
         {
-            if (requestedPrice > 0) return requestedPrice;
+            if (requestedPrice > 0m) return requestedPrice;
             return typeUpper == "IN"
-                ? (product.CostPrice > 0 ? product.CostPrice : product.Price)
+                ? (product.CostPrice > 0m ? product.CostPrice : product.Price)
                 : product.Price;
         }
     }

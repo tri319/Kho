@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../core/services/biometric_service.dart';
+import '../../../core/services/secure_token_storage.dart';
 import '../../../data/repositories/auth_repository.dart';
 
 class AuthState {
@@ -69,10 +70,8 @@ class AuthState {
 }
 
 class AuthNotifier extends Notifier<AuthState> {
-  static const String _tokenKey = 'jwt_token';
   static const String _userKey = 'user_data';
   static const String _biometricEnabledKey = 'biometric_enabled';
-  static const String _biometricSavedTokenKey = 'biometric_saved_token';
   static const String _biometricSavedUserKey = 'biometric_saved_user';
 
   final GoogleSignIn _googleSignIn = GoogleSignIn(
@@ -95,18 +94,18 @@ class AuthNotifier extends Notifier<AuthState> {
     String token,
     Map<String, dynamic> user,
   ) async {
-    await prefs.setString(_biometricSavedTokenKey, token);
+    await SecureTokenStorage.saveBiometricToken(token);
     await prefs.setString(_biometricSavedUserKey, jsonEncode(user));
   }
 
   Future<void> _checkLoginStatus() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString(_tokenKey);
+      final token = await SecureTokenStorage.getToken();
       final userStr = prefs.getString(_userKey);
       final bioSupported = await BiometricService.isAvailable();
       final bioEnabled = prefs.getBool(_biometricEnabledKey) ?? false;
-      final savedBioToken = prefs.getString(_biometricSavedTokenKey);
+      final savedBioToken = await SecureTokenStorage.getBiometricToken();
       final savedBioUserStr = prefs.getString(_biometricSavedUserKey);
 
       Map<String, dynamic>? savedBioUser;
@@ -190,7 +189,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final user = data['user'] as Map<String, dynamic>;
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, token);
+      await SecureTokenStorage.saveToken(token);
       await prefs.setString(_userKey, jsonEncode(user));
 
       final bioSupported = await BiometricService.isAvailable();
@@ -232,7 +231,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final user = data['user'] as Map<String, dynamic>;
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, token);
+      await SecureTokenStorage.saveToken(token);
       await prefs.setString(_userKey, jsonEncode(user));
 
       state = state.copyWith(
@@ -273,7 +272,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final user = data['user'] as Map<String, dynamic>;
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, token);
+      await SecureTokenStorage.saveToken(token);
       await prefs.setString(_userKey, jsonEncode(user));
 
       final bioSupported = await BiometricService.isAvailable();
@@ -321,12 +320,12 @@ class AuthNotifier extends Notifier<AuthState> {
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final savedToken = prefs.getString(_biometricSavedTokenKey);
+    final savedToken = await SecureTokenStorage.getBiometricToken();
     final savedUserStr = prefs.getString(_biometricSavedUserKey);
 
     if (savedToken != null && savedUserStr != null) {
       final userMap = jsonDecode(savedUserStr) as Map<String, dynamic>;
-      await prefs.setString(_tokenKey, savedToken);
+      await SecureTokenStorage.saveToken(savedToken);
       await prefs.setString(_userKey, savedUserStr);
       state = state.copyWith(
         isAuthenticated: true,
@@ -376,7 +375,7 @@ class AuthNotifier extends Notifier<AuthState> {
       return const BiometricAuthResult(success: true);
     } else {
       await prefs.setBool(_biometricEnabledKey, false);
-      await prefs.remove(_biometricSavedTokenKey);
+      await SecureTokenStorage.deleteBiometricToken();
       await prefs.remove(_biometricSavedUserKey);
       state = state.copyWith(
         isBiometricEnabled: false,
@@ -410,7 +409,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final updatedUser = data['user'] as Map<String, dynamic>;
     final prefs = await SharedPreferences.getInstance();
     if (newToken != null) {
-      await prefs.setString(_tokenKey, newToken);
+      await SecureTokenStorage.saveToken(newToken);
     }
     await prefs.setString(_userKey, jsonEncode(updatedUser));
     if (state.isBiometricEnabled && newToken != null) {
@@ -451,18 +450,18 @@ class AuthNotifier extends Notifier<AuthState> {
     } catch (_) {}
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
+    await SecureTokenStorage.deleteToken();
     await prefs.remove(_userKey);
 
     if (forgetBiometric) {
       await prefs.setBool(_biometricEnabledKey, false);
-      await prefs.remove(_biometricSavedTokenKey);
+      await SecureTokenStorage.deleteBiometricToken();
       await prefs.remove(_biometricSavedUserKey);
     }
 
     final bioSupported = await BiometricService.isAvailable();
     final bioEnabled = prefs.getBool(_biometricEnabledKey) ?? false;
-    final savedToken = prefs.getString(_biometricSavedTokenKey);
+    final savedToken = await SecureTokenStorage.getBiometricToken();
     final savedUserStr = prefs.getString(_biometricSavedUserKey);
     Map<String, dynamic>? savedUser;
     if (savedUserStr != null) {

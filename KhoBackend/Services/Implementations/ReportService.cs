@@ -31,8 +31,8 @@ namespace KhoBackend.Services.Implementations
 
             var totalProducts = products.Count;
             var totalStockQuantity = products.Sum(p => p.StockQuantity);
-            var totalInventoryValue = products.Sum(p => (double)p.StockQuantity * p.Price);
-            var totalInventoryCostValue = products.Sum(p => (double)p.StockQuantity * p.CostPrice);
+            var totalInventoryValue = products.Sum(p => p.StockQuantity * p.Price);
+            var totalInventoryCostValue = products.Sum(p => p.StockQuantity * p.CostPrice);
 
             var lowStockProducts = products
                 .Where(p => p.StockQuantity <= p.MinStockLevel)
@@ -50,7 +50,7 @@ namespace KhoBackend.Services.Implementations
                 })
                 .ToList();
 
-            var prodCostDict = products.ToDictionary(p => p.Id, p => p.CostPrice > 0 ? p.CostPrice : (p.Price * 0.78));
+            var prodCostDict = products.ToDictionary(p => p.Id, p => p.CostPrice > 0 ? p.CostPrice : (p.Price * 0.78m));
             var prodNameDict = products.ToDictionary(p => p.Id, p => (p.Name, p.Sku));
 
             var orders = await _context.Orders.AsNoTracking()
@@ -71,7 +71,7 @@ namespace KhoBackend.Services.Implementations
             var activeOrders = orders.Where(o => o.Status != "CANCELLED").ToList();
             var totalRevenue = activeOrders.Sum(o => o.TotalAmount);
             var totalCustomerDebt = activeOrders.Sum(o => Math.Max(0, o.TotalAmount - o.PaidAmount));
-            var debtOrdersCount = activeOrders.Count(o => (o.TotalAmount - o.PaidAmount) > 0.01);
+            var debtOrdersCount = activeOrders.Count(o => (o.TotalAmount - o.PaidAmount) > 0.01m);
 
             var activeOrderIds = activeOrders.Select(o => o.Id).ToHashSet();
             var activeItems = await _context.OrderItems.AsNoTracking()
@@ -85,16 +85,16 @@ namespace KhoBackend.Services.Implementations
                 })
                 .ToListAsync();
 
-            double totalCostOfGoodsSold = activeItems.Sum(oi =>
+            decimal totalCostOfGoodsSold = activeItems.Sum(oi =>
             {
                 var unitCost = oi.CostPrice > 0
                     ? oi.CostPrice
-                    : (prodCostDict.TryGetValue(oi.ProductId, out var cp) ? cp : (oi.Price * 0.78));
+                    : (prodCostDict.TryGetValue(oi.ProductId, out var cp) ? cp : (oi.Price * 0.78m));
                 return unitCost * oi.Quantity;
             });
 
-            double grossProfit = totalRevenue - totalCostOfGoodsSold;
-            double profitMargin = totalRevenue > 0 ? Math.Round((grossProfit / totalRevenue) * 100, 1) : 0.0;
+            decimal grossProfit = totalRevenue - totalCostOfGoodsSold;
+            decimal profitMargin = totalRevenue > 0 ? Math.Round((grossProfit / totalRevenue) * 100m, 1) : 0m;
 
             var topSellingProducts = activeItems
                 .GroupBy(i => i.ProductId)
@@ -107,7 +107,7 @@ namespace KhoBackend.Services.Implementations
                         ProductName = pInfo.Name ?? $"Sản phẩm #{g.Key}",
                         ProductSku = pInfo.Sku ?? "",
                         TotalSold = g.Sum(x => x.Quantity),
-                        TotalRevenue = g.Sum(x => (double)x.Quantity * x.Price)
+                        TotalRevenue = g.Sum(x => x.Quantity * x.Price)
                     };
                 })
                 .OrderByDescending(x => x.TotalSold)

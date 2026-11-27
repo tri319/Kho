@@ -3,7 +3,7 @@ export const API_BASE = window.location.origin.includes('5187')
   : 'http://localhost:5187';
 
 export const state = {
-  token: localStorage.getItem('kho_jwt_token') || '',
+  token: '',
   user: JSON.parse(localStorage.getItem('kho_user') || 'null'),
   currentView: 'dashboard',
   products: [],

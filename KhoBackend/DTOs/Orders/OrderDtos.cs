@@ -10,8 +10,8 @@ namespace KhoBackend.DTOs.Orders
         public int ProductId { get; set; }
         public ProductDto? Product { get; set; }
         public int Quantity { get; set; }
-        public double Price { get; set; }
-        public double CostPrice { get; set; }
+        public decimal Price { get; set; }
+        public decimal CostPrice { get; set; }
     }
 
     public class OrderDto
@@ -21,8 +21,8 @@ namespace KhoBackend.DTOs.Orders
         public CustomerDto? Customer { get; set; }
         public DateTime OrderDate { get; set; }
         public string Status { get; set; } = string.Empty;
-        public double TotalAmount { get; set; }
-        public double PaidAmount { get; set; }
+        public decimal TotalAmount { get; set; }
+        public decimal PaidAmount { get; set; }
         public string? ShippingAddress { get; set; }
         public string? CreatedByName { get; set; }
         public string? DeliveryProofImageUrl { get; set; }
@@ -39,15 +39,15 @@ namespace KhoBackend.DTOs.Orders
     {
         public int ProductId { get; set; }
         public int Quantity { get; set; }
-        public double Price { get; set; }
+        public decimal Price { get; set; }
     }
 
     public class CreateOrderDto
     {
         public int CustomerId { get; set; }
         public string? Status { get; set; }
-        public double TotalAmount { get; set; }
-        public double PaidAmount { get; set; }
+        public decimal TotalAmount { get; set; }
+        public decimal PaidAmount { get; set; }
         public string? ShippingAddress { get; set; }
         public string? CreatedByName { get; set; }
         public List<CreateOrderItemDto> OrderItems { get; set; } = new();
@@ -55,7 +55,7 @@ namespace KhoBackend.DTOs.Orders
 
     public class UpdateOrderPaymentDto
     {
-        public double PaidAmount { get; set; }
+        public decimal PaidAmount { get; set; }
         public string? Status { get; set; }
         public string? DeliveryProofImageUrl { get; set; }
         public double? DeliveryLatitude { get; set; }

@@ -1,4 +1,5 @@
 import { state } from './state.js';
+import { escapeHtml } from './utils.js';
 
 export function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
@@ -14,7 +15,7 @@ export function showToast(message, type = 'info') {
 
   toast.innerHTML = `
     <i class="fa-solid ${icon}" style="font-size: 18px;"></i>
-    <div style="flex: 1;">${message}</div>
+    <div style="flex: 1;">${escapeHtml(message)}</div>
     <button style="background:none;border:none;color:var(--text-light);cursor:pointer;" onclick="this.parentElement.remove()">
       <i class="fa-solid fa-xmark"></i>
     </button>

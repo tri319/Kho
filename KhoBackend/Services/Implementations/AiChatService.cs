@@ -656,8 +656,8 @@ namespace KhoBackend.Services.Implementations
 
             var totalProducts = products.Count;
             var totalStockQty = products.Sum(p => p.StockQuantity);
-            var totalInvRetail = products.Sum(p => (double)p.StockQuantity * p.Price);
-            var totalInvCost = products.Sum(p => (double)p.StockQuantity * p.CostPrice);
+            var totalInvRetail = products.Sum(p => p.StockQuantity * p.Price);
+            var totalInvCost = products.Sum(p => p.StockQuantity * p.CostPrice);
 
             var lowStockList = products.Where(p => p.StockQuantity <= p.MinStockLevel).ToList();
             var expiringList = products
@@ -673,17 +673,17 @@ namespace KhoBackend.Services.Implementations
 
             var totalRevenue = activeOrders.Sum(o => o.TotalAmount);
             var totalDebt = activeOrders.Sum(o => Math.Max(0, o.TotalAmount - o.PaidAmount));
-            var prodCostMap = products.ToDictionary(p => p.Id, p => p.CostPrice > 0 ? p.CostPrice : p.Price * 0.78);
+            var prodCostMap = products.ToDictionary(p => p.Id, p => p.CostPrice > 0m ? p.CostPrice : p.Price * 0.78m);
             var prodNameMap = products.ToDictionary(p => p.Id, p => p.Name);
 
-            double totalCogs = activeOrderItems.Sum(oi =>
+            decimal totalCogs = activeOrderItems.Sum(oi =>
             {
-                var unitCost = oi.CostPrice > 0
+                var unitCost = oi.CostPrice > 0m
                     ? oi.CostPrice
-                    : (prodCostMap.TryGetValue(oi.ProductId, out var cp) ? cp : oi.Price * 0.78);
+                    : (prodCostMap.TryGetValue(oi.ProductId, out var cp) ? cp : oi.Price * 0.78m);
                 return unitCost * oi.Quantity;
             });
-            double grossProfit = totalRevenue - totalCogs;
+            decimal grossProfit = totalRevenue - totalCogs;
             var recentItemsByOrder = activeOrderItems
                 .GroupBy(oi => oi.OrderId)
                 .ToDictionary(g => g.Key, g => g.ToList());

@@ -16,7 +16,10 @@
       "launchUrl": "swagger",
       "applicationUrl": "http://0.0.0.0:5187",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "JWT_SECRET_KEY": "DevLocalOnly_ChangeInProduction_Min32CharsSecretKey!",
+        "KHO_BOOTSTRAP_ADMIN_USER": "admin@local.dev",
+        "KHO_BOOTSTRAP_ADMIN_PASSWORD": "DevAdmin@2026!"
       }
     },
     "https": {
@@ -26,7 +29,10 @@
       "launchUrl": "swagger",
       "applicationUrl": "https://0.0.0.0:7256;http://0.0.0.0:5187",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "JWT_SECRET_KEY": "DevLocalOnly_ChangeInProduction_Min32CharsSecretKey!",
+        "KHO_BOOTSTRAP_ADMIN_USER": "admin@local.dev",
+        "KHO_BOOTSTRAP_ADMIN_PASSWORD": "DevAdmin@2026!"
       }
     },
     "IIS Express": {
