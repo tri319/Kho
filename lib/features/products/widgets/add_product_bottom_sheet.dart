@@ -1,16 +1,15 @@
-import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/product_model.dart';
 import '../providers/category_provider.dart';
 import '../providers/product_provider.dart';
+import 'product_image_picker.dart';
 
 class AddProductBottomSheet extends ConsumerStatefulWidget {
   final ProductModel? existingProduct;
@@ -499,141 +498,15 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  GlassCard(
-                    variant: GlassCardVariant.milky,
-                    borderRadius: 18,
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.image_outlined,
-                              size: 18,
-                              color: AppTheme.obsidian,
-                            ),
-                            const SizedBox(width: 8),
-                            const Expanded(
-                              child: Text(
-                                'Hình ảnh sản phẩm',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5,
-                                  color: AppTheme.textPrimary,
-                                ),
-                              ),
-                            ),
-                            if ((_imageUrl != null && _imageUrl!.isNotEmpty) ||
-                                _localPreviewPath != null)
-                              TextButton.icon(
-                                onPressed: _isUploadingImage
-                                    ? null
-                                    : () => setState(() {
-                                          _imageUrl = null;
-                                          _localPreviewPath = null;
-                                        }),
-                                icon: const Icon(Icons.delete_outline_rounded,
-                                    size: 16, color: AppTheme.error),
-                                label: const Text(
-                                  'Xóa ảnh',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.error,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        if (_localPreviewPath != null ||
-                            (_imageUrl != null && _imageUrl!.isNotEmpty))
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 150,
-                                  child: _localPreviewPath != null
-                                      ? Image.file(
-                                          File(_localPreviewPath!),
-                                          fit: BoxFit.cover,
-                                        )
-                                      : Image.network(
-                                          ApiConstants.resolveImageUrl(_imageUrl),
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) => Container(
-                                            color: AppTheme.surfaceVariant,
-                                            child: const Center(
-                                              child: Icon(Icons.broken_image_outlined,
-                                                  color: AppTheme.textTertiary),
-                                            ),
-                                          ),
-                                        ),
-                                ),
-                                if (_isUploadingImage)
-                                  Container(
-                                    width: double.infinity,
-                                    height: 150,
-                                    color: Colors.black.withValues(alpha: 0.45),
-                                    child: const Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        CircularProgressIndicator(
-                                          color: AppTheme.solarGold,
-                                        ),
-                                        SizedBox(height: 8),
-                                        Text(
-                                          'Đang tải ảnh lên máy chủ...',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (_localPreviewPath != null ||
-                            (_imageUrl != null && _imageUrl!.isNotEmpty))
-                          const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _isUploadingImage
-                                    ? null
-                                    : () => _pickAndUploadImage(ImageSource.gallery),
-                                icon: const Icon(Icons.photo_library_outlined, size: 17),
-                                label: const Text(
-                                  'Chọn từ thư viện',
-                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _isUploadingImage
-                                    ? null
-                                    : () => _pickAndUploadImage(ImageSource.camera),
-                                icon: const Icon(Icons.camera_alt_outlined, size: 17),
-                                label: const Text(
-                                  'Chụp ảnh',
-                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                  ProductImagePicker(
+                    imageUrl: _imageUrl,
+                    localPreviewPath: _localPreviewPath,
+                    isUploading: _isUploadingImage,
+                    onClearImage: () => setState(() {
+                      _imageUrl = null;
+                      _localPreviewPath = null;
+                    }),
+                    onPickImage: _pickAndUploadImage,
                   ),
                   const SizedBox(height: 20),
                   SizedBox(

@@ -6,33 +6,15 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/barcode_scanner_screen.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/customer_model.dart';
-import '../../../data/models/product_model.dart';
 import '../../../data/models/supplier_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../customers/providers/customer_provider.dart';
 import '../../products/providers/product_provider.dart';
 import '../../suppliers/providers/supplier_provider.dart';
 import '../providers/inventory_provider.dart';
+import '../widgets/voucher_item_row_card.dart';
+import '../widgets/voucher_signatures_card.dart';
 import 'voucher_detail_screen.dart';
-
-class _VoucherItemDraft {
-  ProductModel? product;
-  final TextEditingController unitCtrl = TextEditingController(text: 'Cái');
-  final TextEditingController qtyCtrl = TextEditingController(text: '1');
-  final TextEditingController priceCtrl = TextEditingController(text: '0');
-  final TextEditingController noteCtrl = TextEditingController();
-
-  void dispose() {
-    unitCtrl.dispose();
-    qtyCtrl.dispose();
-    priceCtrl.dispose();
-    noteCtrl.dispose();
-  }
-
-  int get quantity => int.tryParse(qtyCtrl.text.trim()) ?? 0;
-  double get unitPrice => double.tryParse(priceCtrl.text.trim().replaceAll(',', '')) ?? 0;
-  double get lineTotal => quantity.abs() * unitPrice;
-}
 
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final String type; // 'IN', 'OUT', 'ADJUST'
@@ -59,7 +41,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
   SupplierModel? _selectedSupplier;
   CustomerModel? _selectedCustomer;
-  final List<_VoucherItemDraft> _items = [];
+  final List<VoucherItemDraft> _items = [];
   bool _isSubmitting = false;
 
   final _currencyFmt = NumberFormat('#,###', 'vi_VN');
@@ -68,7 +50,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   void initState() {
     super.initState();
     _txType = widget.type;
-    _items.add(_VoucherItemDraft());
+    _items.add(VoucherItemDraft());
     _loadDefaults();
   }
 
@@ -80,9 +62,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
     final nextNum = await ref.read(inventoryRepositoryProvider).getNextVoucherNumber();
     if (mounted && nextNum != null && _voucherNumberCtrl.text.isEmpty) {
-      setState(() {
-        _voucherNumberCtrl.text = nextNum;
-      });
+      setState(() => _voucherNumberCtrl.text = nextNum);
     }
   }
 
@@ -115,20 +95,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       for (final item in _items) {
         if (item.product != null) {
           final p = item.product!;
-          final suggested = _txType == 'IN'
-              ? (p.costPrice > 0 ? p.costPrice : p.price)
-              : p.price;
+          final suggested = _txType == 'IN' ? (p.costPrice > 0 ? p.costPrice : p.price) : p.price;
           item.priceCtrl.text = suggested.toStringAsFixed(0);
         }
       }
     });
   }
 
-  void _addItemRow() {
-    setState(() {
-      _items.add(_VoucherItemDraft());
-    });
-  }
+  void _addItemRow() => setState(() => _items.add(VoucherItemDraft()));
 
   void _removeItemRow(int index) {
     if (_items.length <= 1) {
@@ -146,26 +120,20 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   Future<void> _scanBarcodeForItem(int index) async {
     final scannedCode = await Navigator.push<String>(
       context,
-      MaterialPageRoute(
-        builder: (_) => const BarcodeScannerScreen(title: 'Quét mã sản phẩm'),
-      ),
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen(title: 'Quét mã sản phẩm')),
     );
     if (scannedCode == null || scannedCode.isEmpty || !mounted) return;
 
     final products = ref.read(productListProvider).value ?? [];
     final matched = products.where(
-      (p) =>
-          p.sku.toLowerCase() == scannedCode.toLowerCase() ||
-          p.id.toString() == scannedCode,
+      (p) => p.sku.toLowerCase() == scannedCode.toLowerCase() || p.id.toString() == scannedCode,
     );
 
     if (matched.isNotEmpty) {
       final p = matched.first;
       setState(() {
         _items[index].product = p;
-        final suggested = _txType == 'IN'
-            ? (p.costPrice > 0 ? p.costPrice : p.price)
-            : p.price;
+        final suggested = _txType == 'IN' ? (p.costPrice > 0 ? p.costPrice : p.price) : p.price;
         _items[index].priceCtrl.text = suggested.toStringAsFixed(0);
       });
     } else {
@@ -200,13 +168,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     setState(() => _isSubmitting = true);
 
     final payload = {
-      'voucherNumber': _voucherNumberCtrl.text.trim().isEmpty
-          ? null
-          : _voucherNumberCtrl.text.trim(),
+      'voucherNumber': _voucherNumberCtrl.text.trim().isEmpty ? null : _voucherNumberCtrl.text.trim(),
       'type': _txType,
-      'warehouseName': _warehouseCtrl.text.trim().isEmpty
-          ? 'Kho chính'
-          : _warehouseCtrl.text.trim(),
+      'warehouseName': _warehouseCtrl.text.trim().isEmpty ? 'Kho chính' : _warehouseCtrl.text.trim(),
       'supplierId': _txType == 'IN' ? _selectedSupplier?.id : null,
       'customerId': _txType == 'OUT' ? _selectedCustomer?.id : null,
       'partnerName': _partnerCtrl.text.trim().isEmpty ? null : _partnerCtrl.text.trim(),
@@ -228,28 +192,19 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     };
 
     try {
-      final createdVoucher =
-          await ref.read(voucherListProvider.notifier).createVoucher(payload);
+      final createdVoucher = await ref.read(voucherListProvider.notifier).createVoucher(payload);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Đã lưu $typeLabel số ${createdVoucher.displayNumber} thành công!',
-          ),
-        ),
+        SnackBar(content: Text('Đã lưu $typeLabel số ${createdVoucher.displayNumber} thành công!')),
       );
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (_) => VoucherDetailScreen(voucher: createdVoucher),
-        ),
+        MaterialPageRoute(builder: (_) => VoucherDetailScreen(voucher: createdVoucher)),
       );
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi lập phiếu: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi lập phiếu: $e')));
       }
     }
   }
@@ -270,7 +225,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. CHỌN LOẠI PHIẾU NHANH
               GlassPillTabs<String>(
                 wrapInTrack: true,
                 selectedValue: _txType,
@@ -282,32 +236,20 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-
-              // 2. THÔNG TIN CHUNG CỦA PHIẾU
               GlassCard(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Thông tin chứng từ',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                    ),
+                    const Text('Thông tin chứng từ', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
                           child: TextFormField(
                             controller: _voucherNumberCtrl,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFFD92D20),
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Số phiếu',
-                              hintText: '0000001',
-                              prefixIcon: Icon(Icons.tag_rounded),
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFD92D20)),
+                            decoration: const InputDecoration(labelText: 'Số phiếu', hintText: '0000001', prefixIcon: Icon(Icons.tag_rounded)),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -320,14 +262,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                                   : (_txType == 'OUT' ? 'Xuất tại kho *' : 'Kho kiểm kê *'),
                               prefixIcon: const Icon(Icons.warehouse_outlined),
                             ),
-                            validator: (v) =>
-                                (v == null || v.trim().isEmpty) ? 'Nhập tên kho' : null,
+                            validator: (v) => (v == null || v.trim().isEmpty) ? 'Nhập tên kho' : null,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-
                     if (_txType == 'IN') ...[
                       suppliersAsync.when(
                         loading: () => const LinearProgressIndicator(),
@@ -335,24 +275,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         data: (suppliers) => DropdownButtonFormField<SupplierModel>(
                           isExpanded: true,
                           initialValue: _selectedSupplier,
-                          decoration: const InputDecoration(
-                            labelText: 'Chọn Nhà cung cấp',
-                            prefixIcon: Icon(Icons.storefront_outlined),
-                          ),
-                          items: suppliers
-                              .map((s) => DropdownMenuItem(
-                                    value: s,
-                                    child: Text(s.name, overflow: TextOverflow.ellipsis),
-                                  ))
-                              .toList(),
+                          decoration: const InputDecoration(labelText: 'Chọn Nhà cung cấp', prefixIcon: Icon(Icons.storefront_outlined)),
+                          items: suppliers.map((s) => DropdownMenuItem(value: s, child: Text(s.name, overflow: TextOverflow.ellipsis))).toList(),
                           onChanged: (val) {
                             setState(() {
                               _selectedSupplier = val;
                               if (val != null) {
                                 _partnerCtrl.text = val.name;
-                                if (_delivererCtrl.text.isEmpty) {
-                                  _delivererCtrl.text = val.name;
-                                }
+                                if (_delivererCtrl.text.isEmpty) _delivererCtrl.text = val.name;
                               }
                             });
                           },
@@ -360,7 +290,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       ),
                       const SizedBox(height: 12),
                     ],
-
                     if (_txType == 'OUT') ...[
                       customersAsync.when(
                         loading: () => const LinearProgressIndicator(),
@@ -368,24 +297,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         data: (customers) => DropdownButtonFormField<CustomerModel>(
                           isExpanded: true,
                           initialValue: _selectedCustomer,
-                          decoration: const InputDecoration(
-                            labelText: 'Chọn Khách hàng / Nơi nhận',
-                            prefixIcon: Icon(Icons.person_outline_rounded),
-                          ),
-                          items: customers
-                              .map((c) => DropdownMenuItem(
-                                    value: c,
-                                    child: Text('${c.name} (${c.phone})', overflow: TextOverflow.ellipsis),
-                                  ))
-                              .toList(),
+                          decoration: const InputDecoration(labelText: 'Chọn Khách hàng / Nơi nhận', prefixIcon: Icon(Icons.person_outline_rounded)),
+                          items: customers.map((c) => DropdownMenuItem(value: c, child: Text('${c.name} (${c.phone})', overflow: TextOverflow.ellipsis))).toList(),
                           onChanged: (val) {
                             setState(() {
                               _selectedCustomer = val;
                               if (val != null) {
                                 _partnerCtrl.text = val.name;
-                                if (_receiverCtrl.text.isEmpty) {
-                                  _receiverCtrl.text = val.name;
-                                }
+                                if (_receiverCtrl.text.isEmpty) _receiverCtrl.text = val.name;
                               }
                             });
                           },
@@ -393,15 +312,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       ),
                       const SizedBox(height: 12),
                     ],
-
                     TextFormField(
                       controller: _partnerCtrl,
                       decoration: InputDecoration(
                         labelText: _txType == 'IN'
                             ? 'Tên Nhà cung cấp (hoặc nhập tay)'
-                            : (_txType == 'OUT'
-                                ? 'Tên Khách hàng / Nơi nhận'
-                                : 'Bộ phận / Đối tượng kiểm kê'),
+                            : (_txType == 'OUT' ? 'Tên Khách hàng / Nơi nhận' : 'Bộ phận / Đối tượng kiểm kê'),
                         prefixIcon: const Icon(Icons.business_outlined),
                       ),
                     ),
@@ -409,8 +325,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // 3. DANH SÁCH HÀNG HÓA (NHIỀU DÒNG)
               GlassCard(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -419,180 +333,36 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Chi tiết hàng hóa (${_items.length} dòng)',
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                        ),
-                        TextButton.icon(
-                          onPressed: _addItemRow,
-                          icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                          label: const Text('Thêm hàng'),
-                        ),
+                        Text('Chi tiết hàng hóa (${_items.length} dòng)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                        TextButton.icon(onPressed: _addItemRow, icon: const Icon(Icons.add_circle_outline_rounded, size: 18), label: const Text('Thêm hàng')),
                       ],
                     ),
                     const SizedBox(height: 8),
                     productsAsync.when(
                       loading: () => const LinearProgressIndicator(),
-                      error: (_, _) => const Text(
-                        'Không thể tải danh sách sản phẩm',
-                        style: TextStyle(color: AppTheme.error),
-                      ),
+                      error: (_, _) => const Text('Không thể tải danh sách sản phẩm', style: TextStyle(color: AppTheme.error)),
                       data: (products) => Column(
                         children: List.generate(_items.length, (idx) {
                           final draft = _items[idx];
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      'Mặt hàng #${idx + 1}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 12.5,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                    if (_items.length > 1)
-                                      InkWell(
-                                        onTap: () => _removeItemRow(idx),
-                                        child: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 19,
-                                          color: AppTheme.error,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: DropdownButtonFormField<ProductModel>(
-                                        key: ValueKey('${idx}_${draft.product?.id}'),
-                                        isExpanded: true,
-                                        initialValue: draft.product,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Tên hàng *',
-                                          isDense: true,
-                                        ),
-                                        items: products
-                                            .map((p) => DropdownMenuItem(
-                                                  value: p,
-                                                  child: Text(
-                                                    '${p.sku} - ${p.name} (Tồn: ${p.stockQuantity})',
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                ))
-                                            .toList(),
-                                        onChanged: (val) {
-                                          setState(() {
-                                            draft.product = val;
-                                            if (val != null) {
-                                              final p = _txType == 'IN'
-                                                  ? (val.costPrice > 0 ? val.costPrice : val.price)
-                                                  : val.price;
-                                              draft.priceCtrl.text = p.toStringAsFixed(0);
-                                            }
-                                          });
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    GlassCircleButton(
-                                      size: 40,
-                                      isDark: true,
-                                      icon: Icons.qr_code_scanner_rounded,
-                                      iconColor: AppTheme.solarGold,
-                                      tooltip: 'Quét mã vạch',
-                                      onTap: () => _scanBarcodeForItem(idx),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      flex: 2,
-                                      child: TextFormField(
-                                        controller: draft.unitCtrl,
-                                        decoration: const InputDecoration(
-                                          labelText: 'ĐVT',
-                                          isDense: true,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      flex: 2,
-                                      child: TextFormField(
-                                        controller: draft.qtyCtrl,
-                                        keyboardType: const TextInputType.numberWithOptions(signed: true),
-                                        onChanged: (_) => setState(() {}),
-                                        decoration: const InputDecoration(
-                                          labelText: 'SL *',
-                                          isDense: true,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      flex: 3,
-                                      child: TextFormField(
-                                        controller: draft.priceCtrl,
-                                        keyboardType: TextInputType.number,
-                                        onChanged: (_) => setState(() {}),
-                                        decoration: const InputDecoration(
-                                          labelText: 'Đơn giá',
-                                          isDense: true,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller: draft.noteCtrl,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Ghi chú dòng',
-                                          isDense: true,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                      children: [
-                                        const Text(
-                                          'Thành tiền',
-                                          style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
-                                        ),
-                                        Text(
-                                          '${_currencyFmt.format(draft.lineTotal)} đ',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 13.5,
-                                            color: AppTheme.obsidian,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
+                          return VoucherItemRowCard(
+                            index: idx,
+                            canRemove: _items.length > 1,
+                            draft: draft,
+                            products: products,
+                            txType: _txType,
+                            currencyFormat: _currencyFmt,
+                            onRemove: () => _removeItemRow(idx),
+                            onScanBarcode: () => _scanBarcodeForItem(idx),
+                            onValuesChanged: () => setState(() {}),
+                            onProductChanged: (val) {
+                              setState(() {
+                                draft.product = val;
+                                if (val != null) {
+                                  final p = _txType == 'IN' ? (val.costPrice > 0 ? val.costPrice : val.price) : val.price;
+                                  draft.priceCtrl.text = p.toStringAsFixed(0);
+                                }
+                              });
+                            },
                           );
                         }),
                       ),
@@ -601,17 +371,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'TỔNG SL: $_totalQuantity',
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                        ),
+                        Text('TỔNG SL: $_totalQuantity', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
                         Text(
                           'TỔNG TIỀN: ${_currencyFmt.format(_totalAmount)} đ',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16,
-                            color: Color(0xFFD92D20),
-                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Color(0xFFD92D20)),
                         ),
                       ],
                     ),
@@ -619,83 +382,20 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // 4. THÔNG TIN KÝ NHẬN 5 VAI TRÒ & GHI CHÚ
-              GlassCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Nhân sự ký nhận (In trên phiếu)',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _delivererCtrl,
-                            decoration: const InputDecoration(labelText: 'Người giao', isDense: true),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _keeperCtrl,
-                            decoration: const InputDecoration(labelText: 'Thủ kho', isDense: true),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _receiverCtrl,
-                            decoration: const InputDecoration(labelText: 'Người nhận', isDense: true),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _accountantCtrl,
-                            decoration: const InputDecoration(labelText: 'Kế toán', isDense: true),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextFormField(
-                      controller: _managerCtrl,
-                      decoration: const InputDecoration(labelText: 'Quản lý kho / Giám đốc', isDense: true),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _noteCtrl,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: 'Ghi chú / Lý do chứng từ',
-                        prefixIcon: Icon(Icons.notes_rounded),
-                      ),
-                    ),
-                  ],
-                ),
+              VoucherSignaturesCard(
+                delivererCtrl: _delivererCtrl,
+                keeperCtrl: _keeperCtrl,
+                receiverCtrl: _receiverCtrl,
+                accountantCtrl: _accountantCtrl,
+                managerCtrl: _managerCtrl,
+                noteCtrl: _noteCtrl,
               ),
               const SizedBox(height: 20),
-
               ElevatedButton.icon(
                 onPressed: _isSubmitting ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                ),
+                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
                 icon: _isSubmitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.check_circle_rounded, color: AppTheme.solarGold),
                 label: Text(
                   _isSubmitting ? 'Đang lưu phiếu...' : 'Lưu $typeLabel & Xem Bản In',
