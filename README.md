@@ -1,17 +1,142 @@
-# kho
+# KhoXR — Hệ Thống Quản Lý Kho & Bán Hàng Đa Nền Tảng
 
-A new Flutter project.
+**KhoXR** là giải pháp quản lý kho hàng, xuất nhập tồn, đơn hàng, công nợ và báo cáo tài chính đa nền tảng, được xây dựng theo kiến trúc phân tầng hiện đại với **ASP.NET Core 8 Web API**, **Web Admin Portal (ES Modules + Glassmorphism)** và **Ứng dụng Mobile Flutter (Riverpod + Repository Pattern)**.
 
-## Getting Started
+---
 
-This project is a starting point for a Flutter application.
+## Tính năng nổi bật
 
-A few resources to get you started if this is your first Flutter project:
+- **Quản lý Sản phẩm & Danh mục**: Theo dõi giá bán, giá vốn, biên lợi nhuận, ngưỡng tồn kho tối thiểu, ngày sản xuất / hạn sử dụng (cảnh báo cận date, hết hạn, hàng tồn lâu >60 ngày) và in tem mã vạch PDF.
+- **Xuất – Nhập – Tồn & Phiếu Kho**: Lập phiếu nhập/xuất kho nhiều mặt hàng với chữ ký số 5 bên, tự động cập nhật tồn kho trong **Database Transaction** đảm bảo toàn vẹn dữ liệu.
+- **Quản lý Đơn hàng & Giao nhận (POD)**: Tạo đơn hàng, kiểm tra tồn kho tự động, ghi nhận thanh toán từng phần / công nợ, chụp ảnh bàn giao kèm tọa độ GPS và xuất **Hóa đơn PDF tiếng Việt** (font Roboto OFL).
+- **Đối tác (Khách hàng & Nhà cung cấp)**: Quản lý thông tin liên hệ, tổng doanh số tích lũy và lịch sử giao dịch.
+- **Báo cáo & Thống kê trực quan**: Biểu đồ doanh thu 7 ngày, lợi nhuận gộp, công nợ khách hàng, top sản phẩm bán chạy và cảnh báo tồn kho thấp.
+- **Trợ lý AI KhoXR (Gemini)**: Hỏi đáp dữ liệu kho, đơn hàng, công nợ theo thời gian thực qua REST API bảo mật (ẩn khóa API khi trả về client).
+- **Mobile nâng cao**: Quét Barcode/QR bằng camera, mở khóa sinh trắc học (vân tay/FaceID), đăng nhập Google hoặc Email/Mật khẩu, hộp thoại đổi IP Server linh hoạt.
+- **Nhật ký kiểm toán (Audit Log)**: Tự động ghi lại toàn bộ thao tác nhạy cảm (tạo/hủy/xóa đơn, quản lý người dùng, cập nhật cấu hình AI).
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+---
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Sơ đồ kiến trúc hệ thống
+
+```mermaid
+flowchart LR
+    subgraph Clients["Tầng Giao Diện (Clients)"]
+        Flutter["Flutter Mobile App\n(Riverpod + Repositories)"]
+        Web["Web Admin Portal\n(ES Modules + Chart.js)"]
+    end
+
+    subgraph Backend["KhoBackend (ASP.NET Core 8)"]
+        API["REST API Controllers\n(JWT + RBAC)"]
+        Services["Service Layer\n(Order, Inventory, Auth, Report, AI, Audit)"]
+        EF["AppDbContext\n(EF Core + Transactions)"]
+    end
+
+    subgraph External["Dữ liệu & Dịch vụ ngoài"]
+        DB[("Microsoft SQL Server")]
+        AI["Google Gemini API"]
+    end
+
+    Flutter <-->|"HTTPS / JSON + JWT"| API
+    Web <-->|"Fetch API / JSON + JWT"| API
+    API --> Services
+    Services --> EF
+    EF <--> DB
+    Services <-->|"REST"| AI
+```
+
+---
+
+## Cấu trúc thư mục
+
+```text
+kho/
+├── KhoBackend/                  # Backend ASP.NET Core 8 & Web Admin
+│   ├── Controllers/             # Thin API Controllers
+│   ├── Services/                # Interfaces/ & Implementations/ (nghiệp vụ + transaction)
+│   ├── DTOs/                    # Auth, Catalog, Inventory, Orders, Partners, Reports, Chat, Common
+│   ├── Data/
+│   │   ├── AppDbContext.cs
+│   │   ├── DbInitializer.cs     # Khởi tạo migration & nạp SeedData JSON idempotent
+│   │   └── SeedData/            # users.json, products.json, categories.json, ...
+│   ├── Models/                  # Thực thể EF Core
+│   ├── Helpers/                 # PasswordHelper (PBKDF2), DtoMapper
+│   ├── wwwroot/                 # Web Portal (index.html, app.js, css/, js/modules/)
+│   ├── appsettings.json         # Cấu hình mặc định (không chứa khóa bí mật)
+│   ├── appsettings.Example.json # Tệp mẫu cấu hình môi trường
+│   └── KhoBackend.sln
+├── KhoBackend.Tests/            # Bộ kiểm thử Backend (xUnit + SQL Server Isolated Test DB)
+├── lib/                         # Ứng dụng Flutter Mobile (vn.tri319.kho)
+│   ├── core/                    # ApiClient, ApiConstants, AppTheme, GlassWidgets, PdfInvoiceService
+│   ├── data/                    # Models & Repositories
+│   └── features/                # Auth, Dashboard, Products, Inventory, Orders, Partners, Reports, Chat
+├── test/                        # Bộ kiểm thử Flutter (models/, repositories/, widgets/)
+├── assets/
+│   ├── fonts/                   # Bộ font Roboto OFL (Regular, Bold, Italic)
+│   └── logo/
+├── scripts/                     # Script hỗ trợ ADB reverse & tunnel
+├── TuDongKetNoiAdb.bat          # Kết nối thiết bị Android qua USB (adb reverse)
+└── KetNoiTuXa_KhongDay.bat      # Kết nối không dây qua Cloudflare Tunnel
+```
+
+---
+
+## Hướng dẫn cài đặt & chạy Backend
+
+### 1. Cấu hình môi trường
+1. Sao chép `KhoBackend/appsettings.Example.json` thành `KhoBackend/appsettings.Development.json` (khi phát triển) hoặc `KhoBackend/appsettings.Production.json` (khi triển khai).
+2. Điền chuỗi kết nối SQL Server (`ConnectionStrings:DefaultConnection`), khóa ký JWT tối thiểu 32 ký tự (`Jwt:Key`) và khóa Gemini (`Gemini:ApiKey` — tùy chọn, có thể cấu hình trực tiếp trong giao diện Admin).
+
+### 2. Migration & Seed Data (Microsoft SQL Server)
+- Đảm bảo **Microsoft SQL Server** (ví dụ `KKKK\SQLEXPRESS`) đang chạy. Có thể cập nhật database thủ công qua EF Core CLI:
+  ```bash
+  dotnet ef database update --project KhoBackend/KhoBackend.csproj
+  ```
+- `DbInitializer.InitializeAsync` tự động chạy `Database.MigrateAsync()` khi khởi động.
+- Tài khoản Admin khởi tạo được bảo đảm tồn tại nếu bảng `Users` trống.
+- Dữ liệu mẫu trong `KhoBackend/Data/SeedData/*.json` **chỉ được nạp** khi ở môi trường `Development`, khi `"SeedDemoData": true` hoặc truyền cờ `--seed` / `--reseed`.
+- Để nạp lại dữ liệu mẫu thủ công từ CLI:
+  ```bash
+  dotnet run --project KhoBackend/KhoBackend.csproj -- --seed-only
+  ```
+
+### 3. Chạy API Server
+```bash
+dotnet run --project KhoBackend/KhoBackend.csproj
+```
+Mặc định server lắng nghe tại `http://0.0.0.0:5187` (Web Portal tại `/` và Swagger UI ở môi trường Development tại `/swagger`).
+
+---
+
+## Hướng dẫn chạy Flutter Mobile & Kết nối thiết bị thật
+
+### 1. Cài đặt thư viện & chạy ứng dụng
+```bash
+flutter pub get
+flutter run
+```
+
+### 2. Kết nối điện thoại Android thật với Backend nội bộ
+- **Qua cáp USB (khuyên dùng khi dev)**:
+  - Chạy `TuDongKetNoiAdb.bat` (hoặc `scripts/keep_adb_reverse.ps1` để tự động giữ kết nối `adb reverse tcp:5187 tcp:5187` khi cắm lại cáp).
+  - Trên app, giữ địa chỉ mặc định `http://127.0.0.1:5187`.
+- **Qua mạng Wi-Fi / 4G từ xa**:
+  - Chạy `KetNoiTuXa_KhongDay.bat` để mở tunnel HTTPS công khai trỏ vào cổng `5187`.
+  - Hoặc mở **biểu tượng cấu hình Server** ngay trên màn hình Đăng nhập trong app Flutter để nhập IP LAN (ví dụ `http://192.168.1.x:5187`) hoặc URL tunnel.
+
+---
+
+## Hướng dẫn chạy Kiểm thử Tự động
+
+### Backend (.NET xUnit + SQL Server Isolated Test DB)
+Bộ test tự động tạo database tạm `KhoDb_Test_<Guid>`, chạy toàn bộ Migration SQL Server và xóa sạch sau khi chạy xong (có thể ghi đè chuỗi kết nối bằng biến môi trường `KHO_TEST_SQLSERVER`):
+```bash
+dotnet build KhoBackend/KhoBackend.sln
+dotnet test KhoBackend/KhoBackend.sln
+```
+
+### Flutter (Unit Tests, Repository Mock Tests & Widget Tests)
+```bash
+flutter analyze
+flutter test
+```

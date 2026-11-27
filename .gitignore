@@ -53,11 +53,18 @@ app.*.map.json
 *.user
 *.suo
 
-# Backend (.NET) build & local secrets
-KhoBackend/bin/
-KhoBackend/obj/
+# Backend (.NET) build, local secrets & SQL Server data/backups
+**/bin/
+**/obj/
+.env
+.env.*
 KhoBackend/appsettings.Development.json
+KhoBackend/appsettings.Production.json
 KhoBackend/appsettings.*.local.json
+*.mdf
+*.ldf
+*.ndf
+*.bak
 
 # Android local & build caches
 android/.gradle/

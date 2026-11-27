@@ -11,8 +11,9 @@ Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ 
 - Giữ nguyên câu chữ tiếng Việt trên giao diện.
 - Giữ nguyên phong cách thiết kế **Glassmorphism** của cả giao diện Web và Flutter.
 
-## 3. NGUYÊN TẮC AN TOÀN DỮ LIỆU
-- Mọi thao tác làm thay đổi số lượng tồn kho (`Product`), tạo/hủy/cập nhật đơn hàng (`Order`), hoặc tạo/sửa/xóa phiếu kho (`InventoryVoucher`, `InventoryTransaction`) đều bắt buộc nằm trong Database Transaction (`BeginTransactionAsync`) có rollback khi xảy ra lỗi.
+## 3. NGUYÊN TẮC AN TOÀN DỮ LIỆU & HỆ QUẢN TRỊ CSDL
+- Hệ thống chỉ sử dụng duy nhất **Microsoft SQL Server** (`Microsoft.EntityFrameworkCore.SqlServer`), tuyệt đối **cấm** dùng SQLite hoặc `InMemoryDatabase` ở cả project chính (`KhoBackend`) lẫn project kiểm thử (`KhoBackend.Tests`).
+- Mọi thao tác làm thay đổi số lượng tồn kho (`Product`), tạo/hủy/cập nhật đơn hàng (`Order`), hoặc tạo/sửa/xóa phiếu kho (`InventoryVoucher`, `InventoryTransaction`) đều bắt buộc nằm trong `CreateExecutionStrategy().ExecuteAsync(...)` kết hợp `BeginTransactionAsync(IsolationLevel.RepeatableRead)` có rollback khi xảy ra lỗi.
 - Tuyệt đối không trả trực tiếp trường mật khẩu băm hoặc khóa bí mật (`AiApiConfig` API Key dạng thô chưa che) ra response API.
 
 ## 4. QUY TRÌNH TỰ NGHIỆM THU

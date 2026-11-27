@@ -13,6 +13,7 @@ namespace KhoBackend.Data
             bool forceRecreate = false)
         {
             await context.Database.MigrateAsync();
+            await SchemaUpgradeHelper.EnsureAdvancedColumnsAsync(context);
 
             if (forceRecreate)
             {

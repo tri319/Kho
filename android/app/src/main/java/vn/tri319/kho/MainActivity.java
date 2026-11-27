@@ -1,4 +1,4 @@
-package com.example.kho;
+package vn.tri319.kho;
 
 import io.flutter.embedding.android.FlutterFragmentActivity;
 

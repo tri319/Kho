@@ -10,8 +10,16 @@ export 'package:http/http.dart' show Response;
 const String _prefHostKey = 'preferred_server_host';
 
 // Dùng chung 1 HTTP Client (Keep-Alive) và cache SharedPreferences để giảm độ trễ kết nối trên app
-final standard_http.Client _sharedHttpClient = standard_http.Client();
+standard_http.Client _sharedHttpClient = standard_http.Client();
 SharedPreferences? _cachedPrefs;
+
+void setHttpClientForTest(standard_http.Client client) {
+  _sharedHttpClient = client;
+}
+
+void resetHttpClientForTest() {
+  _sharedHttpClient = standard_http.Client();
+}
 
 Future<SharedPreferences> _getPrefs() async {
   return _cachedPrefs ??= await SharedPreferences.getInstance();
