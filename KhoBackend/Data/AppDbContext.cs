@@ -28,6 +28,8 @@ namespace KhoBackend.Data
             {
                 e.Property(p => p.Price).HasColumnType("decimal(18,2)");
                 e.Property(p => p.CostPrice).HasColumnType("decimal(18,2)");
+                e.Property(p => p.RowVersion).IsRowVersion();
+                e.ToTable(t => t.HasCheckConstraint("CK_Products_Stock_NonNegative", "[StockQuantity] >= 0"));
             });
 
             modelBuilder.Entity<Customer>(e =>
@@ -45,12 +47,14 @@ namespace KhoBackend.Data
             {
                 e.Property(oi => oi.Price).HasColumnType("decimal(18,2)");
                 e.Property(oi => oi.CostPrice).HasColumnType("decimal(18,2)");
+                e.ToTable(t => t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "[Quantity] > 0"));
             });
 
             modelBuilder.Entity<InventoryTransaction>(e =>
             {
                 e.Property(t => t.UnitPrice).HasColumnType("decimal(18,2)");
                 e.Property(t => t.LineTotal).HasColumnType("decimal(18,2)");
+                e.ToTable(t => t.HasCheckConstraint("CK_InventoryTransactions_Quantity_Valid", "([Type] = N'ADJUST' AND [Quantity] <> 0) OR ([Type] <> N'ADJUST' AND [Quantity] > 0)"));
             });
 
             modelBuilder.Entity<InventoryVoucher>(e =>

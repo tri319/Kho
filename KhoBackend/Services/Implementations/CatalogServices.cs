@@ -1,6 +1,8 @@
+using System.Data;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Catalog;
 using KhoBackend.DTOs.Common;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -273,66 +275,109 @@ namespace KhoBackend.Services.Implementations
             }
 
             var skuLower = sku.ToLower();
-            if (await _context.Products.AnyAsync(p => p.Id != id && p.Sku.ToLower() == skuLower))
+            if (await _context.Products.AsNoTracking().AnyAsync(p => p.Id != id && p.Sku.ToLower() == skuLower))
             {
                 return ServiceResult.Fail(400, $"Mã SKU '{sku}' đã được sử dụng cho sản phẩm khác.");
             }
 
-            var product = await _context.Products.FindAsync(id);
-            if (product == null)
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
             {
-                return ServiceResult.Fail(404, "Sản phẩm không tồn tại.");
-            }
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+                try
+                {
+                    var locked = await StockLockHelper.LockProductsAsync(_context, new[] { id });
+                    if (!locked.TryGetValue(id, out var product))
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult.Fail(404, "Sản phẩm không tồn tại.");
+                    }
 
-            product.Sku = sku;
-            product.Name = name;
-            product.CategoryId = request.CategoryId;
-            product.Price = request.Price;
-            product.CostPrice = request.CostPrice;
-            product.ImageUrl = request.ImageUrl;
-            product.StockQuantity = request.StockQuantity;
-            product.MinStockLevel = request.MinStockLevel;
-            product.ExpiryDate = request.ExpiryDate;
-            product.ManufacturingDate = request.ManufacturingDate;
+                    product.Sku = sku;
+                    product.Name = name;
+                    product.CategoryId = request.CategoryId;
+                    product.Price = request.Price;
+                    product.CostPrice = request.CostPrice;
+                    product.ImageUrl = request.ImageUrl;
+                    product.StockQuantity = request.StockQuantity;
+                    product.MinStockLevel = request.MinStockLevel;
+                    product.ExpiryDate = request.ExpiryDate;
+                    product.ManufacturingDate = request.ManufacturingDate;
 
-            _auditLogService.AddLog(
-                actorEmail,
-                actorName,
-                "UPDATE_PRODUCT",
-                "Product",
-                id,
-                $"Cập nhật [{product.Sku}] {product.Name} | Bán: {product.Price:N0}đ | Vốn: {product.CostPrice:N0}đ | Tồn: {product.StockQuantity}");
+                    _auditLogService.AddLog(
+                        actorEmail,
+                        actorName,
+                        "UPDATE_PRODUCT",
+                        "Product",
+                        id,
+                        $"Cập nhật [{product.Sku}] {product.Name} | Bán: {product.Price:N0}đ | Vốn: {product.CostPrice:N0}đ | Tồn: {product.StockQuantity}");
 
-            await _context.SaveChangesAsync();
-            return ServiceResult.NoContent();
+                    await _context.SaveChangesAsync();
+                    await dbTransaction.CommitAsync();
+                    return ServiceResult.NoContent();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult.Fail(409, "Thông tin sản phẩm vừa thay đổi bởi giao dịch khác (RowVersion không khớp). Vui lòng tải lại dữ liệu và thử lại.");
+                }
+                catch (DbUpdateException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult.Fail(400, "Không thể cập nhật sản phẩm do vi phạm ràng buộc tồn kho hoặc dữ liệu.");
+                }
+                catch (Exception ex)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult.Fail(500, $"Lỗi khi cập nhật sản phẩm: {ex.Message}");
+                }
+            });
         }
 
         public async Task<ServiceResult> DeleteAsync(int id, string actorEmail, string actorName)
         {
-            var product = await _context.Products.FindAsync(id);
-            if (product == null)
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
             {
-                return ServiceResult.Fail(404, "Sản phẩm không tồn tại.");
-            }
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+                try
+                {
+                    var locked = await StockLockHelper.LockProductsAsync(_context, new[] { id });
+                    if (!locked.TryGetValue(id, out var product))
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult.Fail(404, "Sản phẩm không tồn tại.");
+                    }
 
-            bool usedInOrders = await _context.OrderItems.AnyAsync(oi => oi.ProductId == id);
-            bool usedInTx = await _context.InventoryTransactions.AnyAsync(tx => tx.ProductId == id);
-            if (usedInOrders || usedInTx)
-            {
-                return ServiceResult.Fail(400, $"Không thể xóa '{product.Name}' vì đã phát sinh giao dịch đơn hàng hoặc phiếu kho.");
-            }
+                    bool usedInOrders = await _context.OrderItems.AnyAsync(oi => oi.ProductId == id);
+                    bool usedInTx = await _context.InventoryTransactions.AnyAsync(tx => tx.ProductId == id);
+                    if (usedInOrders || usedInTx)
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult.Fail(400, $"Không thể xóa '{product.Name}' vì đã phát sinh giao dịch đơn hàng hoặc phiếu kho.");
+                    }
 
-            _context.Products.Remove(product);
-            _auditLogService.AddLog(
-                actorEmail,
-                actorName,
-                "DELETE_PRODUCT",
-                "Product",
-                id,
-                $"Xóa sản phẩm [{product.Sku}] {product.Name}");
-            await _context.SaveChangesAsync();
+                    _context.Products.Remove(product);
+                    _auditLogService.AddLog(
+                        actorEmail,
+                        actorName,
+                        "DELETE_PRODUCT",
+                        "Product",
+                        id,
+                        $"Xóa sản phẩm [{product.Sku}] {product.Name}");
+                    await _context.SaveChangesAsync();
+                    await dbTransaction.CommitAsync();
 
-            return ServiceResult.NoContent();
+                    return ServiceResult.NoContent();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult.Fail(409, "Sản phẩm vừa thay đổi bởi giao dịch khác. Vui lòng thử lại.");
+                }
+            });
         }
     }
 }

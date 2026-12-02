@@ -2,6 +2,7 @@ using System.Data;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Common;
 using KhoBackend.DTOs.Inventory;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -50,23 +51,45 @@ namespace KhoBackend.Services.Implementations
             string actorName)
         {
             var typeUpper = (request.Type ?? string.Empty).Trim().ToUpperInvariant();
+            if (typeUpper != "IN" && typeUpper != "OUT" && typeUpper != "ADJUST")
+            {
+                return ServiceResult<InventoryTransactionDto>.Fail(400, $"Loại phiếu '{request.Type}' không hợp lệ. Chỉ chấp nhận 'IN', 'OUT' hoặc 'ADJUST'.");
+            }
             if (request.Quantity <= 0 && typeUpper != "ADJUST")
             {
                 return ServiceResult<InventoryTransactionDto>.Fail(400, "Số lượng phải lớn hơn 0.");
+            }
+            if (request.Quantity == 0)
+            {
+                return ServiceResult<InventoryTransactionDto>.Fail(400, "Số lượng điều chỉnh phải khác 0.");
             }
             if (request.UnitPrice < 0m)
             {
                 return ServiceResult<InventoryTransactionDto>.Fail(400, "Đơn giá không được âm.");
             }
+            if (request.ProductId <= 0)
+            {
+                return ServiceResult<InventoryTransactionDto>.Fail(400, "Sản phẩm không hợp lệ.");
+            }
+
+            var partnerName = request.PartnerName;
+            if (string.IsNullOrWhiteSpace(partnerName) && request.SupplierId.HasValue)
+            {
+                var sup = await _context.Suppliers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == request.SupplierId.Value);
+                partnerName = sup?.Name;
+            }
 
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
             {
-                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
                 try
                 {
-                    var product = await _context.Products.FindAsync(request.ProductId);
-                    if (product == null)
+                    var lockedProducts = await StockLockHelper.LockProductsAsync(_context, new[] { request.ProductId });
+                    if (!lockedProducts.TryGetValue(request.ProductId, out var product))
                     {
                         await dbTransaction.RollbackAsync();
                         return ServiceResult<InventoryTransactionDto>.Fail(400, "Sản phẩm không tồn tại trong hệ thống.");
@@ -85,13 +108,6 @@ namespace KhoBackend.Services.Implementations
                     var unitPrice = ResolveUnitPrice(request.UnitPrice, typeUpper, product);
                     var lineTotal = Math.Abs(request.Quantity) * unitPrice;
                     var warehouseName = string.IsNullOrWhiteSpace(request.WarehouseName) ? "Kho chính" : request.WarehouseName.Trim();
-
-                    var partnerName = request.PartnerName;
-                    if (string.IsNullOrWhiteSpace(partnerName) && request.SupplierId.HasValue)
-                    {
-                        var sup = await _context.Suppliers.FindAsync(request.SupplierId.Value);
-                        partnerName = sup?.Name;
-                    }
 
                     int? voucherId = request.VoucherId;
                     string? voucherNumber = request.VoucherNumber;
@@ -166,6 +182,11 @@ namespace KhoBackend.Services.Implementations
                         .FirstAsync(t => t.Id == entity.Id);
 
                     return ServiceResult<InventoryTransactionDto>.Created(DtoMapper.ToInventoryTransactionDto(created));
+                }
+                catch (DbUpdateException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult<InventoryTransactionDto>.Fail(400, "Không thể xử lý giao dịch kho do vi phạm ràng buộc tồn kho hoặc dữ liệu.");
                 }
                 catch (Exception ex)
                 {
@@ -247,24 +268,68 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<InventoryVoucherDto>.Fail(400, $"Loại phiếu '{request.Type}' không hợp lệ. Chỉ chấp nhận 'IN', 'OUT' hoặc 'ADJUST'.");
             }
 
+            foreach (var itemReq in request.Items)
+            {
+                if (itemReq.ProductId <= 0)
+                {
+                    return ServiceResult<InventoryVoucherDto>.Fail(400, $"Sản phẩm ID {itemReq.ProductId} không tồn tại.");
+                }
+                if (itemReq.Quantity <= 0 && typeUpper != "ADJUST")
+                {
+                    return ServiceResult<InventoryVoucherDto>.Fail(400, "Số lượng từng mặt hàng phải lớn hơn 0.");
+                }
+                if (itemReq.Quantity == 0)
+                {
+                    return ServiceResult<InventoryVoucherDto>.Fail(400, "Số lượng điều chỉnh phải khác 0.");
+                }
+                if (itemReq.UnitPrice < 0m)
+                {
+                    return ServiceResult<InventoryVoucherDto>.Fail(400, "Đơn giá từng mặt hàng không được âm.");
+                }
+            }
+
+            // Cộng dồn số lượng biến động theo từng ProductId để kiểm tra chính xác trước khi ghi
+            var aggregatedQuantities = StockLockHelper.AggregateQuantitiesByProduct(
+                request.Items.Select(i => (i.ProductId, i.Quantity)));
+
+            string? resolvedPartner = request.PartnerName?.Trim();
+            if (string.IsNullOrWhiteSpace(resolvedPartner))
+            {
+                if (request.SupplierId.HasValue)
+                {
+                    var sup = await _context.Suppliers.AsNoTracking().FirstOrDefaultAsync(s => s.Id == request.SupplierId.Value);
+                    resolvedPartner = sup?.Name;
+                }
+                else if (request.CustomerId.HasValue)
+                {
+                    var cust = await _context.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.CustomerId.Value);
+                    resolvedPartner = cust?.Name;
+                }
+            }
+
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
             {
-                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
                 try
                 {
-                    string? resolvedPartner = request.PartnerName?.Trim();
-                    if (string.IsNullOrWhiteSpace(resolvedPartner))
+                    // Khóa tuần tự các Product theo Id tăng dần bằng WITH (UPDLOCK, ROWLOCK)
+                    var lockedProducts = await StockLockHelper.LockProductsAsync(_context, aggregatedQuantities.Keys);
+
+                    foreach (var (productId, aggregatedQty) in aggregatedQuantities)
                     {
-                        if (request.SupplierId.HasValue)
+                        if (!lockedProducts.TryGetValue(productId, out var product))
                         {
-                            var sup = await _context.Suppliers.FindAsync(request.SupplierId.Value);
-                            resolvedPartner = sup?.Name;
+                            await dbTransaction.RollbackAsync();
+                            return ServiceResult<InventoryVoucherDto>.Fail(400, $"Sản phẩm ID {productId} không tồn tại.");
                         }
-                        else if (request.CustomerId.HasValue)
+
+                        var stockError = ApplyStockChange(product, typeUpper, aggregatedQty, forVoucherItem: true);
+                        if (stockError != null)
                         {
-                            var cust = await _context.Customers.FindAsync(request.CustomerId.Value);
-                            resolvedPartner = cust?.Name;
+                            await dbTransaction.RollbackAsync();
+                            return ServiceResult<InventoryVoucherDto>.Fail(400, stockError);
                         }
                     }
 
@@ -295,40 +360,11 @@ namespace KhoBackend.Services.Implementations
 
                     int totalQty = 0;
                     decimal totalAmt = 0m;
-                    var itemEntities = new List<InventoryTransaction>();
+                    var itemEntities = new List<InventoryTransaction>(request.Items.Count);
 
                     foreach (var itemReq in request.Items)
                     {
-                        if (itemReq.Quantity <= 0 && typeUpper != "ADJUST")
-                        {
-                            await dbTransaction.RollbackAsync();
-                            return ServiceResult<InventoryVoucherDto>.Fail(400, "Số lượng từng mặt hàng phải lớn hơn 0.");
-                        }
-                        if (itemReq.Quantity == 0)
-                        {
-                            await dbTransaction.RollbackAsync();
-                            return ServiceResult<InventoryVoucherDto>.Fail(400, "Số lượng điều chỉnh phải khác 0.");
-                        }
-                        if (itemReq.UnitPrice < 0m)
-                        {
-                            await dbTransaction.RollbackAsync();
-                            return ServiceResult<InventoryVoucherDto>.Fail(400, "Đơn giá từng mặt hàng không được âm.");
-                        }
-
-                        var product = await _context.Products.FindAsync(itemReq.ProductId);
-                        if (product == null)
-                        {
-                            await dbTransaction.RollbackAsync();
-                            return ServiceResult<InventoryVoucherDto>.Fail(400, $"Sản phẩm ID {itemReq.ProductId} không tồn tại.");
-                        }
-
-                        var stockError = ApplyStockChange(product, typeUpper, itemReq.Quantity, forVoucherItem: true);
-                        if (stockError != null)
-                        {
-                            await dbTransaction.RollbackAsync();
-                            return ServiceResult<InventoryVoucherDto>.Fail(400, stockError);
-                        }
-
+                        var product = lockedProducts[itemReq.ProductId];
                         var unitPrice = ResolveUnitPrice(itemReq.UnitPrice, typeUpper, product);
                         var lineTotal = Math.Abs(itemReq.Quantity) * unitPrice;
                         totalQty += itemReq.Quantity;
@@ -386,6 +422,11 @@ namespace KhoBackend.Services.Implementations
                         .FirstAsync(v => v.Id == voucher.Id);
 
                     return ServiceResult<InventoryVoucherDto>.Created(DtoMapper.ToInventoryVoucherDto(created));
+                }
+                catch (DbUpdateException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult<InventoryVoucherDto>.Fail(400, "Không thể lập phiếu kho do vi phạm ràng buộc tồn kho hoặc dữ liệu.");
                 }
                 catch (Exception ex)
                 {

@@ -16,6 +16,41 @@ namespace KhoBackend.Data
                 IF COL_LENGTH('Products', 'ExpiryDate') IS NULL
                     ALTER TABLE Products ADD ExpiryDate datetime2 NULL;
 
+                IF NOT EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.Products') AND name = N'RowVersion'
+                )
+                BEGIN
+                    ALTER TABLE [Products] ADD [RowVersion] rowversion NULL;
+                END
+
+                IF NOT EXISTS (
+                    SELECT 1 FROM sys.check_constraints
+                    WHERE name = N'CK_Products_Stock_NonNegative' AND parent_object_id = OBJECT_ID(N'dbo.Products')
+                )
+                BEGIN
+                    UPDATE [Products] SET [StockQuantity] = 0 WHERE [StockQuantity] < 0;
+                    ALTER TABLE [Products] WITH CHECK ADD CONSTRAINT [CK_Products_Stock_NonNegative] CHECK ([StockQuantity] >= 0);
+                END
+
+                IF NOT EXISTS (
+                    SELECT 1 FROM sys.check_constraints
+                    WHERE name = N'CK_OrderItems_Quantity_Positive' AND parent_object_id = OBJECT_ID(N'dbo.OrderItems')
+                )
+                BEGIN
+                    UPDATE [OrderItems] SET [Quantity] = 1 WHERE [Quantity] <= 0;
+                    ALTER TABLE [OrderItems] WITH CHECK ADD CONSTRAINT [CK_OrderItems_Quantity_Positive] CHECK ([Quantity] > 0);
+                END
+
+                IF NOT EXISTS (
+                    SELECT 1 FROM sys.check_constraints
+                    WHERE name = N'CK_InventoryTransactions_Quantity_Valid' AND parent_object_id = OBJECT_ID(N'dbo.InventoryTransactions')
+                )
+                BEGIN
+                    UPDATE [InventoryTransactions] SET [Quantity] = 1 WHERE [Quantity] = 0 OR ([Type] <> N'ADJUST' AND [Quantity] < 0);
+                    ALTER TABLE [InventoryTransactions] WITH CHECK ADD CONSTRAINT [CK_InventoryTransactions_Quantity_Valid] CHECK (([Type] = N'ADJUST' AND [Quantity] <> 0) OR ([Type] <> N'ADJUST' AND [Quantity] > 0));
+                END
+
                 IF COL_LENGTH('Orders', 'PaidAmount') IS NULL
                     ALTER TABLE Orders ADD PaidAmount decimal(18,2) NOT NULL DEFAULT 0;
 

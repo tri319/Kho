@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace KhoBackend.Models
 {
     public class Product
@@ -14,5 +16,8 @@ namespace KhoBackend.Models
         public DateTime? ExpiryDate { get; set; } // Hạn sử dụng (nếu là thực phẩm / hàng date)
         public DateTime? ManufacturingDate { get; set; } // Ngày sản xuất
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        [Timestamp]
+        public byte[]? RowVersion { get; set; }
     }
 }

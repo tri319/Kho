@@ -7,7 +7,8 @@
 ## Tính năng nổi bật
 
 - **Quản lý Sản phẩm & Danh mục**: Theo dõi giá bán, giá vốn, biên lợi nhuận, ngưỡng tồn kho tối thiểu, ngày sản xuất / hạn sử dụng (cảnh báo cận date, hết hạn, hàng tồn lâu >60 ngày) và in tem mã vạch PDF.
-- **Xuất – Nhập – Tồn & Phiếu Kho**: Lập phiếu nhập/xuất kho nhiều mặt hàng với chữ ký số 5 bên, tự động cập nhật tồn kho trong **Database Transaction** đảm bảo toàn vẹn dữ liệu.
+- **Xuất – Nhập – Tồn & Phiếu Kho**: Lập phiếu nhập/xuất/kiểm kê nhiều mặt hàng với chữ ký số 5 bên, tự động cập nhật tồn kho trong **Database Transaction** an toàn đồng thời.
+- **Chống Overselling & Kiểm soát Khóa Đồng thời trên SQL Server**: Kết hợp **4 lớp bảo vệ** (`StockLockHelper` sử dụng khóa dòng chủ động `WITH (UPDLOCK, ROWLOCK)` dưới `IsolationLevel.ReadCommitted` theo thứ tự khóa xác định `Order -> Customer -> Product.Id ASC` chống deadlock AB-BA; cộng dồn sản phẩm trùng dòng và trừ tồn cứng ngay cả với đơn `PENDING`; Concurrency Token `Product.RowVersion`; và `CHECK CONSTRAINT` `CK_Products_Stock_NonNegative` đảm bảo `[StockQuantity] >= 0` tuyệt đối trong SQL Server).
 - **Quản lý Đơn hàng & Giao nhận (POD)**: Tạo đơn hàng, kiểm tra tồn kho tự động, ghi nhận thanh toán từng phần / công nợ, chụp ảnh bàn giao kèm tọa độ GPS và xuất **Hóa đơn PDF tiếng Việt** (font Roboto OFL).
 - **Đối tác (Khách hàng & Nhà cung cấp)**: Quản lý thông tin liên hệ, tổng doanh số tích lũy và lịch sử giao dịch.
 - **Báo cáo & Thống kê trực quan**: Biểu đồ doanh thu 7 ngày, lợi nhuận gộp, công nợ khách hàng, top sản phẩm bán chạy và cảnh báo tồn kho thấp.
@@ -46,6 +47,11 @@ flowchart LR
     Services <-->|"REST"| AI
 ```
 
+### Cơ chế Chống Overselling & Kiểm soát Đồng thời (SQL Server `UPDLOCK, ROWLOCK` + Deterministic Lock Ordering + `RowVersion` + `CHECK >= 0`)
+- **Khóa dòng chủ động (`StockLockHelper`)**: Mọi thao tác cộng/trừ tồn kho (`OrderService`, `InventoryService`, `ProductService`) đều khóa trước bản ghi theo thứ tự xác định (`Order` -> `Customer` -> `Products` sắp theo `Id` tăng dần) bằng `SELECT * FROM [Products] WITH (UPDLOCK, ROWLOCK)` dưới mức cô lập `ReadCommitted` để tuần tự hóa tranh chấp cùng mã hàng và loại bỏ Deadlock AB-BA.
+- **Trừ tồn cứng & Cộng dồn dòng trùng**: Cộng dồn tổng số lượng theo từng `ProductId` trước khi kiểm tra tồn kho và trừ tồn ngay khi lập đơn (kể cả đơn `PENDING`), kết hợp khóa dòng `Order` chống hoàn kho kép (Double-Refund Race) khi hủy/xóa đơn.
+- **Chốt chặn tầng Database**: `Product.RowVersion` (`[Timestamp]` / `IsRowVersion()`) chặn ghi đè đồng thời và `CHECK CONSTRAINT` (`CK_Products_Stock_NonNegative`: `[StockQuantity] >= 0`) bảo vệ tuyệt đối không bao giờ âm kho.
+
 ---
 
 ## Cấu trúc thư mục
@@ -61,7 +67,7 @@ kho/
 │   │   ├── DbInitializer.cs     # Khởi tạo migration & nạp SeedData JSON idempotent
 │   │   └── SeedData/            # users.json, products.json, categories.json, ...
 │   ├── Models/                  # Thực thể EF Core
-│   ├── Helpers/                 # PasswordHelper (PBKDF2), DtoMapper
+│   ├── Helpers/                 # PasswordHelper (PBKDF2), DtoMapper, StockLockHelper (UPDLOCK, ROWLOCK)
 │   ├── wwwroot/                 # Web Portal (index.html, app.js, css/, js/modules/)
 │   ├── appsettings.json         # Cấu hình mặc định (không chứa khóa bí mật)
 │   ├── appsettings.Example.json # Tệp mẫu cấu hình môi trường

@@ -10,6 +10,15 @@ namespace KhoBackend.Tests
     {
         public AppDbContext Context { get; private set; } = null!;
         public string DatabaseName { get; } = $"KhoDb_Test_{Guid.NewGuid():N}"[..22];
+        public string ConnectionString { get; private set; } = string.Empty;
+
+        public AppDbContext CreateNewContext()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlServer(ConnectionString)
+                .Options;
+            return new AppDbContext(options);
+        }
 
         public async Task InitializeAsync()
         {
@@ -24,9 +33,10 @@ namespace KhoBackend.Tests
                 TrustServerCertificate = true,
                 MultipleActiveResultSets = true
             };
+            ConnectionString = builder.ConnectionString;
 
             var options = new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlServer(builder.ConnectionString)
+                .UseSqlServer(ConnectionString)
                 .Options;
 
             Context = new AppDbContext(options);

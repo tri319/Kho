@@ -2,6 +2,7 @@ using System.Data;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Common;
 using KhoBackend.DTOs.Orders;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -66,68 +67,80 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<OrderDto>.Fail(400, "Đơn hàng phải có ít nhất một sản phẩm.");
             }
 
+            var normalizedStatus = string.IsNullOrWhiteSpace(request.Status)
+                ? "COMPLETED"
+                : request.Status.Trim().ToUpperInvariant();
+
+            if (normalizedStatus == "CANCELLED")
+            {
+                return ServiceResult<OrderDto>.Fail(400, "Không thể tạo đơn hàng mới ở trạng thái Đã hủy.");
+            }
+
+            if (normalizedStatus != "PENDING" &&
+                normalizedStatus != "PROCESSING" &&
+                normalizedStatus != "SHIPPED" &&
+                normalizedStatus != "COMPLETED")
+            {
+                return ServiceResult<OrderDto>.Fail(400, $"Trạng thái đơn '{request.Status}' không hợp lệ.");
+            }
+
+            foreach (var itemReq in request.OrderItems)
+            {
+                if (itemReq.ProductId <= 0)
+                {
+                    return ServiceResult<OrderDto>.Fail(400, $"Sản phẩm ID {itemReq.ProductId} không hợp lệ.");
+                }
+                if (itemReq.Quantity <= 0)
+                {
+                    return ServiceResult<OrderDto>.Fail(400, "Số lượng đặt mua phải lớn hơn 0.");
+                }
+            }
+
+            // Cộng dồn số lượng đặt theo từng ProductId để chống tách nhiều dòng cùng mã nhằm lách kiểm tra tồn kho
+            var aggregatedQuantities = StockLockHelper.AggregateQuantitiesByProduct(
+                request.OrderItems.Select(i => (i.ProductId, i.Quantity)));
+
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
             {
-                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
                 try
                 {
-                    var customer = await _context.Customers.FindAsync(request.CustomerId);
+                    // Thứ tự khóa nhất quán: Customer -> Products (Id tăng dần)
+                    var customer = await StockLockHelper.LockCustomerAsync(_context, request.CustomerId);
                     if (customer == null)
                     {
                         await dbTransaction.RollbackAsync();
                         return ServiceResult<OrderDto>.Fail(400, "Khách hàng không tồn tại trong hệ thống.");
                     }
 
-                    var normalizedStatus = string.IsNullOrWhiteSpace(request.Status)
-                        ? "COMPLETED"
-                        : request.Status.Trim().ToUpperInvariant();
+                    var lockedProducts = await StockLockHelper.LockProductsAsync(_context, aggregatedQuantities.Keys);
 
-                    if (normalizedStatus == "CANCELLED")
+                    // Kiểm tra tồn khả dụng thực tế trên toàn bộ tổng đặt của từng mã và trừ tồn cứng ngay trong transaction
+                    foreach (var (productId, totalRequestedQty) in aggregatedQuantities)
                     {
-                        await dbTransaction.RollbackAsync();
-                        return ServiceResult<OrderDto>.Fail(400, "Không thể tạo đơn hàng mới ở trạng thái Đã hủy.");
-                    }
-
-                    if (normalizedStatus != "PENDING" &&
-                        normalizedStatus != "PROCESSING" &&
-                        normalizedStatus != "SHIPPED" &&
-                        normalizedStatus != "COMPLETED")
-                    {
-                        await dbTransaction.RollbackAsync();
-                        return ServiceResult<OrderDto>.Fail(400, $"Trạng thái đơn '{request.Status}' không hợp lệ.");
-                    }
-
-                    bool deductStockNow = normalizedStatus != "PENDING";
-                    decimal calculatedTotal = 0m;
-                    var orderItems = new List<OrderItem>();
-
-                    foreach (var itemReq in request.OrderItems)
-                    {
-                        if (itemReq.Quantity <= 0)
+                        if (!lockedProducts.TryGetValue(productId, out var product))
                         {
                             await dbTransaction.RollbackAsync();
-                            return ServiceResult<OrderDto>.Fail(400, "Số lượng đặt mua phải lớn hơn 0.");
+                            return ServiceResult<OrderDto>.Fail(400, $"Sản phẩm ID {productId} không tồn tại.");
                         }
 
-                        var product = await _context.Products.FindAsync(itemReq.ProductId);
-                        if (product == null)
-                        {
-                            await dbTransaction.RollbackAsync();
-                            return ServiceResult<OrderDto>.Fail(400, $"Sản phẩm ID {itemReq.ProductId} không tồn tại.");
-                        }
-
-                        if (product.StockQuantity < itemReq.Quantity)
+                        if (product.StockQuantity < totalRequestedQty)
                         {
                             await dbTransaction.RollbackAsync();
                             return ServiceResult<OrderDto>.Fail(400,
-                                $"Sản phẩm '{product.Name}' không đủ số lượng tồn kho (Tồn kho: {product.StockQuantity}, Cần bán: {itemReq.Quantity}).");
+                                $"Sản phẩm '{product.Name}' không đủ số lượng tồn kho (Tồn kho: {product.StockQuantity}, Cần bán: {totalRequestedQty}).");
                         }
 
-                        if (deductStockNow)
-                        {
-                            product.StockQuantity -= itemReq.Quantity;
-                        }
+                        product.StockQuantity -= totalRequestedQty;
+                    }
+
+                    decimal calculatedTotal = 0m;
+                    var orderItems = new List<OrderItem>(request.OrderItems.Count);
+                    foreach (var itemReq in request.OrderItems)
+                    {
+                        var product = lockedProducts[itemReq.ProductId];
 
                         // Luôn lấy đơn giá bán chuẩn từ bảng Products trong SQL Server (bỏ qua giá/tổng tiền client gửi)
                         var unitPrice = product.Price;
@@ -162,16 +175,21 @@ namespace KhoBackend.Services.Implementations
                     _context.Orders.Add(order);
                     await _context.SaveChangesAsync();
 
-                    if (deductStockNow)
+                    // Ghi phiếu xuất kho & biến động giao dịch ngay khi tạo đơn (kể cả PENDING - không kiểm tra tồn mềm)
+                    await CreateExportVoucherForOrderAsync(
+                        order,
+                        customer.Id,
+                        customer.Name,
+                        createdBy,
+                        $"Xuất kho bán hàng - Đơn hàng #{order.Id} (Khách: {customer.Name})");
+
+                    if (normalizedStatus != "PENDING")
                     {
-                        await CreateExportVoucherForOrderAsync(
-                            order,
-                            customer.Id,
-                            customer.Name,
-                            createdBy,
-                            $"Xuất kho bán hàng - Đơn hàng #{order.Id} (Khách: {customer.Name})");
                         customer.TotalPurchased += order.TotalAmount;
                     }
+
+                    var stockSummary = string.Join(", ", aggregatedQuantities.Select(kv =>
+                        $"[{lockedProducts[kv.Key].Sku}: -{kv.Value}, tồn còn {lockedProducts[kv.Key].StockQuantity}]"));
 
                     _auditLogService.AddLog(
                         actorEmail,
@@ -179,13 +197,18 @@ namespace KhoBackend.Services.Implementations
                         "CREATE_ORDER",
                         "Order",
                         order.Id,
-                        $"Tạo đơn #{order.Id} ({order.Status}) - Khách: {customer.Name} - Tổng: {order.TotalAmount:N0}đ");
+                        $"Tạo đơn #{order.Id} ({order.Status}) - Khách: {customer.Name} - Tổng: {order.TotalAmount:N0}đ | Kho: {stockSummary}");
 
                     await _context.SaveChangesAsync();
                     await dbTransaction.CommitAsync();
 
                     var created = await LoadFullOrderAsync(order.Id);
                     return ServiceResult<OrderDto>.Created(DtoMapper.ToOrderDto(created!));
+                }
+                catch (DbUpdateException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult<OrderDto>.Fail(400, "Không thể tạo đơn hàng do vi phạm ràng buộc tồn kho hoặc dữ liệu không hợp lệ.");
                 }
                 catch (Exception ex)
                 {
@@ -204,15 +227,12 @@ namespace KhoBackend.Services.Implementations
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
             {
-                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
                 try
                 {
-                    var order = await _context.Orders
-                        .Include(o => o.OrderItems)
-                            .ThenInclude(oi => oi.Product)
-                        .Include(o => o.Customer)
-                        .FirstOrDefaultAsync(o => o.Id == id);
-
+                    // Khóa dòng Order trước ngay đầu Transaction để chống hoàn kho kép (Double-Refund Race)
+                    var order = await StockLockHelper.LockOrderWithItemsAsync(_context, id);
                     if (order == null)
                     {
                         await dbTransaction.RollbackAsync();
@@ -254,47 +274,67 @@ namespace KhoBackend.Services.Implementations
                         return ServiceResult<OrderDto>.Fail(400, "Đơn hàng đã xuất kho không thể chuyển ngược về Chờ xử lý.");
                     }
 
+                    // Thứ tự khóa tiếp theo: Customer -> Products (Id tăng dần)
+                    var customer = await StockLockHelper.LockCustomerAsync(_context, order.CustomerId);
+                    var aggregatedItems = StockLockHelper.AggregateQuantitiesByProduct(
+                        order.OrderItems.Select(i => (i.ProductId, i.Quantity)));
+                    var lockedProducts = await StockLockHelper.LockProductsAsync(_context, aggregatedItems.Keys);
+
+                    bool hasExportTx = await _context.InventoryTransactions
+                        .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "OUT");
+
                     if (prevStatus == "PENDING" && newStatus != "PENDING" && newStatus != "CANCELLED")
                     {
-                        foreach (var item in order.OrderItems)
+                        // Hỗ trợ tương thích các đơn PENDING cũ (chưa trừ tồn lúc tạo) lẫn đơn PENDING mới (đã trừ tồn cứng)
+                        if (!hasExportTx)
                         {
-                            var prod = await _context.Products.FindAsync(item.ProductId);
-                            if (prod == null)
+                            foreach (var (productId, totalQty) in aggregatedItems)
                             {
-                                await dbTransaction.RollbackAsync();
-                                return ServiceResult<OrderDto>.Fail(400, $"Sản phẩm ID {item.ProductId} không tồn tại.");
+                                if (!lockedProducts.TryGetValue(productId, out var prod))
+                                {
+                                    await dbTransaction.RollbackAsync();
+                                    return ServiceResult<OrderDto>.Fail(400, $"Sản phẩm ID {productId} không tồn tại.");
+                                }
+                                if (prod.StockQuantity < totalQty)
+                                {
+                                    await dbTransaction.RollbackAsync();
+                                    return ServiceResult<OrderDto>.Fail(400,
+                                        $"Sản phẩm '{prod.Name}' không đủ tồn kho để xuất (Tồn: {prod.StockQuantity}, Cần: {totalQty}).");
+                                }
+                                prod.StockQuantity -= totalQty;
                             }
-                            if (prod.StockQuantity < item.Quantity)
-                            {
-                                await dbTransaction.RollbackAsync();
-                                return ServiceResult<OrderDto>.Fail(400,
-                                    $"Sản phẩm '{prod.Name}' không đủ tồn kho để xuất (Tồn: {prod.StockQuantity}, Cần: {item.Quantity}).");
-                            }
-                            prod.StockQuantity -= item.Quantity;
+
+                            await CreateExportVoucherForOrderAsync(
+                                order,
+                                order.CustomerId,
+                                customer?.Name,
+                                actorName,
+                                $"Xuất kho xử lý Đơn hàng #{order.Id}");
                         }
 
-                        await CreateExportVoucherForOrderAsync(
-                            order,
-                            order.CustomerId,
-                            order.Customer?.Name,
-                            actorName,
-                            $"Xuất kho xử lý Đơn hàng #{order.Id}");
-
-                        if (order.Customer != null)
+                        if (customer != null)
                         {
-                            order.Customer.TotalPurchased += order.TotalAmount;
+                            customer.TotalPurchased += order.TotalAmount;
                         }
                     }
-                    else if (newStatus == "CANCELLED" && prevStatus != "PENDING")
+                    else if (newStatus == "CANCELLED")
                     {
-                        await CreateRestoreVoucherForOrderAsync(
-                            order,
-                            actorName,
-                            $"Hoàn kho do hủy Đơn hàng #{order.Id}");
+                        bool hasRestoreTx = await _context.InventoryTransactions
+                            .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "IN");
 
-                        if (order.Customer != null)
+                        if ((hasExportTx || prevStatus != "PENDING") && !hasRestoreTx)
                         {
-                            order.Customer.TotalPurchased = Math.Max(0, order.Customer.TotalPurchased - order.TotalAmount);
+                            await CreateRestoreVoucherForOrderAsync(
+                                order,
+                                customer?.Name,
+                                lockedProducts,
+                                actorName,
+                                $"Hoàn kho do hủy Đơn hàng #{order.Id}");
+                        }
+
+                        if (prevStatus != "PENDING" && customer != null)
+                        {
+                            customer.TotalPurchased = Math.Max(0, customer.TotalPurchased - order.TotalAmount);
                         }
                     }
 
@@ -343,6 +383,11 @@ namespace KhoBackend.Services.Implementations
 
                     return ServiceResult<OrderDto>.Ok(DtoMapper.ToOrderDto(order));
                 }
+                catch (DbUpdateException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult<OrderDto>.Fail(400, "Không thể cập nhật đơn hàng do vi phạm ràng buộc tồn kho.");
+                }
                 catch (Exception ex)
                 {
                     await dbTransaction.RollbackAsync();
@@ -356,31 +401,42 @@ namespace KhoBackend.Services.Implementations
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
             {
-                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
                 try
                 {
-                    var order = await _context.Orders
-                        .Include(o => o.OrderItems)
-                        .Include(o => o.Customer)
-                        .FirstOrDefaultAsync(o => o.Id == id);
-
+                    // Khóa Order -> Customer -> Products để đảm bảo xóa/hoàn kho chỉ xảy ra đúng 1 lần
+                    var order = await StockLockHelper.LockOrderWithItemsAsync(_context, id);
                     if (order == null)
                     {
                         await dbTransaction.RollbackAsync();
                         return ServiceResult<ApiMessageDto>.Fail(404, "Đơn hàng không tồn tại.");
                     }
 
-                    bool shouldRestoreStock = order.Status != "PENDING" && order.Status != "CANCELLED";
+                    var customer = await StockLockHelper.LockCustomerAsync(_context, order.CustomerId);
+                    var productIds = order.OrderItems.Select(i => i.ProductId).ToList();
+                    var lockedProducts = await StockLockHelper.LockProductsAsync(_context, productIds);
+
+                    bool hasExportTx = await _context.InventoryTransactions
+                        .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "OUT");
+                    bool hasRestoreTx = await _context.InventoryTransactions
+                        .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "IN");
+
+                    bool shouldRestoreStock = order.Status != "CANCELLED" &&
+                                              !hasRestoreTx &&
+                                              (hasExportTx || order.Status != "PENDING");
                     if (shouldRestoreStock)
                     {
                         await CreateRestoreVoucherForOrderAsync(
                             order,
+                            customer?.Name,
+                            lockedProducts,
                             actorName,
                             $"Hoàn kho do xóa Đơn hàng #{order.Id}");
 
-                        if (order.Customer != null)
+                        if (order.Status != "PENDING" && customer != null)
                         {
-                            order.Customer.TotalPurchased = Math.Max(0, order.Customer.TotalPurchased - order.TotalAmount);
+                            customer.TotalPurchased = Math.Max(0, customer.TotalPurchased - order.TotalAmount);
                         }
                     }
 
@@ -460,15 +516,20 @@ namespace KhoBackend.Services.Implementations
             }
         }
 
-        private async Task CreateRestoreVoucherForOrderAsync(Order order, string actorName, string note)
+        private async Task CreateRestoreVoucherForOrderAsync(
+            Order order,
+            string? customerName,
+            IReadOnlyDictionary<int, Product> lockedProducts,
+            string actorName,
+            string note)
         {
             var restoreVoucher = new InventoryVoucher
             {
                 Type = "IN",
                 VoucherDate = DateTime.UtcNow,
                 WarehouseName = "Kho chính",
-                PartnerName = order.Customer?.Name,
-                DelivererName = order.Customer?.Name ?? "Khách hàng",
+                PartnerName = customerName,
+                DelivererName = customerName ?? "Khách hàng",
                 WarehouseKeeperName = actorName,
                 CreatedByName = actorName,
                 Note = note,
@@ -481,8 +542,7 @@ namespace KhoBackend.Services.Implementations
 
             foreach (var item in order.OrderItems)
             {
-                var prod = await _context.Products.FindAsync(item.ProductId);
-                if (prod != null)
+                if (lockedProducts.TryGetValue(item.ProductId, out var prod))
                 {
                     prod.StockQuantity += item.Quantity;
                 }
