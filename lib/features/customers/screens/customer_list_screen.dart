@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/customer_provider.dart';
 import 'add_edit_customer_screen.dart';
@@ -52,21 +54,36 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
       ),
       body: Column(
         children: [
-          // 1. FROSTED SEARCH BAR
+          // 1. FROSTED SEARCH BAR + CRM AI COPILOT
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-            child: GlassSearchBar(
-              controller: _searchController,
-              hintText: 'Tìm theo tên khách hàng hoặc số điện thoại...',
-              onChanged: (value) {
-                ref.read(customerSearchQueryProvider.notifier).updateQuery(value);
-                setState(() {});
-              },
-              onClear: () {
-                _searchController.clear();
-                ref.read(customerSearchQueryProvider.notifier).updateQuery('');
-                setState(() {});
-              },
+            child: Column(
+              children: [
+                GlassSearchBar(
+                  controller: _searchController,
+                  hintText: 'Tìm theo tên khách hàng hoặc số điện thoại...',
+                  onChanged: (value) {
+                    ref.read(customerSearchQueryProvider.notifier).updateQuery(value);
+                    setState(() {});
+                  },
+                  onClear: () {
+                    _searchController.clear();
+                    ref.read(customerSearchQueryProvider.notifier).updateQuery('');
+                    setState(() {});
+                  },
+                ),
+                const SizedBox(height: 8),
+                const AiCopilotBanner(
+                  module: 'customers',
+                  title: '✨ Cố vấn CRM Khách hàng',
+                  subtitle: 'Phân nhóm VIP/Ngủ đông & tin nhắn CSKH',
+                  chips: [
+                    CopilotChipOption(taskType: 'rfm_segmentation', label: '👑 Phân nhóm RFM'),
+                    CopilotChipOption(taskType: 'winback_campaign', label: '💌 Kéo khách quay lại'),
+                    CopilotChipOption(taskType: 'vip_care', label: '🎁 Chăm sóc VIP'),
+                  ],
+                ),
+              ],
             ),
           ),
 

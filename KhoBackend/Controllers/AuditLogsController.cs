@@ -17,9 +17,9 @@ namespace KhoBackend.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAuditLogs([FromQuery] int limit = 100)
+        public async Task<IActionResult> GetAuditLogs([FromQuery] int limit = 100, [FromQuery] DateTime? fromDate = null, [FromQuery] DateTime? toDate = null)
         {
-            var logs = await _auditLogService.GetLogsAsync(limit);
+            var logs = await _auditLogService.GetLogsAsync(limit, fromDate, toDate);
             return Ok(logs);
         }
     }

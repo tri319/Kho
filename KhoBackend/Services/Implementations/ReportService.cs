@@ -14,7 +14,10 @@ namespace KhoBackend.Services.Implementations
             _context = context;
         }
 
-        public async Task<OverviewReportDto> GetOverviewReportAsync()
+        public Task<OverviewReportDto> GetOverviewReportAsync()
+            => GetOverviewReportAsync(null, null);
+
+        public async Task<OverviewReportDto> GetOverviewReportAsync(DateTime? fromDate, DateTime? toDate)
         {
             var products = await _context.Products.AsNoTracking()
                 .Select(p => new
@@ -53,7 +56,19 @@ namespace KhoBackend.Services.Implementations
             var prodCostDict = products.ToDictionary(p => p.Id, p => p.CostPrice > 0 ? p.CostPrice : (p.Price * 0.78m));
             var prodNameDict = products.ToDictionary(p => p.Id, p => (p.Name, p.Sku));
 
-            var orders = await _context.Orders.AsNoTracking()
+            var ordersQuery = _context.Orders.AsNoTracking().AsQueryable();
+            if (fromDate.HasValue)
+            {
+                var fromUtc = fromDate.Value.Date;
+                ordersQuery = ordersQuery.Where(o => o.OrderDate >= fromUtc);
+            }
+            if (toDate.HasValue)
+            {
+                var toUtc = toDate.Value.Date.AddDays(1);
+                ordersQuery = ordersQuery.Where(o => o.OrderDate < toUtc);
+            }
+
+            var orders = await ordersQuery
                 .Select(o => new
                 {
                     o.Id,
@@ -114,7 +129,7 @@ namespace KhoBackend.Services.Implementations
                 .Take(5)
                 .ToList();
 
-            var today = DateTime.UtcNow.Date;
+            var today = (toDate?.Date) ?? DateTime.UtcNow.Date;
             var sevenDaysAgo = today.AddDays(-6);
             var recentOrders = activeOrders.Where(o => o.OrderDate.Date >= sevenDaysAgo).ToList();
 

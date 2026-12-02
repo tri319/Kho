@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../providers/inventory_provider.dart';
 import '../widgets/inventory_action_sheet.dart';
 import '../widgets/inventory_voucher_card.dart';
+import 'add_transaction_screen.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
   const InventoryScreen({super.key});
@@ -18,11 +21,24 @@ class InventoryScreen extends ConsumerStatefulWidget {
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedFilter = 'ALL';
+  DateTimeRange? _dateRange;
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+      initialDateRange: _dateRange,
+    );
+    if (picked != null && mounted) {
+      setState(() => _dateRange = picked);
+    }
   }
 
   @override
@@ -70,6 +86,60 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     GlassTabItem(value: 'ADJUST', label: 'Kiểm kê', dotColor: AppTheme.obsidian),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        backgroundColor: Colors.white.withValues(alpha: 0.78),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      ),
+                      onPressed: _pickDateRange,
+                      icon: const Icon(Icons.date_range_rounded, size: 15),
+                      label: Text(
+                        _dateRange == null
+                            ? 'Lọc theo ngày'
+                            : '${DateFormat('dd/MM').format(_dateRange!.start)} - ${DateFormat('dd/MM').format(_dateRange!.end)}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    if (_dateRange != null)
+                      IconButton(
+                        tooltip: 'Xóa lọc ngày',
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () => setState(() => _dateRange = null),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                AiCopilotBanner(
+                  module: 'inventory',
+                  title: '✨ Cố vấn Nhập kho & Kiểm kê AI',
+                  subtitle: 'Dự báo đứt hàng, lập nháp phiếu nhập & FEFO',
+                  initialDateRange: _dateRange,
+                  filterSummary: 'Loại: $_selectedFilter',
+                  chips: const [
+                    CopilotChipOption(taskType: 'restock_forecast', label: '📦 Dự báo & Gợi ý nhập'),
+                    CopilotChipOption(taskType: 'cycle_count_plan', label: '📋 Lịch kiểm kê'),
+                    CopilotChipOption(taskType: 'fefo_dispatch_check', label: '⏳ Nhắc xuất FEFO'),
+                    CopilotChipOption(taskType: 'voucher_anomaly', label: '🔍 Soát phiếu bất thường'),
+                  ],
+                  onQuickAction: (qa) {
+                    if (qa.actionType == 'create_restock_draft') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AddTransactionScreen(type: 'IN', autoFillAiDraft: true),
+                        ),
+                      );
+                    } else if (qa.actionType == 'filter_vouchers_in') {
+                      setState(() => _selectedFilter = 'IN');
+                    } else if (qa.actionType == 'filter_vouchers_out') {
+                      setState(() => _selectedFilter = 'OUT');
+                    }
+                  },
+                ),
               ],
             ),
           ),
@@ -81,9 +151,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 onRetry: () => ref.invalidate(voucherListProvider),
               ),
               data: (allVouchers) {
-                final vouchers = _selectedFilter == 'ALL'
-                    ? allVouchers
-                    : allVouchers.where((v) => v.type == _selectedFilter).toList();
+                final vouchers = allVouchers.where((v) {
+                  if (_selectedFilter != 'ALL' && v.type != _selectedFilter) return false;
+                  if (_dateRange != null) {
+                    final dt = DateTime.tryParse(v.voucherDate);
+                    if (dt == null) return false;
+                    final start = DateTime(_dateRange!.start.year, _dateRange!.start.month, _dateRange!.start.day);
+                    final end = DateTime(_dateRange!.end.year, _dateRange!.end.month, _dateRange!.end.day, 23, 59, 59);
+                    if (dt.isBefore(start) || dt.isAfter(end)) return false;
+                  }
+                  return true;
+                }).toList();
 
                 if (vouchers.isEmpty) {
                   return Center(

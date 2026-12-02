@@ -2,10 +2,13 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal } from '../core/ui.js';
-import { loadProducts } from './products.js';
-import { loadDashboard } from './dashboard.js';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v22';
+import { loadProducts } from './products.js?v=20261202_v22';
+import { loadDashboard } from './dashboard.js?v=20261202_v22';
 
 let txItemRowCounter = 0;
+let currentFilteredVouchers = [];
+let inventoryCopilotMounted = false;
 
 export async function loadTransactions(force = false) {
   if (state.vouchers && state.vouchers.length && !force) {
@@ -443,6 +446,64 @@ export function printInventoryVoucher(voucherId) {
   }, 1000);
 }
 
+export async function openAiRestockDraftModal() {
+  try {
+    showToast('AI đang tính toán tốc độ tiêu thụ và đề xuất nhập kho...', 'info');
+    const res = await api('/api/chat/suggest-restock-draft', 'POST', { targetDays: 14, maxItems: 10 });
+    const items = res.items || [];
+
+    await openCreateTransactionModal();
+    const typeEl = document.getElementById('tx-type');
+    if (typeEl) {
+      typeEl.value = 'IN';
+      onTxTypeChange();
+    }
+
+    if (items.length === 0) {
+      showToast(res.advice || 'Kho hiện tại chưa có mã nào cần nhập gấp.', 'info');
+      return;
+    }
+
+    const container = document.getElementById('tx-items-container');
+    if (container) container.innerHTML = '';
+
+    let preferredSup = null;
+    items.forEach(item => {
+      if (!preferredSup && item.preferredSupplierId) preferredSup = item.preferredSupplierId;
+      addTxItemRow();
+      const rows = document.querySelectorAll('.tx-item-row');
+      const row = rows[rows.length - 1];
+      if (!row) return;
+      const prodSel = row.querySelector('.tx-item-product');
+      const qtyInput = row.querySelector('.tx-item-qty');
+      const priceInput = row.querySelector('.tx-item-price');
+      const noteInput = row.querySelector('.tx-item-note');
+      if (prodSel) prodSel.value = String(item.productId);
+      if (qtyInput) qtyInput.value = item.suggestedQuantity || 1;
+      if (priceInput) priceInput.value = item.suggestedUnitPrice || 0;
+      if (noteInput) noteInput.value = item.reason || '';
+    });
+
+    if (preferredSup) {
+      const supEl = document.getElementById('tx-supplier');
+      if (supEl) {
+        supEl.value = String(preferredSup);
+        onTxPartnerSelectChange();
+      }
+    }
+
+    const txNoteEl = document.getElementById('tx-note');
+    if (txNoteEl && res.advice) {
+      txNoteEl.value = `Đề xuất AI: ${res.advice}`;
+    }
+
+    recalculateTxTotal();
+    showToast(`Đã lập nháp ${items.length} mặt hàng cần nhập (${res.modelUsed || 'AI'})!`, 'success');
+  } catch (err) {
+    showToast(`Lỗi lập nháp từ AI: ${err.message}`, 'error');
+  }
+}
+
 export function setupInventoryEvents() {
   document.getElementById('form-transaction')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -502,7 +563,11 @@ export function setupInventoryEvents() {
   function applyVoucherFilters() {
     const activeBtn = document.querySelector('#filter-tx-type .btn.active');
     const type = activeBtn ? activeBtn.getAttribute('data-type') : 'ALL';
-    const q = document.getElementById('search-transaction').value.toLowerCase().trim();
+    const q = (document.getElementById('search-transaction')?.value || '').toLowerCase().trim();
+    const dfStr = document.getElementById('inv-date-from')?.value || '';
+    const dtStr = document.getElementById('inv-date-to')?.value || '';
+    const df = dfStr ? new Date(`${dfStr}T00:00:00`) : null;
+    const dt = dtStr ? new Date(`${dtStr}T23:59:59`) : null;
 
     const filtered = (state.vouchers || []).filter(v => {
       const matchType = type === 'ALL' || v.type === type;
@@ -517,12 +582,25 @@ export function setupInventoryEvents() {
         (v.note && v.note.toLowerCase().includes(q)) ||
         (v.id.toString() === q) ||
         itemsMatch;
-      return matchType && matchQ;
+
+      let matchDate = true;
+      if (df || dt) {
+        const vd = v.voucherDate ? new Date(v.voucherDate) : null;
+        if (!vd) matchDate = false;
+        else {
+          if (df && vd < df) matchDate = false;
+          if (dt && vd > dt) matchDate = false;
+        }
+      }
+      return matchType && matchQ && matchDate;
     });
+    currentFilteredVouchers = filtered;
     renderTransactionsTable(filtered);
   }
 
   document.getElementById('search-transaction')?.addEventListener('input', debounce(applyVoucherFilters, 150));
+  document.getElementById('inv-date-from')?.addEventListener('change', applyVoucherFilters);
+  document.getElementById('inv-date-to')?.addEventListener('change', applyVoucherFilters);
 
   document.querySelectorAll('#filter-tx-type .btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -534,4 +612,41 @@ export function setupInventoryEvents() {
 
   document.getElementById('btn-add-transaction')?.addEventListener('click', openCreateTransactionModal);
   document.getElementById('btn-quick-new-transaction')?.addEventListener('click', openCreateTransactionModal);
+  document.getElementById('btn-ai-restock-draft')?.addEventListener('click', openAiRestockDraftModal);
+
+  if (!inventoryCopilotMounted && document.getElementById('inventory-copilot-mount')) {
+    inventoryCopilotMounted = true;
+    mountCopilotBar('inventory-copilot-mount', {
+      module: 'inventory',
+      title: 'Cố vấn Xuất - Nhập - Tồn',
+      placeholder: 'Hỏi AI về dự báo hết hàng, lịch kiểm kê hoặc phiếu kho...',
+      chips: [
+        { id: 'restock_forecast', label: '📦 Dự báo đứt hàng & Gợi ý nhập' },
+        { id: 'cycle_count_plan', label: '📋 Lịch kiểm kê ưu tiên' },
+        { id: 'fefo_dispatch_check', label: '⏳ Nhắc xuất chuẩn FEFO' },
+        { id: 'voucher_anomaly', label: '🔍 Soát phiếu bất thường' }
+      ],
+      getContext: () => {
+        const df = document.getElementById('inv-date-from')?.value || null;
+        const dt = document.getElementById('inv-date-to')?.value || null;
+        const activeType = document.querySelector('#filter-tx-type .btn.active')?.getAttribute('data-type') || 'ALL';
+        const list = currentFilteredVouchers.length ? currentFilteredVouchers : (state.vouchers || []);
+        return {
+          entityIds: list.map(v => v.id),
+          dateFrom: df ? `${df}T00:00:00` : null,
+          dateTo: dt ? `${dt}T23:59:59` : null,
+          filterSummary: `Loại: ${activeType}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''}`
+        };
+      },
+      onQuickAction: (qa) => {
+        if (qa.actionType === 'create_restock_draft') {
+          openAiRestockDraftModal();
+        } else if (qa.actionType === 'filter_vouchers_in' || qa.actionType === 'filter_vouchers_out') {
+          const targetType = qa.actionType === 'filter_vouchers_in' ? 'IN' : 'OUT';
+          const btn = document.querySelector(`#filter-tx-type .btn[data-type="${targetType}"]`);
+          btn?.click();
+        }
+      }
+    });
+  }
 }

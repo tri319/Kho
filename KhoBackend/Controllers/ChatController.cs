@@ -1,4 +1,5 @@
 using KhoBackend.DTOs.Chat;
+using KhoBackend.Services.Implementations.Copilot;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,10 +12,12 @@ namespace KhoBackend.Controllers
     public class ChatController : BaseApiController
     {
         private readonly IAiChatService _aiChatService;
+        private readonly IAiCopilotService _aiCopilotService;
 
-        public ChatController(IAiChatService aiChatService)
+        public ChatController(IAiChatService aiChatService, IAiCopilotService aiCopilotService)
         {
             _aiChatService = aiChatService;
+            _aiCopilotService = aiCopilotService;
         }
 
         [HttpGet("Config")]
@@ -58,6 +61,30 @@ namespace KhoBackend.Controllers
             var actorEmail = GetActorEmail();
             var actorLabel = string.IsNullOrEmpty(actorEmail) ? GetActorName("Nhân viên") : actorEmail;
             return FromServiceResult(await _aiChatService.AdviseProductsAsync(request, actorLabel, User.IsInRole("Admin")));
+        }
+
+        [HttpPost("copilot")]
+        public async Task<IActionResult> Copilot([FromBody] ModuleCopilotRequestDto request)
+        {
+            return FromServiceResult(await _aiCopilotService.AnalyzeModuleAsync(request, User));
+        }
+
+        [HttpPost("autofill-product")]
+        public async Task<IActionResult> AutoFillProduct([FromBody] ProductAutoFillRequestDto request)
+        {
+            return FromServiceResult(await _aiCopilotService.AutoFillProductAsync(request));
+        }
+
+        [HttpPost("suggest-restock-draft")]
+        public async Task<IActionResult> SuggestRestockDraft([FromBody] RestockDraftRequestDto? request)
+        {
+            return FromServiceResult(await _aiCopilotService.SuggestRestockDraftAsync(request));
+        }
+
+        [HttpPost("suggest-order-upsell")]
+        public async Task<IActionResult> SuggestOrderUpsell([FromBody] OrderUpsellRequestDto request)
+        {
+            return FromServiceResult(await _aiCopilotService.SuggestOrderUpsellAsync(request));
         }
     }
 }

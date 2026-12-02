@@ -2,11 +2,80 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, getProductImageUrl, downloadCsvFile, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal } from '../core/ui.js';
-import { loadProducts } from './products.js';
-import { loadTransactions } from './inventory.js?v=20261202_v18';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v22';
+import { loadProducts } from './products.js?v=20261202_v22';
+import { loadTransactions } from './inventory.js?v=20261202_v22';
 import { loadCustomers } from './partners.js';
-import { loadDashboard } from './dashboard.js';
+import { loadDashboard } from './dashboard.js?v=20261202_v22';
 import { loadReports } from './reports.js';
+
+let currentFilteredOrders = [];
+let ordersCopilotMounted = false;
+
+export const triggerOrderUpsellRefresh = debounce(() => refreshOrderUpsell(), 300);
+
+export async function refreshOrderUpsell() {
+  const cardsEl = document.getElementById('order-upsell-cards');
+  if (!cardsEl) return;
+
+  const custVal = document.getElementById('order-customer')?.value;
+  const customerId = custVal ? parseInt(custVal, 10) : null;
+  const cartProductIds = [];
+  document.querySelectorAll('#order-items-container .item-product').forEach(sel => {
+    const pid = parseInt(sel.value, 10);
+    if (pid > 0) cartProductIds.push(pid);
+  });
+
+  if (!customerId && cartProductIds.length === 0) {
+    cardsEl.innerHTML = 'Chọn khách hàng hoặc thêm sản phẩm để AI gợi ý bán kèm...';
+    return;
+  }
+
+  cardsEl.innerHTML = '<span style="color:#92400E;">Đang tìm sản phẩm mua kèm phù hợp...</span>';
+  try {
+    const res = await api('/api/chat/suggest-order-upsell', 'POST', {
+      customerId: Number.isFinite(customerId) ? customerId : null,
+      cartProductIds
+    });
+    const list = res.suggestions || [];
+    if (!list.length) {
+      cardsEl.innerHTML = 'Không có thêm gợi ý mua kèm nào khả dụng.';
+      return;
+    }
+
+    cardsEl.innerHTML = list.map(item => `
+      <div style="background: rgba(255,255,255,0.92); border: 1px solid rgba(217,119,6,0.22); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;">
+        <div>
+          <div style="font-weight: 700; color: #18181B; font-size: 12.5px;">${escapeHtml(item.productName)}</div>
+          <div style="font-size: 11px; color: #57534E;">${escapeHtml(item.shortPitch)}</div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+          <strong style="font-size: 12px; color: #92400E;">${formatCurrency(item.price)} <span style="font-weight:500;color:#78716C;">(Tồn ${item.availableStock})</span></strong>
+          <button type="button" class="btn btn-primary btn-sm" onclick="addUpsellProductToOrder(${item.productId})" style="padding: 3px 9px; font-size: 11px;">+ Thêm vào đơn</button>
+        </div>
+      </div>
+    `).join('');
+  } catch {
+    cardsEl.innerHTML = 'Không thể tải gợi ý bán kèm lúc này.';
+  }
+}
+
+export function addUpsellProductToOrder(productId) {
+  const rows = Array.from(document.querySelectorAll('.order-item-row'));
+  let targetRow = rows.find(r => !r.querySelector('.item-product')?.value);
+  if (!targetRow) {
+    addOrderItemRow();
+    const updatedRows = document.querySelectorAll('.order-item-row');
+    targetRow = updatedRows[updatedRows.length - 1];
+  }
+  if (!targetRow) return;
+  const sel = targetRow.querySelector('.item-product');
+  if (sel) {
+    sel.value = String(productId);
+    onOrderItemProductChange(targetRow.id);
+    showToast('Đã thêm sản phẩm gợi ý vào đơn hàng!', 'success');
+  }
+}
 
 export async function loadOrders(force = false) {
   if (state.orders && state.orders.length && !force) {
@@ -102,6 +171,7 @@ export function openCreateOrderModal() {
   document.getElementById('order-items-container').innerHTML = '';
   addOrderItemRow();
   recalculateOrderTotal();
+  refreshOrderUpsell();
 
   openModal('modal-order');
 }
@@ -112,6 +182,7 @@ export function onOrderCustomerChange() {
   if (cust) {
     document.getElementById('order-shipping-address').value = cust.address || '';
   }
+  triggerOrderUpsellRefresh();
 }
 
 export function addOrderItemRow() {
@@ -162,6 +233,7 @@ export function onOrderItemProductChange(rowId) {
 
   priceInput.value = formatCurrency(price);
   recalculateOrderTotal();
+  triggerOrderUpsellRefresh();
 }
 
 export function recalculateOrderTotal() {
@@ -563,6 +635,10 @@ export function setupOrderEvents() {
     const status = document.getElementById('filter-order-status').value;
     const debtFilter = document.getElementById('filter-order-debt')?.value || 'ALL';
     const q = document.getElementById('search-orders').value.toLowerCase().trim();
+    const dfStr = document.getElementById('ord-date-from')?.value || '';
+    const dtStr = document.getElementById('ord-date-to')?.value || '';
+    const df = dfStr ? new Date(`${dfStr}T00:00:00`) : null;
+    const dt = dtStr ? new Date(`${dtStr}T23:59:59`) : null;
 
     const filtered = state.orders.filter(o => {
       const matchStatus = status === 'ALL' || o.status === status;
@@ -582,19 +658,75 @@ export function setupOrderEvents() {
         matchDebt = paid <= 0.01;
       }
 
-      return matchStatus && matchQ && matchDebt;
+      let matchDate = true;
+      if (df || dt) {
+        const od = o.orderDate ? new Date(o.orderDate) : null;
+        if (!od) matchDate = false;
+        else {
+          if (df && od < df) matchDate = false;
+          if (dt && od > dt) matchDate = false;
+        }
+      }
+
+      return matchStatus && matchQ && matchDebt && matchDate;
     });
 
+    currentFilteredOrders = filtered;
     renderOrdersTable(filtered);
   }
 
   document.getElementById('search-orders')?.addEventListener('input', debounce(applyOrderFilters, 150));
   document.getElementById('filter-order-status')?.addEventListener('change', applyOrderFilters);
   document.getElementById('filter-order-debt')?.addEventListener('change', applyOrderFilters);
+  document.getElementById('ord-date-from')?.addEventListener('change', applyOrderFilters);
+  document.getElementById('ord-date-to')?.addEventListener('change', applyOrderFilters);
+  document.getElementById('btn-refresh-order-upsell')?.addEventListener('click', refreshOrderUpsell);
 
   document.getElementById('btn-create-order')?.addEventListener('click', openCreateOrderModal);
   document.getElementById('btn-quick-new-order')?.addEventListener('click', openCreateOrderModal);
   document.getElementById('btn-export-orders-csv')?.addEventListener('click', exportOrdersCsvWeb);
+
+  if (!ordersCopilotMounted && document.getElementById('orders-copilot-mount')) {
+    ordersCopilotMounted = true;
+    mountCopilotBar('orders-copilot-mount', {
+      module: 'orders',
+      title: 'Cố vấn Đơn hàng & CSKH',
+      placeholder: 'Hỏi AI về ưu tiên giao vận, soạn tin nhắn CSKH hoặc phân tích đơn hủy...',
+      chips: [
+        { id: 'fulfillment_priority', label: '🚚 Ưu tiên soạn & giao đơn' },
+        { id: 'customer_message', label: '💬 Soạn tin nhắn CSKH' },
+        { id: 'cancellation_insight', label: '📉 Phân tích đơn hủy/treo' },
+        { id: 'promotion_bundle', label: '📈 Chiến lược tăng giá trị đơn' }
+      ],
+      getContext: () => {
+        const status = document.getElementById('filter-order-status')?.value || 'ALL';
+        const df = document.getElementById('ord-date-from')?.value || null;
+        const dt = document.getElementById('ord-date-to')?.value || null;
+        const list = currentFilteredOrders.length ? currentFilteredOrders : (state.orders || []);
+        return {
+          entityIds: list.map(o => o.id),
+          dateFrom: df ? `${df}T00:00:00` : null,
+          dateTo: dt ? `${dt}T23:59:59` : null,
+          filterSummary: `Trạng thái: ${status}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''}`
+        };
+      },
+      onQuickAction: (qa) => {
+        if (qa.actionType === 'filter_pending_orders') {
+          const sel = document.getElementById('filter-order-status');
+          if (sel) {
+            sel.value = 'PENDING';
+            applyOrderFilters();
+          }
+        } else if (qa.actionType === 'filter_debt_orders') {
+          const sel = document.getElementById('filter-order-debt');
+          if (sel) {
+            sel.value = 'DEBT';
+            applyOrderFilters();
+          }
+        }
+      }
+    });
+  }
 
   document.getElementById('order-pay-full')?.addEventListener('change', (e) => {
     const paidInput = document.getElementById('order-paid-amount');

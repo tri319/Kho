@@ -260,6 +260,168 @@ namespace KhoBackend.Tests
                 // 10 * 15000.50 + 5 * 20000 = 150005.00 + 100000 = 250005.00
                 Assert.Equal(250005.00m, result.Summary.TotalRetailValue);
                 Assert.False(string.IsNullOrWhiteSpace(result.Advice));
+
+                // 5. Call POST /api/chat/copilot for dashboard & categories
+                var dashResp = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "dashboard",
+                    TaskType = "daily_briefing"
+                });
+                Assert.Equal(HttpStatusCode.OK, dashResp.StatusCode);
+                var dashJson = await dashResp.Content.ReadFromJsonAsync<ModuleCopilotResponseDto>();
+                Assert.NotNull(dashJson);
+                Assert.False(string.IsNullOrWhiteSpace(dashJson!.AnalysisMarkdown));
+                Assert.NotEmpty(dashJson.QuickActions);
+
+                var catResp = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "categories",
+                    TaskType = "portfolio_balance"
+                });
+                Assert.Equal(HttpStatusCode.OK, catResp.StatusCode);
+                var catJson = await catResp.Content.ReadFromJsonAsync<ModuleCopilotResponseDto>();
+                Assert.NotNull(catJson);
+                Assert.Contains("danh mục", catJson!.ContextMetricsSummary);
+
+                // 6. Call POST /api/chat/autofill-product
+                var autoResp = await client.PostAsJsonAsync("/api/chat/autofill-product", new ProductAutoFillRequestDto
+                {
+                    ProductName = "Trà Ô Long Hạt Chia Không Đường 450ml",
+                    ImportPrice = 10000m
+                });
+                Assert.Equal(HttpStatusCode.OK, autoResp.StatusCode);
+                var autoJson = await autoResp.Content.ReadFromJsonAsync<ProductAutoFillResponseDto>();
+                Assert.NotNull(autoJson);
+                Assert.False(string.IsNullOrWhiteSpace(autoJson!.SuggestedSku));
+                Assert.True(autoJson.SuggestedCategoryId > 0);
+                Assert.True(autoJson.SuggestedPrice >= 12000m);
+                Assert.NotNull(autoJson.SuggestedShelfLifeDays);
+
+                // 7. RBAC: Employee calling security_audit gets 403 Forbidden
+                var createEmp = await client.PostAsJsonAsync("/api/Users", new
+                {
+                    name = "NV Test",
+                    email = "nv-adv@kho.test",
+                    password = "NvPassword123",
+                    role = "Employee"
+                });
+                Assert.Equal(HttpStatusCode.OK, createEmp.StatusCode);
+                var empLogin = await client.PostAsJsonAsync("/api/Auth/Login", new
+                {
+                    email = "nv-adv@kho.test",
+                    password = "NvPassword123"
+                });
+                Assert.Equal(HttpStatusCode.OK, empLogin.StatusCode);
+                var empToken = (await empLogin.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", empToken);
+                var auditForbidden = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "security_audit",
+                    TaskType = "overview"
+                });
+                Assert.Equal(HttpStatusCode.Forbidden, auditForbidden.StatusCode);
+
+                // 8. Test POST /api/chat/suggest-restock-draft and /api/chat/suggest-order-upsell
+                // Seed 1 low-stock item and 1 expired item in SQL Server
+                int lowStockId, expiredId;
+                await using (var ctx2 = new AppDbContext(opts))
+                {
+                    var cat2 = await ctx2.Categories.FirstAsync();
+                    var lowProd = new Product
+                    {
+                        Sku = "LOW-RST",
+                        Name = "Sữa hạt sắp hết",
+                        CategoryId = cat2.Id,
+                        Price = 40000m,
+                        CostPrice = 28000m,
+                        StockQuantity = 1,
+                        MinStockLevel = 10,
+                        ExpiryDate = DateTime.UtcNow.Date.AddDays(40)
+                    };
+                    var expProd = new Product
+                    {
+                        Sku = "EXP-NOUPSELL",
+                        Name = "Bánh hết hạn không upsell",
+                        CategoryId = cat2.Id,
+                        Price = 20000m,
+                        CostPrice = 10000m,
+                        StockQuantity = 20,
+                        MinStockLevel = 2,
+                        ExpiryDate = DateTime.UtcNow.Date.AddDays(-5)
+                    };
+                    ctx2.Products.AddRange(lowProd, expProd);
+                    await ctx2.SaveChangesAsync();
+                    lowStockId = lowProd.Id;
+                    expiredId = expProd.Id;
+                }
+
+                var restockResp = await client.PostAsJsonAsync("/api/chat/suggest-restock-draft", new RestockDraftRequestDto
+                {
+                    TargetDays = 14,
+                    MaxItems = 10
+                });
+                Assert.Equal(HttpStatusCode.OK, restockResp.StatusCode);
+                var restockJson = await restockResp.Content.ReadFromJsonAsync<RestockDraftSuggestionResponseDto>();
+                Assert.NotNull(restockJson);
+                Assert.Contains(restockJson!.Items, i => i.ProductId == lowStockId && i.SuggestedQuantity > 0);
+
+                var upsellResp = await client.PostAsJsonAsync("/api/chat/suggest-order-upsell", new OrderUpsellRequestDto
+                {
+                    CartProductIds = new List<int> { p1Id }
+                });
+                Assert.Equal(HttpStatusCode.OK, upsellResp.StatusCode);
+                var upsellJson = await upsellResp.Content.ReadFromJsonAsync<OrderUpsellResponseDto>();
+                Assert.NotNull(upsellJson);
+                Assert.DoesNotContain(upsellJson!.Suggestions, s => s.ProductId == p1Id || s.ProductId == expiredId);
+
+                var invCopilotResp = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "inventory",
+                    TaskType = "restock_forecast"
+                });
+                Assert.Equal(HttpStatusCode.OK, invCopilotResp.StatusCode);
+
+                var ordCopilotResp = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "orders",
+                    TaskType = "customer_message"
+                });
+                Assert.Equal(HttpStatusCode.OK, ordCopilotResp.StatusCode);
+
+                // 9. Test CRM Customers & Procurement Suppliers Copilot
+                int custId, supId;
+                await using (var ctx3 = new AppDbContext(opts))
+                {
+                    var cust = new Customer { Name = "Trần Thị VIP", Phone = "0901234567", TotalPurchased = 15000000m };
+                    var sup = new Supplier { Name = "NCC Đại Phát", Phone = "0908889999" };
+                    ctx3.Customers.Add(cust);
+                    ctx3.Suppliers.Add(sup);
+                    await ctx3.SaveChangesAsync();
+                    custId = cust.Id;
+                    supId = sup.Id;
+                }
+
+                var custCopilotResp = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "customers",
+                    TaskType = "single_customer_pitch",
+                    EntityIds = new List<int> { custId }
+                });
+                Assert.Equal(HttpStatusCode.OK, custCopilotResp.StatusCode);
+                var custCopilotJson = await custCopilotResp.Content.ReadFromJsonAsync<ModuleCopilotResponseDto>();
+                Assert.NotNull(custCopilotJson);
+                Assert.Contains("KH", custCopilotJson!.ContextMetricsSummary);
+
+                var supCopilotResp = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "suppliers",
+                    TaskType = "draft_purchase_order",
+                    EntityIds = new List<int> { supId }
+                });
+                Assert.Equal(HttpStatusCode.OK, supCopilotResp.StatusCode);
+                var supCopilotJson = await supCopilotResp.Content.ReadFromJsonAsync<ModuleCopilotResponseDto>();
+                Assert.NotNull(supCopilotJson);
+                Assert.Contains("nhà cung cấp", supCopilotJson!.ContextMetricsSummary);
             }
             finally
             {

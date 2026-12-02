@@ -17,9 +17,9 @@ namespace KhoBackend.Controllers
         }
 
         [HttpGet("Overview")]
-        public async Task<IActionResult> GetOverviewReport()
+        public async Task<IActionResult> GetOverviewReport([FromQuery] DateTime? fromDate = null, [FromQuery] DateTime? toDate = null)
         {
-            return Ok(await _reportService.GetOverviewReportAsync());
+            return Ok(await _reportService.GetOverviewReportAsync(fromDate, toDate));
         }
     }
 }

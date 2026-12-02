@@ -2,8 +2,44 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatDate, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal } from '../core/ui.js';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v24';
+
+let securityCopilot = null;
+
+function initSecurityAuditCopilot() {
+  const isAdmin = String(state.user?.role || '').toLowerCase() === 'admin';
+  const mountEl = document.getElementById('security-audit-copilot-mount');
+  const dateWrap = document.getElementById('audit-date-filter-wrap');
+
+  if (dateWrap) dateWrap.style.display = isAdmin ? 'flex' : 'none';
+  if (!mountEl) return;
+  mountEl.style.display = isAdmin ? 'block' : 'none';
+
+  if (isAdmin && !securityCopilot) {
+    securityCopilot = mountCopilotBar('security-audit-copilot-mount', {
+      module: 'security_audit',
+      title: 'AI Giám sát An ninh & Nhật ký Hệ thống (Admin)',
+      placeholder: 'Hỏi AI về thao tác bất thường, kiểm tra phân quyền hoặc nhật ký theo nhân sự...',
+      chips: [
+        { id: 'anomaly_scan', label: '🛡️ Quét thao tác bất thường & Thất thoát' },
+        { id: 'rbac_review', label: '🔐 Rà soát an toàn phân quyền' },
+        { id: 'audit_summary', label: '📋 Tóm tắt hoạt động nhân sự' }
+      ],
+      getContext: () => {
+        const df = document.getElementById('audit-date-from')?.value || null;
+        const dt = document.getElementById('audit-date-to')?.value || null;
+        return {
+          dateFrom: df ? `${df}T00:00:00` : null,
+          dateTo: dt ? `${dt}T23:59:59` : null,
+          filterSummary: (df || dt) ? `Nhật ký kỳ: ${df || '...'} → ${dt || '...'}` : '120 nhật ký gần nhất'
+        };
+      }
+    });
+  }
+}
 
 export async function loadUsers(force = false) {
+  initSecurityAuditCopilot();
   try {
     if (!state.users || !state.users.length || force) {
       state.users = await api('/api/Users');
@@ -89,7 +125,12 @@ export async function loadAuditLogs() {
   const tbody = document.getElementById('table-audit-logs-body');
   if (!tbody) return;
   try {
-    const logs = await api('/api/AuditLogs?limit=50');
+    const df = document.getElementById('audit-date-from')?.value || '';
+    const dt = document.getElementById('audit-date-to')?.value || '';
+    const qs = new URLSearchParams({ limit: '50' });
+    if (df) qs.set('fromDate', df);
+    if (dt) qs.set('toDate', dt);
+    const logs = await api(`/api/AuditLogs?${qs.toString()}`);
     if (!logs || !logs.length) {
       tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding: 24px; color: var(--text-muted);">Chưa có nhật ký thao tác nào.</td></tr>`;
       return;
@@ -134,4 +175,6 @@ export function setupUserEvents() {
   });
 
   document.getElementById('btn-refresh-audit-logs')?.addEventListener('click', loadAuditLogs);
+  document.getElementById('audit-date-from')?.addEventListener('change', loadAuditLogs);
+  document.getElementById('audit-date-to')?.addEventListener('change', loadAuditLogs);
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import '../../core/api/api_client.dart' as http;
 import '../../core/constants/api_constants.dart';
+import '../models/copilot_model.dart';
 
 class ChatRepository {
   Future<Map<String, dynamic>?> getConfig() async {
@@ -96,6 +97,95 @@ class ChatRepository {
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
     if (resp.statusCode == 200) {
       return data;
+    }
+    throw Exception(data['message'] ?? 'HTTP ${resp.statusCode}');
+  }
+
+  Future<CopilotResponseModel> analyzeModuleCopilot({
+    required String module,
+    required String taskType,
+    List<int>? entityIds,
+    DateTime? dateFrom,
+    DateTime? dateTo,
+    String? filterSummary,
+    String? customPrompt,
+  }) async {
+    final resp = await http.post(
+      Uri.parse(ApiConstants.chatCopilotUrl),
+      body: jsonEncode({
+        'module': module,
+        'taskType': taskType,
+        'entityIds': entityIds,
+        'dateFrom': dateFrom?.toIso8601String(),
+        'dateTo': dateTo?.toIso8601String(),
+        'filterSummary': filterSummary,
+        'customPrompt':
+            customPrompt?.trim().isEmpty == true ? null : customPrompt?.trim(),
+      }),
+      timeout: const Duration(seconds: 30),
+    );
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (resp.statusCode == 200) {
+      return CopilotResponseModel.fromMap(data);
+    }
+    throw Exception(data['message'] ?? 'HTTP ${resp.statusCode}');
+  }
+
+  Future<ProductAutoFillResponseModel> autoFillProduct({
+    required String productName,
+    String? currentCategoryName,
+    double? importPrice,
+  }) async {
+    final resp = await http.post(
+      Uri.parse(ApiConstants.chatAutofillProductUrl),
+      body: jsonEncode({
+        'productName': productName.trim(),
+        'currentCategoryName': currentCategoryName,
+        'importPrice': importPrice,
+      }),
+      timeout: const Duration(seconds: 25),
+    );
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (resp.statusCode == 200) {
+      return ProductAutoFillResponseModel.fromMap(data);
+    }
+    throw Exception(data['message'] ?? 'HTTP ${resp.statusCode}');
+  }
+
+  Future<RestockDraftResponseModel> suggestRestockDraft({
+    int targetDays = 14,
+    int maxItems = 10,
+  }) async {
+    final resp = await http.post(
+      Uri.parse(ApiConstants.chatSuggestRestockDraftUrl),
+      body: jsonEncode({
+        'targetDays': targetDays,
+        'maxItems': maxItems,
+      }),
+      timeout: const Duration(seconds: 25),
+    );
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (resp.statusCode == 200) {
+      return RestockDraftResponseModel.fromMap(data);
+    }
+    throw Exception(data['message'] ?? 'HTTP ${resp.statusCode}');
+  }
+
+  Future<OrderUpsellResponseModel> suggestOrderUpsell({
+    int? customerId,
+    required List<int> cartProductIds,
+  }) async {
+    final resp = await http.post(
+      Uri.parse(ApiConstants.chatSuggestOrderUpsellUrl),
+      body: jsonEncode({
+        'customerId': customerId,
+        'cartProductIds': cartProductIds,
+      }),
+      timeout: const Duration(seconds: 18),
+    );
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (resp.statusCode == 200) {
+      return OrderUpsellResponseModel.fromMap(data);
     }
     throw Exception(data['message'] ?? 'HTTP ${resp.statusCode}');
   }

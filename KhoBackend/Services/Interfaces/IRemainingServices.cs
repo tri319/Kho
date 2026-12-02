@@ -8,6 +8,7 @@ namespace KhoBackend.Services.Interfaces
     public interface IReportService
     {
         Task<OverviewReportDto> GetOverviewReportAsync();
+        Task<OverviewReportDto> GetOverviewReportAsync(DateTime? fromDate, DateTime? toDate);
     }
 
     public interface IAiChatService

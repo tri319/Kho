@@ -7,6 +7,7 @@ import '../../../core/providers/repository_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/product_model.dart';
+import '../../../data/repositories/chat_repository.dart';
 import '../providers/category_provider.dart';
 import '../providers/product_provider.dart';
 import 'product_image_picker.dart';
@@ -36,7 +37,10 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
   String? _imageUrl;
   String? _localPreviewPath;
   bool _isUploadingImage = false;
+  bool _isAutoFilling = false;
+  String? _aiHintText;
   final ImagePicker _imagePicker = ImagePicker();
+  final ChatRepository _chatRepository = ChatRepository();
 
   @override
   void initState() {
@@ -103,6 +107,69 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Lỗi tải ảnh: ${e.toString().replaceFirst("Exception: ", "")}')),
       );
+    }
+  }
+
+  Future<void> _autoFillWithAi() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng nhập Tên sản phẩm trước khi bấm AI Điền nhanh!'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isAutoFilling = true);
+    try {
+      final cats = ref.read(categoryListProvider).value ?? [];
+      final currentCat = cats.where((c) => c.id == _selectedCategoryId).firstOrNull;
+      final importPrice = double.tryParse(_costPriceController.text.trim());
+
+      final res = await _chatRepository.autoFillProduct(
+        productName: name,
+        currentCategoryName: currentCat?.name,
+        importPrice: importPrice,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        if (res.suggestedSku.isNotEmpty) {
+          _skuController.text = res.suggestedSku;
+        }
+        if (cats.any((c) => c.id == res.suggestedCategoryId)) {
+          _selectedCategoryId = res.suggestedCategoryId;
+        }
+        if (res.suggestedPrice > 0) {
+          _priceController.text = res.suggestedPrice.toStringAsFixed(0);
+        }
+        if (res.suggestedShelfLifeDays != null && res.suggestedShelfLifeDays! > 0) {
+          _hasExpiry = true;
+          _manufacturingDate = DateTime.now();
+          _expiryDate =
+              DateTime.now().add(Duration(days: res.suggestedShelfLifeDays!));
+        }
+        _aiHintText =
+            'Đơn vị gợi ý: ${res.suggestedUnit} • ${res.suggestedDescription}';
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('AI (${res.modelUsed}) đã tự điền gợi ý sản phẩm!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Lỗi AI Điền nhanh: ${e.toString().replaceFirst("Exception: ", "")}',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isAutoFilling = false);
     }
   }
 
@@ -238,14 +305,79 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Tên sản phẩm',
-                      prefixIcon: Icon(Icons.inventory_2_outlined),
-                    ),
-                    validator: (value) => value!.isEmpty ? 'Vui lòng nhập tên' : null,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Tên sản phẩm',
+                            prefixIcon: Icon(Icons.inventory_2_outlined),
+                          ),
+                          validator: (value) =>
+                              value!.isEmpty ? 'Vui lòng nhập tên' : null,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.obsidian,
+                            foregroundColor: AppTheme.solarGold,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: _isAutoFilling ? null : _autoFillWithAi,
+                          icon: _isAutoFilling
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppTheme.solarGold,
+                                  ),
+                                )
+                              : const Icon(Icons.auto_awesome_rounded, size: 16),
+                          label: const Text(
+                            'AI Điền nhanh',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                  if (_aiHintText != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.solarGoldSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _aiHintText!,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.obsidian,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _skuController,

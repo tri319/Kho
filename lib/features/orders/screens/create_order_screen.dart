@@ -4,9 +4,11 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/barcode_scanner_screen.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../../data/models/customer_model.dart';
 import '../../../data/models/order_model.dart';
 import '../../../data/models/product_model.dart';
+import '../../../data/repositories/chat_repository.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../customers/providers/customer_provider.dart';
 import '../../products/providers/product_provider.dart';
@@ -34,12 +36,50 @@ class _CreateOrderScreenState extends ConsumerState<CreateOrderScreen> {
   final TextEditingController _paidAmountController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final _currencyFormat = NumberFormat('#,###', 'vi_VN');
+  final ChatRepository _chatRepository = ChatRepository();
+  List<OrderUpsellItemModel> _upsellItems = [];
+  bool _loadingUpsell = false;
 
   @override
   void dispose() {
     _paidAmountController.dispose();
     _addressController.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshUpsell() async {
+    if (_selectedCustomer == null && _cart.isEmpty) {
+      if (mounted) setState(() => _upsellItems = []);
+      return;
+    }
+    setState(() => _loadingUpsell = true);
+    try {
+      final cartIds = _cart.keys.map((p) => p.id).whereType<int>().toList();
+      final res = await _chatRepository.suggestOrderUpsell(
+        customerId: _selectedCustomer?.id,
+        cartProductIds: cartIds,
+      );
+      if (mounted) {
+        setState(() => _upsellItems = res.suggestions);
+      }
+    } catch (_) {
+      // keep silent in cart UI
+    } finally {
+      if (mounted) setState(() => _loadingUpsell = false);
+    }
+  }
+
+  void _addUpsellProduct(OrderUpsellItemModel item) {
+    final products = ref.read(productListProvider).value ?? [];
+    final prod = products.where((p) => p.id == item.productId).firstOrNull;
+    if (prod == null) return;
+    setState(() {
+      final cur = _cart[prod] ?? 0;
+      if (cur < prod.stockQuantity) {
+        _cart[prod] = cur + 1;
+      }
+    });
+    _refreshUpsell();
   }
 
   double get _totalAmount {
@@ -68,6 +108,7 @@ class _CreateOrderScreenState extends ConsumerState<CreateOrderScreen> {
             _cart[p] = 1;
           }
         });
+        _refreshUpsell();
       },
     );
   }
@@ -261,6 +302,7 @@ class _CreateOrderScreenState extends ConsumerState<CreateOrderScreen> {
                       _addressController.text = val!.address!;
                     }
                   });
+                  _refreshUpsell();
                 },
                 onStatusChanged: (val) => setState(() => _selectedStatus = val),
                 onPayInFullChanged: (val) {
@@ -348,6 +390,121 @@ class _CreateOrderScreenState extends ConsumerState<CreateOrderScreen> {
                     },
                   );
                 }),
+              const SizedBox(height: 14),
+              GlassCard(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          '✨ AI Gợi ý bán kèm',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.obsidian,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Làm mới gợi ý',
+                          onPressed: _loadingUpsell ? null : _refreshUpsell,
+                          icon: _loadingUpsell
+                              ? const SizedBox(
+                                  width: 15,
+                                  height: 15,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.refresh_rounded, size: 18),
+                        ),
+                      ],
+                    ),
+                    if (_upsellItems.isEmpty)
+                      const Text(
+                        'Chọn khách hàng hoặc thêm món vào giỏ để xem gợi ý bán kèm.',
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      )
+                    else
+                      SizedBox(
+                        height: 108,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _upsellItems.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, idx) {
+                            final it = _upsellItems[idx];
+                            return Container(
+                              width: 210,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: AppTheme.solarGoldSoft),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    it.productName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.obsidian,
+                                    ),
+                                  ),
+                                  Text(
+                                    it.shortPitch,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        '${_currencyFormat.format(it.price)} đ',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.solarGoldDeep,
+                                        ),
+                                      ),
+                                      InkWell(
+                                        onTap: () => _addUpsellProduct(it),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.obsidian,
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: const Text(
+                                            '+ Thêm',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppTheme.solarGold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

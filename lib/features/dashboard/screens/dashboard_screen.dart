@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../orders/providers/order_provider.dart';
 import '../../orders/screens/create_order_screen.dart';
@@ -156,7 +158,40 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              AiCopilotBanner(
+                module: 'dashboard',
+                title: '✨ Bản tin điều hành AI hôm nay',
+                subtitle: '3 việc khẩn, cảnh báo bất thường & tăng doanh số',
+                chips: const [
+                  CopilotChipOption(
+                    taskType: 'daily_briefing',
+                    label: '☀️ 3 Việc khẩn đầu ngày',
+                  ),
+                  CopilotChipOption(
+                    taskType: 'anomaly_alert',
+                    label: '🚨 Cảnh báo bất thường',
+                  ),
+                  CopilotChipOption(
+                    taskType: 'growth_strategy',
+                    label: '🚀 Chiến lược tăng doanh số',
+                  ),
+                  CopilotChipOption(
+                    taskType: 'custom',
+                    label: '✍️ Tự nhập yêu cầu',
+                  ),
+                ],
+                onQuickAction: (qa) {
+                  if (qa.actionType == 'navigate_expiring_products') {
+                    onNavigateTab?.call(1);
+                  } else if (qa.actionType == 'navigate_pending_orders') {
+                    onNavigateTab?.call(3);
+                  } else if (qa.actionType == 'navigate_inventory') {
+                    onNavigateTab?.call(2);
+                  }
+                },
+              ),
+              const SizedBox(height: 14),
               DashboardKpiGrid(
                 totalProducts: totalProducts,
                 pendingOrders: pendingOrders,

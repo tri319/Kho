@@ -1,10 +1,91 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatCompactVnd, escapeHtml } from '../core/utils.js';
-import { showToast, syncDrawerBadges } from '../core/ui.js';
-import { loadProducts } from './products.js';
+import { showToast, syncDrawerBadges, switchView } from '../core/ui.js';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v21';
+import { loadProducts, applyProductFilters } from './products.js?v=20261202_v21';
+
+let dashboardCopilotMounted = false;
+let dashboardDateBound = false;
+
+function formatYmd(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function initDashboardCopilotAndDateRange() {
+  const fromEl = document.getElementById('dash-date-from');
+  const toEl = document.getElementById('dash-date-to');
+
+  if (!dashboardDateBound) {
+    dashboardDateBound = true;
+    const today = new Date();
+    if (fromEl && !fromEl.value) fromEl.value = formatYmd(today);
+    if (toEl && !toEl.value) toEl.value = formatYmd(today);
+
+    document.querySelectorAll('#dash-quick-date-chips [data-dash-range]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#dash-quick-date-chips [data-dash-range]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const range = btn.getAttribute('data-dash-range');
+        const end = new Date();
+        const start = new Date();
+        if (range === '7d') start.setDate(end.getDate() - 6);
+        else if (range === '30d') start.setDate(end.getDate() - 29);
+        if (fromEl) fromEl.value = formatYmd(start);
+        if (toEl) toEl.value = formatYmd(end);
+      });
+    });
+  }
+
+  if (!dashboardCopilotMounted && document.getElementById('dashboard-copilot-mount')) {
+    dashboardCopilotMounted = true;
+    mountCopilotBar('dashboard-copilot-mount', {
+      module: 'dashboard',
+      title: 'Trạm Điều hành Tổng quan',
+      placeholder: 'Hỏi AI về doanh thu hôm nay, đơn chờ xử lý hoặc hàng cận hạn...',
+      chips: [
+        { id: 'daily_briefing', label: '☀️ 3 Việc khẩn đầu ngày' },
+        { id: 'anomaly_alert', label: '🚨 Cảnh báo bất thường' },
+        { id: 'growth_strategy', label: '🚀 Chiến lược tăng doanh số' },
+        { id: 'custom', label: '✍️ Câu hỏi điều hành' }
+      ],
+      getContext: () => {
+        const df = fromEl?.value || null;
+        const dt = toEl?.value || null;
+        return {
+          dateFrom: df ? `${df}T00:00:00` : null,
+          dateTo: dt ? `${dt}T23:59:59` : null,
+          filterSummary: (df || dt) ? `Khoảng ngày: ${df || '...'} → ${dt || '...'}` : 'Hôm nay'
+        };
+      },
+      onQuickAction: (qa) => {
+        try {
+          const payload = JSON.parse(qa.payloadJson || '{}');
+          if (qa.actionType === 'navigate_expiring_products' || payload.view === 'products') {
+            switchView('products');
+            const shelfEl = document.getElementById('filter-product-shelf');
+            if (shelfEl && payload.shelf) {
+              shelfEl.value = payload.shelf;
+              applyProductFilters();
+            }
+          } else if (qa.actionType === 'navigate_pending_orders' || payload.view === 'orders') {
+            switchView('orders');
+          } else if (qa.actionType === 'navigate_inventory' || payload.view === 'inventory') {
+            switchView('inventory');
+          }
+        } catch {
+          // ignore malformed payload
+        }
+      }
+    });
+  }
+}
 
 export async function loadDashboard(force = false) {
+  initDashboardCopilotAndDateRange();
   try {
     let data = state.overview;
     if (!data || force) {

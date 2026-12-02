@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/order_provider.dart';
 import 'create_order_screen.dart';
@@ -103,6 +105,26 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                       label: 'Đã hủy',
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                AiCopilotBanner(
+                  module: 'orders',
+                  title: '✨ Cố vấn Đơn hàng & CSKH AI',
+                  subtitle: 'Ưu tiên giao hàng, tin nhắn CSKH & tăng AOV',
+                  filterSummary: 'Trạng thái: $_selectedStatus',
+                  chips: const [
+                    CopilotChipOption(taskType: 'fulfillment_priority', label: '🚚 Ưu tiên giao đơn'),
+                    CopilotChipOption(taskType: 'customer_message', label: '💬 Soạn tin nhắn CSKH'),
+                    CopilotChipOption(taskType: 'cancellation_insight', label: '📉 Phân tích hủy/treo'),
+                    CopilotChipOption(taskType: 'promotion_bundle', label: '📈 Tăng giá trị đơn'),
+                  ],
+                  onQuickAction: (qa) {
+                    if (qa.actionType == 'filter_pending_orders') {
+                      setState(() => _selectedStatus = 'PENDING');
+                    } else if (qa.actionType == 'filter_debt_orders') {
+                      setState(() => _selectedStatus = 'DEBT');
+                    }
+                  },
                 ),
               ],
             ),

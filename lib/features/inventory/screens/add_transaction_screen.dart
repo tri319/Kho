@@ -7,6 +7,7 @@ import '../../../core/widgets/barcode_scanner_screen.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/customer_model.dart';
 import '../../../data/models/supplier_model.dart';
+import '../../../data/repositories/chat_repository.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../customers/providers/customer_provider.dart';
 import '../../products/providers/product_provider.dart';
@@ -18,8 +19,13 @@ import 'voucher_detail_screen.dart';
 
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final String type; // 'IN', 'OUT', 'ADJUST'
+  final bool autoFillAiDraft;
 
-  const AddTransactionScreen({super.key, required this.type});
+  const AddTransactionScreen({
+    super.key,
+    required this.type,
+    this.autoFillAiDraft = false,
+  });
 
   @override
   ConsumerState<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -43,6 +49,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   CustomerModel? _selectedCustomer;
   final List<VoucherItemDraft> _items = [];
   bool _isSubmitting = false;
+  bool _isFillingAiDraft = false;
+  final ChatRepository _chatRepository = ChatRepository();
 
   final _currencyFmt = NumberFormat('#,###', 'vi_VN');
 
@@ -52,6 +60,72 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _txType = widget.type;
     _items.add(VoucherItemDraft());
     _loadDefaults();
+    if (widget.autoFillAiDraft && _txType == 'IN') {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fillFromAiRestockDraft());
+    }
+  }
+
+  Future<void> _fillFromAiRestockDraft() async {
+    if (_isFillingAiDraft) return;
+    setState(() => _isFillingAiDraft = true);
+    try {
+      final res = await _chatRepository.suggestRestockDraft(targetDays: 14, maxItems: 10);
+      if (!mounted) return;
+      final products = ref.read(productListProvider).value ?? [];
+      final suppliers = ref.read(supplierListProvider).value ?? [];
+
+      if (res.items.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(res.advice.isNotEmpty ? res.advice : 'Kho hiện chưa có mã cần nhập gấp.')),
+        );
+        return;
+      }
+
+      setState(() {
+        for (final it in _items) {
+          it.dispose();
+        }
+        _items.clear();
+
+        int? preferredSupId;
+        for (final s in res.items) {
+          preferredSupId ??= s.preferredSupplierId;
+          final matchedProd = products.where((p) => p.id == s.productId).firstOrNull;
+          if (matchedProd != null) {
+            final draft = VoucherItemDraft();
+            draft.product = matchedProd;
+            draft.qtyCtrl.text = s.suggestedQuantity.toString();
+            draft.priceCtrl.text = s.suggestedUnitPrice.toStringAsFixed(0);
+            draft.noteCtrl.text = s.reason;
+            _items.add(draft);
+          }
+        }
+        if (_items.isEmpty) {
+          _items.add(VoucherItemDraft());
+        }
+        if (preferredSupId != null) {
+          final sup = suppliers.where((s) => s.id == preferredSupId).firstOrNull;
+          if (sup != null) {
+            _selectedSupplier = sup;
+            _partnerCtrl.text = sup.name;
+          }
+        }
+        if (res.advice.isNotEmpty) {
+          _noteCtrl.text = 'Đề xuất AI: ${res.advice}';
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('AI (${res.modelUsed}) đã điền ${res.items.length} mặt hàng cần nhập!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi AI gợi ý nhập kho: ${e.toString().replaceFirst("Exception: ", "")}')),
+      );
+    } finally {
+      if (mounted) setState(() => _isFillingAiDraft = false);
+    }
   }
 
   Future<void> _loadDefaults() async {
@@ -235,6 +309,29 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   GlassTabItem(value: 'ADJUST', label: 'Kiểm Kê', dotColor: AppTheme.obsidian),
                 ],
               ),
+              if (_txType == 'IN') ...[
+                const SizedBox(height: 10),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.obsidian,
+                    foregroundColor: AppTheme.solarGold,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  ),
+                  onPressed: _isFillingAiDraft ? null : _fillFromAiRestockDraft,
+                  icon: _isFillingAiDraft
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.solarGold),
+                        )
+                      : const Icon(Icons.auto_awesome_rounded, size: 18),
+                  label: Text(
+                    _isFillingAiDraft ? 'Đang tạo nháp phiếu nhập...' : '✨ Gợi ý điền phiếu nhập AI',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               GlassCard(
                 padding: const EdgeInsets.all(16),

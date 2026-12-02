@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/supplier_provider.dart';
 import 'add_edit_supplier_screen.dart';
@@ -49,21 +51,37 @@ class _SupplierListScreenState extends ConsumerState<SupplierListScreen> {
       ),
       body: Column(
         children: [
-          // 1. FROSTED SEARCH BAR
+          // 1. FROSTED SEARCH BAR + PROCUREMENT AI COPILOT
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-            child: GlassSearchBar(
-              controller: _searchController,
-              hintText: 'Tìm theo tên nhà cung cấp, số điện thoại...',
-              onChanged: (value) {
-                ref.read(supplierSearchQueryProvider.notifier).updateQuery(value);
-                setState(() {});
-              },
-              onClear: () {
-                _searchController.clear();
-                ref.read(supplierSearchQueryProvider.notifier).updateQuery('');
-                setState(() {});
-              },
+            child: Column(
+              children: [
+                GlassSearchBar(
+                  controller: _searchController,
+                  hintText: 'Tìm theo tên nhà cung cấp, số điện thoại...',
+                  onChanged: (value) {
+                    ref.read(supplierSearchQueryProvider.notifier).updateQuery(value);
+                    setState(() {});
+                  },
+                  onClear: () {
+                    _searchController.clear();
+                    ref.read(supplierSearchQueryProvider.notifier).updateQuery('');
+                    setState(() {});
+                  },
+                ),
+                const SizedBox(height: 8),
+                const AiCopilotBanner(
+                  module: 'suppliers',
+                  title: '✨ Cố vấn Thu mua & NCC',
+                  subtitle: 'Chấm điểm NCC, đàm phán giá & soạn PO Zalo/Email',
+                  chips: [
+                    CopilotChipOption(taskType: 'supplier_scorecard', label: '🏆 Đánh giá NCC'),
+                    CopilotChipOption(taskType: 'price_negotiation', label: '🤝 Đàm phán chiết khấu'),
+                    CopilotChipOption(taskType: 'draft_purchase_order', label: '📝 Soạn đơn đặt hàng'),
+                    CopilotChipOption(taskType: 'diversify_risk', label: '🛡️ Rủi ro nguồn cung'),
+                  ],
+                ),
+              ],
             ),
           ),
 

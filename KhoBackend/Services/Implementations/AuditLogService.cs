@@ -35,11 +35,24 @@ namespace KhoBackend.Services.Implementations
             await _context.SaveChangesAsync();
         }
 
-        public async Task<List<AuditLogDto>> GetLogsAsync(int limit = 100)
+        public Task<List<AuditLogDto>> GetLogsAsync(int limit = 100)
+            => GetLogsAsync(limit, null, null);
+
+        public async Task<List<AuditLogDto>> GetLogsAsync(int limit, DateTime? fromDate, DateTime? toDate)
         {
             var clampedLimit = Math.Clamp(limit, 1, 500);
-            return await _context.AuditLogs
-                .AsNoTracking()
+            var query = _context.AuditLogs.AsNoTracking().AsQueryable();
+            if (fromDate.HasValue)
+            {
+                var fromUtc = fromDate.Value.Date;
+                query = query.Where(l => l.CreatedAt >= fromUtc);
+            }
+            if (toDate.HasValue)
+            {
+                var toUtc = toDate.Value.Date.AddDays(1);
+                query = query.Where(l => l.CreatedAt < toUtc);
+            }
+            return await query
                 .OrderByDescending(l => l.CreatedAt)
                 .ThenByDescending(l => l.Id)
                 .Take(clampedLimit)

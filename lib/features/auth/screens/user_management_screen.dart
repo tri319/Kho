@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_sheet.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../../data/models/user_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/user_management_provider.dart';
@@ -21,6 +23,34 @@ class UserManagementScreen extends ConsumerWidget {
       title: 'Quản lý nhân viên',
       subtitle: 'Phân quyền Quản trị viên (Admin) & Nhân viên kho',
       actions: [
+        GlassCircleButton(
+          size: 38,
+          isDark: true,
+          icon: Icons.security_rounded,
+          iconColor: AppTheme.solarGold,
+          tooltip: '🛡️ AI Rà soát An ninh & Nhật ký',
+          onTap: () => showAiCopilotSheet(
+            context: context,
+            module: 'security_audit',
+            title: '🛡️ AI Rà soát An ninh & Nhật ký',
+            filterSummary: 'Giám sát AuditLogs & Phân quyền Admin',
+            chips: const [
+              CopilotChipOption(
+                taskType: 'anomaly_scan',
+                label: '🛡️ Quét bất thường & Thất thoát',
+              ),
+              CopilotChipOption(
+                taskType: 'rbac_review',
+                label: '🔐 Rà soát phân quyền',
+              ),
+              CopilotChipOption(
+                taskType: 'audit_summary',
+                label: '📋 Tóm tắt theo nhân sự',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
         GlassCircleButton(
           size: 38,
           icon: Icons.refresh_rounded,

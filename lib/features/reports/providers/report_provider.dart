@@ -8,9 +8,14 @@ class ReportNotifier extends AsyncNotifier<OverviewReportModel> {
     return ref.read(reportRepositoryProvider).getOverviewReport();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({DateTime? fromDate, DateTime? toDate}) async {
     state = const AsyncLoading();
-    state = AsyncData(await ref.read(reportRepositoryProvider).getOverviewReport());
+    state = AsyncData(
+      await ref.read(reportRepositoryProvider).getOverviewReport(
+            fromDate: fromDate,
+            toDate: toDate,
+          ),
+    );
   }
 }
 

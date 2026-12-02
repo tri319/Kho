@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_sheet.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../../data/models/customer_model.dart';
 import '../../orders/screens/order_detail_screen.dart';
 import '../providers/customer_provider.dart';
@@ -21,6 +23,36 @@ class CustomerHistoryScreen extends ConsumerWidget {
     return GlassSubPageScaffold(
       title: customer.name,
       subtitle: 'Lịch sử đơn hàng & đối soát công nợ (${customer.phone})',
+      actions: [
+        GlassCircleButton(
+          size: 38,
+          isDark: true,
+          icon: Icons.auto_awesome_rounded,
+          iconColor: AppTheme.solarGold,
+          tooltip: 'AI Gợi ý CSKH riêng cho khách này',
+          onTap: () => showAiCopilotSheet(
+            context: context,
+            module: 'customers',
+            title: 'AI CSKH: ${customer.name}',
+            entityIds: customer.id != null ? [customer.id!] : null,
+            filterSummary: 'Khách hàng: ${customer.name} (${customer.phone})',
+            chips: const [
+              CopilotChipOption(
+                taskType: 'single_customer_pitch',
+                label: '✨ Tin nhắn chào hàng hôm nay',
+              ),
+              CopilotChipOption(
+                taskType: 'winback_campaign',
+                label: '💌 Kịch bản chăm sóc lại',
+              ),
+              CopilotChipOption(
+                taskType: 'vip_care',
+                label: '🎁 Ưu đãi giữ chân',
+              ),
+            ],
+          ),
+        ),
+      ],
       body: ordersAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => CommonErrorWidget(

@@ -12,6 +12,7 @@
 - **Đối tác (Khách hàng & Nhà cung cấp)**: Quản lý thông tin liên hệ, tổng doanh số tích lũy và lịch sử giao dịch.
 - **Báo cáo & Thống kê trực quan**: Biểu đồ doanh thu 7 ngày, lợi nhuận gộp, công nợ khách hàng, top sản phẩm bán chạy và cảnh báo tồn kho thấp.
 - **Trợ lý AI KhoXR (Gemini)**: Hỏi đáp dữ liệu kho, đơn hàng, công nợ theo thời gian thực qua REST API bảo mật (ẩn khóa API khi trả về client).
+- **Hệ thống Contextual AI Copilot Đa Phân Hệ (9 Phân hệ)**: Tích hợp thanh AI Copilot hợp nhất (`.khoxr-copilot-bar` trên Web & `AiCopilotSheet` trên Flutter) phủ toàn bộ **9 phân hệ**: *Tổng quan (Dashboard)*, *Sản phẩm (kèm 1-Click Auto-Fill & Cố vấn xả tồn)*, *Danh mục*, *Xuất - Nhập - Tồn (kèm 1-Click Lập nháp Phiếu Nhập)*, *Đơn hàng (kèm Gợi ý bán kèm Cart Upsell & CSKH)*, *Khách hàng (RFM)*, *Nhà cung cấp (Scorecard & Soạn PO)*, *Báo cáo Tài chính (Đọc biểu đồ & Dự báo)* và *An ninh Nhật ký (chỉ Admin)*. Bấm nút **`🔑 API AI`** ngay trên thanh Copilot để cấu hình Provider, Model và API Key (tự động dùng bộ phân tích định lượng SQL Server khi chưa nhập API Key).
 - **Mobile nâng cao**: Quét Barcode/QR bằng camera, mở khóa sinh trắc học (vân tay/FaceID), đăng nhập Google hoặc Email/Mật khẩu, hộp thoại đổi IP Server linh hoạt.
 - **Nhật ký kiểm toán (Audit Log)**: Tự động ghi lại toàn bộ thao tác nhạy cảm (tạo/hủy/xóa đơn, quản lý người dùng, cập nhật cấu hình AI).
 

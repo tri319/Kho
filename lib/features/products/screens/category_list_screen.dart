@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_copilot_sheet.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/category_model.dart';
+import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/category_provider.dart';
 import '../providers/product_provider.dart';
@@ -165,6 +167,37 @@ class _CategoryListScreenState extends ConsumerState<CategoryListScreen> {
         onTap: () => _showAddEditDialog(),
       ),
       actions: [
+        GlassCircleButton(
+          size: 38,
+          icon: Icons.auto_awesome_rounded,
+          tooltip: 'AI Phân tích Danh mục',
+          onTap: () => showAiCopilotSheet(
+            context: context,
+            module: 'categories',
+            title: 'AI Phân tích Danh mục',
+            filterSummary: '${categoriesAsync.value?.length ?? 0} danh mục',
+            chips: const [
+              CopilotChipOption(
+                taskType: 'portfolio_balance',
+                label: '📊 Cơ cấu vốn ngành hàng',
+              ),
+              CopilotChipOption(
+                taskType: 'misplaced_audit',
+                label: '🔍 Rà soát SP lệch nhóm',
+              ),
+              CopilotChipOption(
+                taskType: 'pricing_tier',
+                label: '🏷️ Chiến lược giá theo nhóm',
+              ),
+            ],
+            onQuickAction: (qa) {
+              if (qa.actionType == 'open_add_category') {
+                _showAddEditDialog();
+              }
+            },
+          ),
+        ),
+        const SizedBox(width: 6),
         GlassCircleButton(
           size: 38,
           icon: Icons.refresh_rounded,

@@ -1,12 +1,14 @@
 import { API_BASE, state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, getProductImageUrl, downloadCsvFile, debounce, escapeHtml } from '../core/utils.js';
-import { showToast, openModal, closeModal, syncDrawerBadges } from '../core/ui.js';
-import { loadDashboard } from './dashboard.js';
-import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261202_v20';
+import { showToast, openModal, closeModal, syncDrawerBadges, switchView } from '../core/ui.js';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v21';
+import { loadDashboard } from './dashboard.js?v=20261202_v21';
+import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261202_v21';
 
 let currentFilteredProducts = [];
 let currentFilterSummary = 'Tất cả sản phẩm';
+let categoriesCopilotMounted = false;
 
 export async function loadProducts(force = false) {
   if (state.products && state.products.length && !force) {
@@ -216,6 +218,10 @@ export function openAddProductModal() {
   document.getElementById('form-product').reset();
   document.getElementById('prod-id').value = '';
   document.getElementById('prod-cost-price').value = '';
+  const unitEl = document.getElementById('prod-unit');
+  if (unitEl) unitEl.value = '';
+  const descEl = document.getElementById('prod-desc-note');
+  if (descEl) descEl.value = '';
   document.getElementById('prod-has-expiry').checked = false;
   toggleProductExpiryFields();
   document.getElementById('prod-expiry-date').value = '';
@@ -397,6 +403,27 @@ export function exportProductsCsvWeb() {
 }
 
 export async function loadCategories(force = false) {
+  if (!categoriesCopilotMounted && document.getElementById('categories-copilot-mount')) {
+    categoriesCopilotMounted = true;
+    mountCopilotBar('categories-copilot-mount', {
+      module: 'categories',
+      title: 'Phân tích Danh mục & Ngành hàng',
+      placeholder: 'Hỏi AI về tối ưu vốn ngành hàng hoặc cơ cấu sản phẩm...',
+      chips: [
+        { id: 'portfolio_balance', label: '📊 Tối ưu cơ cấu vốn ngành hàng' },
+        { id: 'misplaced_audit', label: '🔍 Rà soát SP lệch danh mục' },
+        { id: 'pricing_tier', label: '🏷️ Chiến lược giá theo nhóm' }
+      ],
+      getContext: () => ({
+        entityIds: (state.categories || []).map(c => c.id),
+        filterSummary: `${(state.categories || []).length} danh mục`
+      }),
+      onQuickAction: (qa) => {
+        if (qa.actionType === 'navigate_products') switchView('products');
+        else if (qa.actionType === 'open_add_category') openAddCategoryModal();
+      }
+    });
+  }
   if (state.categories && state.categories.length && !force) {
     renderCategoriesTable(state.categories);
     return;
@@ -726,6 +753,75 @@ export function setupProductAndCategoryEvents() {
 
   document.getElementById('btn-uf-run-ai')?.addEventListener('click', () => {
     runInlineProductAiAdvisor(currentFilteredProducts, currentFilterSummary);
+  });
+
+  document.getElementById('btn-ai-autofill-product')?.addEventListener('click', async () => {
+    const nameEl = document.getElementById('prod-name');
+    const productName = (nameEl?.value || '').trim();
+    if (!productName) {
+      showToast('Vui lòng nhập Tên sản phẩm trước khi bấm AI Tự điền!', 'warning');
+      nameEl?.focus();
+      return;
+    }
+
+    const btn = document.getElementById('btn-ai-autofill-product');
+    const catSelect = document.getElementById('prod-category');
+    const currentCategoryName = catSelect?.options[catSelect.selectedIndex]?.text || null;
+    const rawCost = parseFloat(document.getElementById('prod-cost-price')?.value || '');
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang gợi ý...';
+    }
+
+    try {
+      const res = await api('/api/chat/autofill-product', 'POST', {
+        productName,
+        currentCategoryName,
+        importPrice: Number.isFinite(rawCost) && rawCost > 0 ? rawCost : null
+      });
+
+      const skuEl = document.getElementById('prod-sku');
+      if (skuEl && res.suggestedSku) skuEl.value = res.suggestedSku;
+
+      if (catSelect && res.suggestedCategoryId) {
+        catSelect.value = String(res.suggestedCategoryId);
+      }
+
+      const unitEl = document.getElementById('prod-unit');
+      if (unitEl && res.suggestedUnit) unitEl.value = res.suggestedUnit;
+
+      const priceEl = document.getElementById('prod-price');
+      if (priceEl && res.suggestedPrice != null) priceEl.value = res.suggestedPrice;
+
+      const descEl = document.getElementById('prod-desc-note');
+      if (descEl && res.suggestedDescription) descEl.value = res.suggestedDescription;
+
+      if (res.suggestedShelfLifeDays && res.suggestedShelfLifeDays > 0) {
+        const hasExpEl = document.getElementById('prod-has-expiry');
+        if (hasExpEl) {
+          hasExpEl.checked = true;
+          toggleProductExpiryFields();
+          const mfg = new Date();
+          const exp = new Date();
+          exp.setDate(exp.getDate() + Number(res.suggestedShelfLifeDays));
+          const toYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const mfgEl = document.getElementById('prod-mfg-date');
+          const expEl = document.getElementById('prod-expiry-date');
+          if (mfgEl) mfgEl.value = toYmd(mfg);
+          if (expEl) expEl.value = toYmd(exp);
+        }
+      }
+
+      showToast(`AI (${res.modelUsed || 'KhoXR'}) đã điền gợi ý sản phẩm!`, 'success');
+    } catch (err) {
+      showToast(`Lỗi AI Tự điền: ${err.message}`, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✨ AI Tự điền nhanh';
+      }
+    }
   });
 
   document.getElementById('btn-add-product')?.addEventListener('click', openAddProductModal);

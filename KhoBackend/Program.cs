@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using KhoBackend.Data;
 using KhoBackend.Services.Implementations;
+using KhoBackend.Services.Implementations.Copilot;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -114,6 +115,8 @@ namespace KhoBackend
             builder.Services.AddScoped<IOrderService, OrderService>();
             builder.Services.AddScoped<IReportService, ReportService>();
             builder.Services.AddScoped<IAiChatService, AiChatService>();
+            builder.Services.AddScoped<ILlmGatewayService, LlmGatewayService>();
+            builder.Services.AddScoped<IAiCopilotService, AiCopilotService>();
             builder.Services.AddScoped<IFileUploadService, FileUploadService>();
 
             builder.Services.AddControllers()
