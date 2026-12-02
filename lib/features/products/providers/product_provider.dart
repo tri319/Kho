@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../data/models/product_model.dart';
 import '../../../data/repositories/product_repository.dart';
+import '../../dashboard/providers/dashboard_provider.dart';
 
 class ProductSearchQueryNotifier extends Notifier<String> {
   @override
@@ -51,6 +52,7 @@ class ProductListNotifier extends AsyncNotifier<List<ProductModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.insert(product);
+      ref.invalidate(dashboardSummaryProvider);
       final products = await _loadProducts();
       state = AsyncValue.data(products);
     } catch (e, st) {
@@ -62,6 +64,7 @@ class ProductListNotifier extends AsyncNotifier<List<ProductModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.update(product);
+      ref.invalidate(dashboardSummaryProvider);
       final products = await _loadProducts();
       state = AsyncValue.data(products);
     } catch (e, st) {
@@ -73,6 +76,7 @@ class ProductListNotifier extends AsyncNotifier<List<ProductModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.delete(id);
+      ref.invalidate(dashboardSummaryProvider);
       final products = await _loadProducts();
       state = AsyncValue.data(products);
     } catch (e, st) {

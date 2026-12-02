@@ -1643,3 +1643,36 @@
     flex-wrap: wrap;
   }
 }
+
+.khoxr-dash-loading .v4-glass-card,
+.khoxr-dash-loading .table-card,
+.khoxr-dash-loading .v4-big-stat-num {
+  position: relative;
+  overflow: hidden;
+}
+
+.khoxr-dash-loading .v4-big-stat-num,
+.khoxr-dash-loading .v4-card-hero-val {
+  color: transparent !important;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(30, 29, 27, 0.08) 25%, rgba(245, 208, 66, 0.28) 50%, rgba(30, 29, 27, 0.08) 75%);
+  background-size: 200% 100%;
+  animation: ufShimmer 1.25s infinite linear;
+  user-select: none;
+}
+
+.khoxr-dash-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #991B1B;
+  font-size: 13px;
+  font-weight: 600;
+}

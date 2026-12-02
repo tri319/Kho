@@ -30,6 +30,15 @@ namespace KhoBackend.Data
                 e.Property(p => p.CostPrice).HasColumnType("decimal(18,2)");
                 e.Property(p => p.RowVersion).IsRowVersion();
                 e.ToTable(t => t.HasCheckConstraint("CK_Products_Stock_NonNegative", "[StockQuantity] >= 0"));
+                e.HasIndex(p => new { p.StockQuantity, p.MinStockLevel })
+                    .HasDatabaseName("IX_Products_StockQuantity_MinStockLevel")
+                    .IncludeProperties(p => new { p.Price, p.CostPrice, p.ExpiryDate });
+                e.HasIndex(p => p.ExpiryDate)
+                    .HasDatabaseName("IX_Products_ExpiryDate")
+                    .IncludeProperties(p => new { p.StockQuantity, p.MinStockLevel });
+                e.HasIndex(p => new { p.CategoryId, p.StockQuantity })
+                    .HasDatabaseName("IX_Products_CategoryId_StockQuantity")
+                    .IncludeProperties(p => p.CostPrice);
             });
 
             modelBuilder.Entity<Customer>(e =>
@@ -39,8 +48,15 @@ namespace KhoBackend.Data
 
             modelBuilder.Entity<Order>(e =>
             {
+                e.Property(o => o.Status).HasMaxLength(32);
                 e.Property(o => o.TotalAmount).HasColumnType("decimal(18,2)");
                 e.Property(o => o.PaidAmount).HasColumnType("decimal(18,2)");
+                e.HasIndex(o => new { o.OrderDate, o.Status })
+                    .HasDatabaseName("IX_Orders_OrderDate_Status")
+                    .IncludeProperties(o => new { o.TotalAmount, o.PaidAmount, o.CustomerId });
+                e.HasIndex(o => new { o.Status, o.OrderDate })
+                    .HasDatabaseName("IX_Orders_Status_OrderDate")
+                    .IncludeProperties(o => new { o.TotalAmount, o.PaidAmount });
             });
 
             modelBuilder.Entity<OrderItem>(e =>

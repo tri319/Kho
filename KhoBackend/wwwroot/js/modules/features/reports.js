@@ -2,7 +2,7 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { showToast } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v24';
-import { loadDashboard } from './dashboard.js?v=20261202_v24';
+import { renderDashboardMetrics } from './dashboard.js?v=20261203_v25';
 
 let reportsBound = false;
 let reportsCopilot = null;
@@ -86,9 +86,12 @@ export async function loadReports(force = false) {
       if (dt) qs.set('toDate', dt);
       const url = qs.toString() ? `/api/Reports/Overview?${qs.toString()}` : '/api/Reports/Overview';
       state.overview = await api(url);
-      await loadDashboard(false);
+      renderDashboardMetrics(state.overview);
+    } else if (state.overview) {
+      renderDashboardMetrics(state.overview);
     } else {
-      await loadDashboard(false);
+      state.overview = await api('/api/Reports/Overview');
+      renderDashboardMetrics(state.overview);
     }
   } catch (err) {
     showToast(`Lỗi tải báo cáo kỳ chọn: ${err.message}`, 'error');

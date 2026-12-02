@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../data/models/inventory_transaction_model.dart';
 import '../../../data/models/inventory_voucher_model.dart';
+import '../../dashboard/providers/dashboard_provider.dart';
 import '../../products/providers/product_provider.dart';
 
 final inventorySearchQueryProvider = NotifierProvider<InventorySearchQueryNotifier, String>(() {
@@ -37,6 +38,7 @@ class InventoryListNotifier extends AsyncNotifier<List<InventoryTransactionModel
 
       ref.invalidate(productListProvider);
       ref.invalidate(voucherListProvider);
+      ref.invalidate(dashboardSummaryProvider);
 
       final transactions = await _loadTransactions();
       state = AsyncValue.data(transactions);
@@ -73,6 +75,7 @@ class VoucherListNotifier extends AsyncNotifier<List<InventoryVoucherModel>> {
 
     ref.invalidate(productListProvider);
     ref.invalidate(inventoryListProvider);
+    ref.invalidate(dashboardSummaryProvider);
 
     final vouchers = await _loadVouchers();
     state = AsyncValue.data(vouchers);

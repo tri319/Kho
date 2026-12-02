@@ -3,108 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ai_copilot_banner.dart';
+import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/copilot_model.dart';
+import '../../../data/models/dashboard_summary_model.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../orders/providers/order_provider.dart';
 import '../../orders/screens/create_order_screen.dart';
-import '../../products/providers/product_provider.dart';
+import '../providers/dashboard_provider.dart';
 import '../widgets/dashboard_kpi_grid.dart';
+import '../widgets/dashboard_shimmer_skeleton.dart';
 import '../widgets/low_stock_alert_list.dart';
 import '../widgets/quick_actions_bar.dart';
 import '../widgets/recent_orders_section.dart';
 import '../widgets/revenue_chart_card.dart';
-
-class DashboardStats {
-  final int totalProducts;
-  final int lowStock;
-  final int expiringCount;
-  final int pendingOrders;
-  final int completedOrders;
-  final double revenue;
-  final double totalPaid;
-  final double totalBilled;
-  final List<double> last6Buckets;
-  final List<String> bucketLabels;
-
-  DashboardStats({
-    this.totalProducts = 0,
-    this.lowStock = 0,
-    this.expiringCount = 0,
-    this.pendingOrders = 0,
-    this.completedOrders = 0,
-    this.revenue = 0.0,
-    this.totalPaid = 0.0,
-    this.totalBilled = 0.0,
-    required this.last6Buckets,
-    required this.bucketLabels,
-  });
-}
-
-final dashboardStatsProvider = Provider<DashboardStats>((ref) {
-  final asyncProducts = ref.watch(productListProvider);
-  final asyncOrders = ref.watch(orderListProvider);
-
-  int totalProducts = 0;
-  int lowStock = 0;
-  int expiringCount = 0;
-  int pendingOrders = 0;
-  int completedOrders = 0;
-  double revenue = 0.0;
-  double totalPaid = 0.0;
-  double totalBilled = 0.0;
-
-  final now = DateTime.now();
-  final List<double> last6Buckets = List.filled(6, 0.0);
-  final List<String> bucketLabels = List.generate(6, (i) {
-    final d = now.subtract(Duration(days: 5 - i));
-    return '${d.day}/${d.month}';
-  });
-
-  asyncProducts.whenData((products) {
-    totalProducts = products.length;
-    lowStock = products.where((p) => p.stockQuantity <= p.minStockLevel).length;
-    expiringCount = products.where((p) => p.isExpired || p.isExpiringSoon).length;
-  });
-
-  asyncOrders.whenData((orders) {
-    pendingOrders = orders.where((o) => o.status == 'PENDING').length;
-    completedOrders = orders.where((o) => o.status == 'COMPLETED').length;
-    for (final o in orders) {
-      if (o.status != 'CANCELLED') {
-        totalBilled += o.totalAmount;
-        totalPaid += o.paidAmount;
-      }
-      if (o.status == 'COMPLETED') {
-        revenue += o.totalAmount;
-      }
-      try {
-        final dt = DateTime.parse(o.orderDate).toLocal();
-        final diff = DateTime(now.year, now.month, now.day)
-            .difference(DateTime(dt.year, dt.month, dt.day))
-            .inDays;
-        if (diff >= 0 && diff < 6 && o.status != 'CANCELLED') {
-          last6Buckets[5 - diff] += o.totalAmount;
-        }
-      } catch (e) {
-        debugPrint('Lỗi parse ngày tháng đơn hàng ${o.id}: $e');
-      }
-    }
-  });
-
-  return DashboardStats(
-    totalProducts: totalProducts,
-    lowStock: lowStock,
-    expiringCount: expiringCount,
-    pendingOrders: pendingOrders,
-    completedOrders: completedOrders,
-    revenue: revenue,
-    totalPaid: totalPaid,
-    totalBilled: totalBilled,
-    last6Buckets: last6Buckets,
-    bucketLabels: bucketLabels,
-  );
-});
 
 class DashboardScreen extends ConsumerWidget {
   final void Function(int tabIndex)? onNavigateTab;
@@ -128,20 +39,27 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final asyncOrders = ref.watch(orderListProvider); // Vẫn giữ cho RecentOrdersSection
-    final authState = ref.watch(authProvider);
-    final stats = ref.watch(dashboardStatsProvider);
+    ref.listen<AsyncValue<DashboardSummaryModel>>(dashboardSummaryProvider, (previous, next) {
+      if (next.hasError && next.hasValue && (previous?.error != next.error || previous?.isLoading == true)) {
+        final errText = next.error.toString().replaceFirst('Exception: ', '');
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Không thể làm mới số liệu: $errText'),
+              behavior: SnackBarBehavior.floating,
+              action: SnackBarAction(
+                label: 'Thử lại',
+                textColor: AppTheme.solarGold,
+                onPressed: () => ref.read(dashboardSummaryProvider.notifier).refreshSummary(),
+              ),
+            ),
+          );
+      }
+    });
 
-    final totalProducts = stats.totalProducts;
-    final lowStock = stats.lowStock;
-    final expiringCount = stats.expiringCount;
-    final pendingOrders = stats.pendingOrders;
-    final completedOrders = stats.completedOrders;
-    final revenue = stats.revenue;
-    final totalPaid = stats.totalPaid;
-    final totalBilled = stats.totalBilled;
-    final last6Buckets = stats.last6Buckets;
-    final bucketLabels = stats.bucketLabels;
+    final summaryAsync = ref.watch(dashboardSummaryProvider);
+    final authState = ref.watch(authProvider);
 
     final now = DateTime.now();
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
@@ -150,20 +68,10 @@ class DashboardScreen extends ConsumerWidget {
         : (now.hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối');
     final userName = (authState.user?['fullName'] ?? authState.user?['name'] ?? 'Quản lý').toString();
 
-    final safeStockCount = (totalProducts - lowStock).clamp(0, 999999);
-    final stockHealthRatio = totalProducts > 0 ? (safeStockCount / totalProducts).clamp(0.0, 1.0) : 1.0;
-    final paidRatio = totalBilled > 0 ? (totalPaid / totalBilled).clamp(0.0, 1.0) : 1.0;
-    final orderDoneRatio = (completedOrders + pendingOrders) > 0
-        ? (completedOrders / (completedOrders + pendingOrders)).clamp(0.0, 1.0)
-        : 1.0;
-
     return RefreshIndicator(
       color: AppTheme.obsidian,
       backgroundColor: AppTheme.warmSurface,
-      onRefresh: () async {
-        ref.invalidate(productListProvider);
-        ref.invalidate(orderListProvider);
-      },
+      onRefresh: () => ref.read(dashboardSummaryProvider.notifier).refreshSummary(),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 28),
@@ -217,83 +125,134 @@ class DashboardScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              AiCopilotBanner(
-                module: 'dashboard',
-                title: '✨ Bản tin điều hành AI hôm nay',
-                subtitle: '3 việc khẩn, cảnh báo bất thường & tăng doanh số',
-                chips: const [
-                  CopilotChipOption(
-                    taskType: 'daily_briefing',
-                    label: '☀️ 3 Việc khẩn đầu ngày',
-                  ),
-                  CopilotChipOption(
-                    taskType: 'anomaly_alert',
-                    label: '🚨 Cảnh báo bất thường',
-                  ),
-                  CopilotChipOption(
-                    taskType: 'growth_strategy',
-                    label: '🚀 Chiến lược tăng doanh số',
-                  ),
-                  CopilotChipOption(
-                    taskType: 'custom',
-                    label: '✍️ Tự nhập yêu cầu',
-                  ),
-                ],
-                onQuickAction: (qa) {
-                  if (qa.actionType == 'navigate_expiring_products') {
-                    onNavigateTab?.call(1);
-                  } else if (qa.actionType == 'navigate_pending_orders') {
-                    onNavigateTab?.call(3);
-                  } else if (qa.actionType == 'navigate_inventory') {
-                    onNavigateTab?.call(2);
-                  }
-                },
-              ),
-              const SizedBox(height: 14),
-              DashboardKpiGrid(
-                totalProducts: totalProducts,
-                pendingOrders: pendingOrders,
-                compactRevenue: _formatCompactVnd(revenue),
-                donePercent: (orderDoneRatio * 100).round(),
-                safeStockPercent: (stockHealthRatio * 100).round(),
-                paidPercent: (paidRatio * 100).round(),
-                onNavigateTab: onNavigateTab,
-              ),
-              const SizedBox(height: 14),
-              RevenueChartCard(
-                revenue: revenue,
-                completedOrders: completedOrders,
-                lowStock: lowStock,
-                expiringCount: expiringCount,
-                buckets: last6Buckets,
-                labels: bucketLabels,
-                currencyFormat: currencyFormat,
-                formatCompactVnd: _formatCompactVnd,
-                onTap: () => onNavigateTab?.call(6),
-              ),
-              const SizedBox(height: 14),
-              LowStockAlertList(
-                paidRatio: paidRatio,
-                compactPaid: _formatCompactVnd(totalPaid),
-                stockHealthRatio: stockHealthRatio,
-                safeStockCount: safeStockCount,
-                lowStock: lowStock,
-                expiringCount: expiringCount,
-                onNavigateTab: onNavigateTab,
-              ),
-              const SizedBox(height: 14),
-              QuickActionsBar(pendingOrders: pendingOrders, lowStock: lowStock),
-              const SizedBox(height: 18),
-              RecentOrdersSection(
-                asyncOrders: asyncOrders,
-                currencyFormat: currencyFormat,
-                onRetry: () => ref.invalidate(orderListProvider),
-                onViewAll: () => onNavigateTab?.call(3),
-              ),
+              if (summaryAsync.isLoading && !summaryAsync.hasValue)
+                const DashboardShimmerSkeleton()
+              else if (summaryAsync.hasError && !summaryAsync.hasValue)
+                CommonErrorWidget(
+                  error: summaryAsync.error!,
+                  customTitle: 'Không thể tải dữ liệu Tổng quan',
+                  retryLabel: 'Tải lại dữ liệu',
+                  onRetry: () => ref.invalidate(dashboardSummaryProvider),
+                )
+              else
+                _buildLoadedContent(
+                  ref: ref,
+                  summary: summaryAsync.requireValue,
+                  isRefreshing: summaryAsync.isLoading,
+                  currencyFormat: currencyFormat,
+                ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildLoadedContent({
+    required WidgetRef ref,
+    required DashboardSummaryModel summary,
+    required bool isRefreshing,
+    required NumberFormat currencyFormat,
+  }) {
+    final chartPoints = summary.revenueChartPoints;
+    final buckets = chartPoints.isNotEmpty
+        ? chartPoints.map((p) => p.revenue).toList()
+        : List.filled(7, 0.0);
+    final labels = chartPoints.isNotEmpty
+        ? chartPoints.map((p) => p.dayOfWeek.isNotEmpty ? p.dayOfWeek : p.label).toList()
+        : const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (isRefreshing)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(999)),
+              child: LinearProgressIndicator(
+                minHeight: 3,
+                color: AppTheme.solarGold,
+                backgroundColor: Color(0x221E1D1B),
+              ),
+            ),
+          ),
+        AiCopilotBanner(
+          module: 'dashboard',
+          title: '✨ Bản tin điều hành AI hôm nay',
+          subtitle: '3 việc khẩn, cảnh báo bất thường & tăng doanh số',
+          chips: const [
+            CopilotChipOption(
+              taskType: 'daily_briefing',
+              label: '☀️ 3 Việc khẩn đầu ngày',
+            ),
+            CopilotChipOption(
+              taskType: 'anomaly_alert',
+              label: '🚨 Cảnh báo bất thường',
+            ),
+            CopilotChipOption(
+              taskType: 'growth_strategy',
+              label: '🚀 Chiến lược tăng doanh số',
+            ),
+            CopilotChipOption(
+              taskType: 'custom',
+              label: '✍️ Tự nhập yêu cầu',
+            ),
+          ],
+          onQuickAction: (qa) {
+            if (qa.actionType == 'navigate_expiring_products') {
+              onNavigateTab?.call(1);
+            } else if (qa.actionType == 'navigate_pending_orders') {
+              onNavigateTab?.call(3);
+            } else if (qa.actionType == 'navigate_inventory') {
+              onNavigateTab?.call(2);
+            }
+          },
+        ),
+        const SizedBox(height: 14),
+        DashboardKpiGrid(
+          totalProducts: summary.totalProducts,
+          pendingOrders: summary.pendingOrders,
+          compactRevenue: _formatCompactVnd(summary.totalRevenue),
+          donePercent: (summary.orderDoneRatio * 100).round(),
+          safeStockPercent: (summary.stockHealthRatio * 100).round(),
+          paidPercent: (summary.paidRatio * 100).round(),
+          onNavigateTab: onNavigateTab,
+        ),
+        const SizedBox(height: 14),
+        RevenueChartCard(
+          revenue: summary.totalRevenue,
+          completedOrders: summary.completedOrders,
+          lowStock: summary.lowStockCount,
+          expiringCount: summary.expiringOrExpiredCount,
+          buckets: buckets,
+          labels: labels,
+          currencyFormat: currencyFormat,
+          formatCompactVnd: _formatCompactVnd,
+          onTap: () => onNavigateTab?.call(6),
+        ),
+        const SizedBox(height: 14),
+        LowStockAlertList(
+          paidRatio: summary.paidRatio,
+          compactPaid: _formatCompactVnd(summary.totalPaidAmount),
+          stockHealthRatio: summary.stockHealthRatio,
+          safeStockCount: summary.safeStockCount,
+          lowStock: summary.lowStockCount,
+          expiringCount: summary.expiringOrExpiredCount,
+          onNavigateTab: onNavigateTab,
+        ),
+        const SizedBox(height: 14),
+        QuickActionsBar(
+          pendingOrders: summary.pendingOrders,
+          lowStock: summary.lowStockCount,
+        ),
+        const SizedBox(height: 18),
+        RecentOrdersSection(
+          recentOrders: summary.recentOrders,
+          currencyFormat: currencyFormat,
+          onViewAll: () => onNavigateTab?.call(3),
+        ),
+      ],
     );
   }
 }

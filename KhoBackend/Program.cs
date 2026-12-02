@@ -113,6 +113,7 @@ namespace KhoBackend
             builder.Services.AddScoped<ISupplierService, SupplierService>();
             builder.Services.AddScoped<IInventoryService, InventoryService>();
             builder.Services.AddScoped<IOrderService, OrderService>();
+            builder.Services.AddScoped<IDashboardService, DashboardService>();
             builder.Services.AddScoped<IReportService, ReportService>();
             builder.Services.AddScoped<IAiChatService, AiChatService>();
             builder.Services.AddScoped<ILlmGatewayService, LlmGatewayService>();

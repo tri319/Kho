@@ -4,6 +4,7 @@ import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/customer_repository.dart';
+import '../../data/repositories/dashboard_repository.dart';
 import '../../data/repositories/inventory_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../../data/repositories/product_repository.dart';
@@ -17,6 +18,10 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 
 final userRepositoryProvider = Provider<UserRepository>((ref) {
   return UserRepository();
+});
+
+final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
+  return DashboardRepository();
 });
 
 final reportRepositoryProvider = Provider<ReportRepository>((ref) {

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../data/models/order_model.dart';
+import '../../dashboard/providers/dashboard_provider.dart';
 import '../../products/providers/product_provider.dart';
 import '../../customers/providers/customer_provider.dart';
 import '../../inventory/providers/inventory_provider.dart';
@@ -36,11 +37,12 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
       final repo = ref.read(orderRepositoryProvider);
       final newOrderId = await repo.insertOrder(order, items);
       
-      // Làm mới sản phẩm, khách hàng và lịch sử kho tự động
+      // Làm mới sản phẩm, khách hàng, lịch sử kho và tổng quan tự động
       ref.invalidate(productListProvider);
       ref.invalidate(customerListProvider);
       ref.invalidate(inventoryListProvider);
       ref.invalidate(voucherListProvider);
+      ref.invalidate(dashboardSummaryProvider);
 
       final orders = await _loadOrders();
       state = AsyncValue.data(orders);
@@ -73,6 +75,7 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
         deliveryAccuracyMeters: deliveryAccuracyMeters,
         deliveryAddressNote: deliveryAddressNote,
       );
+      ref.invalidate(dashboardSummaryProvider);
       if (status != null) {
         ref.invalidate(productListProvider);
         ref.invalidate(customerListProvider);
@@ -93,11 +96,12 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
       final repo = ref.read(orderRepositoryProvider);
       await repo.deleteOrder(orderId);
 
-      // Làm mới tồn kho và doanh số khách hàng sau khi hủy đơn
+      // Làm mới tồn kho, doanh số khách hàng và tổng quan sau khi hủy đơn
       ref.invalidate(productListProvider);
       ref.invalidate(customerListProvider);
       ref.invalidate(inventoryListProvider);
       ref.invalidate(voucherListProvider);
+      ref.invalidate(dashboardSummaryProvider);
 
       final orders = await _loadOrders();
       state = AsyncValue.data(orders);

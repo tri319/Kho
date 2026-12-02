@@ -20,8 +20,9 @@ class ApiConstants {
   // Users endpoint (Admin only)
   static const String usersUrl = '$baseUrl/Users';
 
-  // Reports endpoint
+  // Reports & Dashboard summary endpoints
   static const String reportsOverviewUrl = '$baseUrl/Reports/Overview';
+  static const String dashboardSummaryUrl = '$baseUrl/dashboard/summary';
 
   // AI Chatbot & Gemini API Config endpoints
   static const String chatAskUrl = '$baseUrl/Chat/Ask';

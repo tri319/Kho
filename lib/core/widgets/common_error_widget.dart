@@ -7,12 +7,14 @@ class CommonErrorWidget extends StatelessWidget {
   final Object error;
   final VoidCallback? onRetry;
   final String? customTitle;
+  final String? retryLabel;
 
   const CommonErrorWidget({
     super.key,
     required this.error,
     this.onRetry,
     this.customTitle,
+    this.retryLabel,
   });
 
   bool _isConnectionError(String msg) {
@@ -92,7 +94,7 @@ class CommonErrorWidget extends StatelessWidget {
                     ElevatedButton.icon(
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh_rounded, size: 17, color: AppTheme.solarGold),
-                      label: const Text('Thử lại'),
+                      label: Text(retryLabel ?? 'Thử lại'),
                     ),
                   if (isConnErr)
                     OutlinedButton.icon(

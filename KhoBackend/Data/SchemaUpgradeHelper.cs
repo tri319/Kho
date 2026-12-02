@@ -51,6 +51,49 @@ namespace KhoBackend.Data
                     ALTER TABLE [InventoryTransactions] WITH CHECK ADD CONSTRAINT [CK_InventoryTransactions_Quantity_Valid] CHECK (([Type] = N'ADJUST' AND [Quantity] <> 0) OR ([Type] <> N'ADJUST' AND [Quantity] > 0));
                 END
 
+                IF EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.Orders') AND name = N'Status' AND max_length = -1
+                )
+                BEGIN
+                    ALTER TABLE [Orders] ALTER COLUMN [Status] nvarchar(32) NOT NULL;
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Orders_OrderDate_Status' AND object_id = OBJECT_ID(N'dbo.Orders'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Orders_OrderDate_Status]
+                    ON [Orders] ([OrderDate], [Status])
+                    INCLUDE ([TotalAmount], [PaidAmount], [CustomerId]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Orders_Status_OrderDate' AND object_id = OBJECT_ID(N'dbo.Orders'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Orders_Status_OrderDate]
+                    ON [Orders] ([Status], [OrderDate])
+                    INCLUDE ([TotalAmount], [PaidAmount]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Products_StockQuantity_MinStockLevel' AND object_id = OBJECT_ID(N'dbo.Products'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Products_StockQuantity_MinStockLevel]
+                    ON [Products] ([StockQuantity], [MinStockLevel])
+                    INCLUDE ([Price], [CostPrice], [ExpiryDate]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Products_ExpiryDate' AND object_id = OBJECT_ID(N'dbo.Products'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Products_ExpiryDate]
+                    ON [Products] ([ExpiryDate])
+                    INCLUDE ([StockQuantity], [MinStockLevel]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Products_CategoryId_StockQuantity' AND object_id = OBJECT_ID(N'dbo.Products'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Products_CategoryId_StockQuantity]
+                    ON [Products] ([CategoryId], [StockQuantity])
+                    INCLUDE ([CostPrice]);
+                END
+
                 IF COL_LENGTH('Orders', 'PaidAmount') IS NULL
                     ALTER TABLE Orders ADD PaidAmount decimal(18,2) NOT NULL DEFAULT 0;
 

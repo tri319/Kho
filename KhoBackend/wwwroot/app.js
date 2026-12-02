@@ -4,9 +4,9 @@
 import { state } from './js/modules/core/state.js';
 import { showToast, openModal, closeModal, toggleLeftDrawer, closeLeftDrawer, registerViewLoaders, switchView } from './js/modules/core/ui.js';
 import { handleUnauthorized, updateUserUI, handleGoogleCredentialResponse, setOnAuthenticatedHandler, setupAuthEvents } from './js/modules/features/auth.js';
-import { loadDashboard } from './js/modules/features/dashboard.js?v=20261202_v24';
-import { loadReports, printReportSummary } from './js/modules/features/reports.js?v=20261202_v24';
-import { loadProducts, loadCategories, toggleProductExpiryFields, handleProductImageUpload, removeProductImage, openEditProductModal, deleteProduct, openPrintBarcodeModal, printBarcodeLabels, openEditCategoryModal, deleteCategory, setupProductAndCategoryEvents } from './js/modules/features/products.js?v=20261202_v24';
+import { loadDashboard } from './js/modules/features/dashboard.js?v=20261203_v25';
+import { loadReports, printReportSummary } from './js/modules/features/reports.js?v=20261203_v25';
+import { loadProducts, loadCategories, toggleProductExpiryFields, handleProductImageUpload, removeProductImage, openEditProductModal, deleteProduct, openPrintBarcodeModal, printBarcodeLabels, openEditCategoryModal, deleteCategory, setupProductAndCategoryEvents } from './js/modules/features/products.js?v=20261203_v25';
 import { loadTransactions, openCreateTransactionModal, addTxItemRow, removeTxItemRow, onTxItemProductChange, recalculateTxTotal, onTxPartnerSelectChange, onTxTypeChange, viewVoucherDetail, printInventoryVoucher, setupInventoryEvents } from './js/modules/features/inventory.js?v=20261202_v24';
 import { loadOrders, openCreateOrderModal, onOrderCustomerChange, addOrderItemRow, removeOrderItemRow, onOrderItemProductChange, recalculateOrderTotal, viewOrderDetail, updateOrderPayment, addUpsellProductToOrder, setupOrderEvents } from './js/modules/features/orders.js?v=20261202_v24';
 import { loadCustomers, loadSuppliers, openCustomerHistory, openEditCustomerModal, deleteCustomer, openEditSupplierModal, deleteSupplier, askCustomerCrmPitch, draftSupplierPurchaseOrder, setupPartnerEvents } from './js/modules/features/partners.js?v=20261202_v24';

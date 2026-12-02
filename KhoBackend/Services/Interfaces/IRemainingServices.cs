@@ -1,10 +1,16 @@
 using KhoBackend.DTOs.Chat;
 using KhoBackend.DTOs.Common;
+using KhoBackend.DTOs.Dashboard;
 using KhoBackend.DTOs.Reports;
 using Microsoft.AspNetCore.Http;
 
 namespace KhoBackend.Services.Interfaces
 {
+    public interface IDashboardService
+    {
+        Task<DashboardSummaryDto> GetSummaryAsync(DateTime? fromDate = null, DateTime? toDate = null, CancellationToken cancellationToken = default);
+    }
+
     public interface IReportService
     {
         Task<OverviewReportDto> GetOverviewReportAsync();

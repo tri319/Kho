@@ -352,7 +352,8 @@ namespace KhoBackend.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<decimal>("TotalAmount")
                         .HasColumnType("decimal(18,2)");
@@ -360,6 +361,16 @@ namespace KhoBackend.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("OrderDate", "Status")
+                        .HasDatabaseName("IX_Orders_OrderDate_Status");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("OrderDate", "Status"), new[] { "TotalAmount", "PaidAmount", "CustomerId" });
+
+                    b.HasIndex("Status", "OrderDate")
+                        .HasDatabaseName("IX_Orders_Status_OrderDate");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Status", "OrderDate"), new[] { "TotalAmount", "PaidAmount" });
 
                     b.ToTable("Orders");
                 });
@@ -448,6 +459,21 @@ namespace KhoBackend.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpiryDate")
+                        .HasDatabaseName("IX_Products_ExpiryDate");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ExpiryDate"), new[] { "StockQuantity", "MinStockLevel" });
+
+                    b.HasIndex("CategoryId", "StockQuantity")
+                        .HasDatabaseName("IX_Products_CategoryId_StockQuantity");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CategoryId", "StockQuantity"), new[] { "CostPrice" });
+
+                    b.HasIndex("StockQuantity", "MinStockLevel")
+                        .HasDatabaseName("IX_Products_StockQuantity_MinStockLevel");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("StockQuantity", "MinStockLevel"), new[] { "Price", "CostPrice", "ExpiryDate" });
 
                     b.ToTable("Products", t =>
                         {
