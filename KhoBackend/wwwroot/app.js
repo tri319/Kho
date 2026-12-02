@@ -6,12 +6,12 @@ import { showToast, openModal, closeModal, toggleLeftDrawer, closeLeftDrawer, re
 import { handleUnauthorized, updateUserUI, handleGoogleCredentialResponse, setOnAuthenticatedHandler, setupAuthEvents } from './js/modules/features/auth.js';
 import { loadDashboard } from './js/modules/features/dashboard.js';
 import { loadReports, printReportSummary } from './js/modules/features/reports.js';
-import { loadProducts, loadCategories, toggleProductExpiryFields, handleProductImageUpload, removeProductImage, openEditProductModal, deleteProduct, openPrintBarcodeModal, printBarcodeLabels, openEditCategoryModal, deleteCategory, setupProductAndCategoryEvents } from './js/modules/features/products.js?v=20261202_v19';
+import { loadProducts, loadCategories, toggleProductExpiryFields, handleProductImageUpload, removeProductImage, openEditProductModal, deleteProduct, openPrintBarcodeModal, printBarcodeLabels, openEditCategoryModal, deleteCategory, setupProductAndCategoryEvents } from './js/modules/features/products.js?v=20261202_v20';
 import { loadTransactions, openCreateTransactionModal, addTxItemRow, removeTxItemRow, onTxItemProductChange, recalculateTxTotal, onTxPartnerSelectChange, onTxTypeChange, viewVoucherDetail, printInventoryVoucher, setupInventoryEvents } from './js/modules/features/inventory.js?v=20261202_v18';
 import { loadOrders, openCreateOrderModal, onOrderCustomerChange, addOrderItemRow, removeOrderItemRow, onOrderItemProductChange, recalculateOrderTotal, viewOrderDetail, updateOrderPayment, setupOrderEvents } from './js/modules/features/orders.js?v=20261202_v18';
 import { loadCustomers, loadSuppliers, openCustomerHistory, openEditCustomerModal, deleteCustomer, openEditSupplierModal, deleteSupplier, setupPartnerEvents } from './js/modules/features/partners.js';
 import { loadUsers, toggleUserRole, deleteUserAccount, setupUserEvents } from './js/modules/features/users.js';
-import { openChatbotPanel, openAiConfigModal, setupChatbotEvents } from './js/modules/features/chat.js?v=20261202_v19';
+import { openChatbotPanel, openAiConfigModal, setupChatbotEvents } from './js/modules/features/chat.js?v=20261202_v20';
 
 if (window.Chart) {
   window.Chart.defaults.font.family = "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";

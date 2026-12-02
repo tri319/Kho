@@ -568,108 +568,147 @@
 
       <!-- ================= 2. VIEW: PRODUCTS ================= -->
       <section class="view-section" id="view-products">
-        <div class="action-bar" style="flex-direction: column; align-items: stretch; gap: 12px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
-            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1;">
-              <div class="search-input-wrapper">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" class="search-input" id="search-product" placeholder="Tìm theo tên sản phẩm hoặc mã SKU...">
-              </div>
-              <select class="form-control" id="filter-product-cat" style="width: 200px;">
-                <option value="ALL">Tất cả danh mục</option>
-              </select>
-              <select class="form-control" id="filter-product-shelf" style="width: 230px;">
-                <option value="ALL">Mọi trạng thái hạn & tồn kho</option>
-                <option value="EXPIRED">🔴 Đã hết hạn</option>
-                <option value="EXPIRING">🟡 Sắp hết hạn (<= 30 ngày)</option>
-                <option value="OLD_STOCK">⚠️ Tồn kho lâu (> 90 ngày)</option>
-                <option value="VERY_OLD_STOCK">🚨 Tồn kho ứ đọng (> 180 ngày)</option>
-                <option value="LOW_STOCK">📉 Sắp hết hàng</option>
-                <option value="OUT_OF_STOCK">⛔ Hết hàng</option>
-              </select>
-              <button type="button" class="btn btn-secondary" id="btn-toggle-custom-product-filter" title="Tùy chỉnh số ngày & chọn lịch">
-                <i class="fa-solid fa-sliders"></i>
-                <span>⚙️ Tùy chỉnh lọc</span>
-              </button>
+        <!-- Top Search & Primary Actions (No separate AI button here) -->
+        <div class="action-bar" style="margin-bottom: 12px;">
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1;">
+            <div class="search-input-wrapper">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" class="search-input" id="search-product" placeholder="Tìm theo tên sản phẩm hoặc mã SKU...">
             </div>
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              <button type="button" class="btn btn-advisor-ai" id="btn-open-product-ai-advisor">
-                <i class="fa-solid fa-wand-magic-sparkles"></i>
-                <span id="btn-open-product-ai-label">✨ Gợi ý AI (0 SP)</span>
-              </button>
-              <button type="button" class="btn btn-secondary" id="btn-export-products-csv">
-                <i class="fa-solid fa-file-csv"></i>
-                <span>Xuất CSV</span>
-              </button>
-              <button class="btn btn-primary" id="btn-add-product">
-                <i class="fa-solid fa-plus"></i>
-                <span>Thêm Sản Phẩm Mới</span>
-              </button>
-            </div>
+            <select class="form-control" id="filter-product-cat" style="width: 210px; height: 38px;">
+              <option value="ALL">Tất cả danh mục</option>
+            </select>
           </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="button" class="btn btn-secondary" id="btn-export-products-csv" style="height: 38px;">
+              <i class="fa-solid fa-file-csv"></i>
+              <span>Xuất CSV</span>
+            </button>
+            <button class="btn btn-primary" id="btn-add-product" style="height: 38px;">
+              <i class="fa-solid fa-plus"></i>
+              <span>Thêm Sản Phẩm Mới</span>
+            </button>
+          </div>
+        </div>
 
-          <!-- Collapsible Custom Filter Panel -->
-          <div id="product-custom-filter-panel" class="custom-filter-panel" style="display: none;">
-            <div class="custom-filter-grid">
-              <div class="custom-filter-block">
-                <label class="form-label" style="margin-bottom: 6px;">Sắp hết hạn trong (&le; số ngày)</label>
-                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                  <input type="number" min="0" class="form-control" id="filter-expiry-days" placeholder="VD: 15" style="width: 90px;">
-                  <button type="button" class="filter-chip" data-expiry-days="3">3d</button>
-                  <button type="button" class="filter-chip" data-expiry-days="7">7d</button>
-                  <button type="button" class="filter-chip" data-expiry-days="15">15d</button>
-                  <button type="button" class="filter-chip" data-expiry-days="30">30d</button>
+        <!-- UNIFIED SMART FILTER & AI STRATEGY BAR -->
+        <div class="unified-filter-ai-card" id="unified-filter-ai-bar">
+          <!-- Tầng 1: Thanh điều kiện lọc (1 hàng ngang trên Desktop) -->
+          <div class="uf-tier1-row">
+            <!-- Cột 1: Loại lọc ngày + Số ngày tự chọn + Chip động -->
+            <div class="uf-col uf-col-mode">
+              <label class="uf-label" for="filter-product-shelf">Trạng thái &amp; Số ngày lọc</label>
+              <div class="uf-inline-group">
+                <select class="form-control uf-control uf-mode-select" id="filter-product-shelf">
+                  <option value="ALL">Tất cả</option>
+                  <option value="EXPIRING">Sắp hết hạn &le; X ngày</option>
+                  <option value="OLD_STOCK">Tồn kho lâu &gt; X ngày</option>
+                  <option value="EXPIRED">Đã quá hạn</option>
+                  <option value="LOW_STOCK">Sắp hết hàng</option>
+                  <option value="OUT_OF_STOCK">Hết hàng</option>
+                </select>
+                <input type="number" min="0" class="form-control uf-control uf-days-input" id="filter-custom-days" placeholder="15" title="Nhập số ngày tùy ý">
+                <div class="uf-chips-wrap" id="uf-dynamic-chips">
+                  <button type="button" class="uf-day-chip" data-days="3">3d</button>
+                  <button type="button" class="uf-day-chip" data-days="7">7d</button>
+                  <button type="button" class="uf-day-chip" data-days="15">15d</button>
+                  <button type="button" class="uf-day-chip" data-days="30">30d</button>
                 </div>
               </div>
+            </div>
 
-              <div class="custom-filter-block">
-                <label class="form-label" style="margin-bottom: 6px;">Tồn kho lâu (&gt; số ngày)</label>
-                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                  <input type="number" min="0" class="form-control" id="filter-stock-age-days" placeholder="VD: 120" style="width: 90px;">
-                  <button type="button" class="filter-chip" data-age-days="60">60d</button>
-                  <button type="button" class="filter-chip" data-age-days="90">90d</button>
-                  <button type="button" class="filter-chip" data-age-days="180">180d</button>
-                </div>
+            <!-- Cột 2: Khoảng ngày chọn lịch (Không bao giờ rớt dòng) -->
+            <div class="uf-col uf-col-dates">
+              <label class="uf-label" for="filter-date-field">Khoảng ngày (Chọn lịch)</label>
+              <div class="uf-date-range-group">
+                <select class="form-control uf-control uf-date-field-select" id="filter-date-field">
+                  <option value="expiry">Hạn dùng</option>
+                  <option value="created">Ngày nhập</option>
+                </select>
+                <input type="date" class="form-control uf-control uf-date-input" id="filter-date-from" title="Từ ngày">
+                <span class="uf-date-arrow">&rarr;</span>
+                <input type="date" class="form-control uf-control uf-date-input" id="filter-date-to" title="Đến ngày">
               </div>
+            </div>
 
-              <div class="custom-filter-block">
-                <label class="form-label" style="margin-bottom: 6px;">Khoảng ngày (Chọn lịch)</label>
-                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                  <select class="form-control" id="filter-date-field" style="width: 155px;">
-                    <option value="expiry">Hạn sử dụng</option>
-                    <option value="created">Ngày nhập / lưu kho</option>
-                  </select>
-                  <input type="date" class="form-control" id="filter-date-from" title="Từ ngày" style="width: 140px;">
-                  <span style="color: var(--text-muted); font-size: 12px;">đến</span>
-                  <input type="date" class="form-control" id="filter-date-to" title="Đến ngày" style="width: 140px;">
-                </div>
-              </div>
-
-              <div class="custom-filter-block">
-                <label class="form-label" style="margin-bottom: 6px;">Sắp xếp ưu tiên</label>
-                <select class="form-control" id="filter-product-sort" style="width: 100%; min-width: 220px;">
+            <!-- Cột 3: Sắp xếp ưu tiên + Nút Đặt lại -->
+            <div class="uf-col uf-col-sort">
+              <label class="uf-label" for="filter-product-sort">Sắp xếp ưu tiên</label>
+              <div class="uf-inline-group">
+                <select class="form-control uf-control uf-sort-select" id="filter-product-sort">
                   <option value="default">Mặc định</option>
-                  <option value="fefo_asc">Ưu tiên xuất FEFO - Hạn gần nhất</option>
+                  <option value="fefo_asc">FEFO - Hạn gần nhất</option>
                   <option value="aging_desc">Tồn lâu nhất</option>
-                  <option value="stock_value_desc">Giá trị vốn tồn cao nhất</option>
+                  <option value="stock_value_desc">Vốn đọng cao nhất</option>
                   <option value="price_asc">Giá bán tăng dần</option>
                   <option value="price_desc">Giá bán giảm dần</option>
                 </select>
+                <button type="button" class="btn btn-secondary uf-control uf-reset-btn" id="btn-reset-product-filters" title="Đặt lại bộ lọc">
+                  <i class="fa-solid fa-rotate-left"></i>
+                  <span>Đặt lại</span>
+                </button>
               </div>
             </div>
           </div>
 
-          <!-- Filter Summary Bar -->
-          <div class="filter-summary-bar" id="product-filter-summary-bar">
-            <div style="display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
-              <span>Đang lọc: <strong id="summary-matched-count">0</strong> sản phẩm</span>
-              <span>Tổng tồn kho: <strong id="summary-total-units">0</strong> đơn vị</span>
-              <span>Tổng giá trị tồn: <strong id="summary-total-value" style="color: var(--solar-gold-deep);">0 ₫</strong></span>
+          <div class="uf-divider"></div>
+
+          <!-- Tầng 2: Trạm AI Chiến Lược Kinh Doanh & Tác Vụ -->
+          <div class="uf-tier2">
+            <!-- Dòng chỉ số trực tiếp + Chip Chiến lược AI -->
+            <div class="uf-tier2-top">
+              <div class="uf-summary-badge" id="uf-summary-badge">
+                <span>Đang lọc: <strong id="summary-matched-count">0</strong> sản phẩm</span>
+                <span class="uf-dot">&bull;</span>
+                <span>Tổng tồn: <strong id="summary-total-units">0</strong></span>
+                <span class="uf-dot">&bull;</span>
+                <span>Vốn tồn: <strong id="summary-total-value">0 ₫</strong></span>
+              </div>
+
+              <div class="uf-ai-task-chips" id="uf-ai-task-chips">
+                <button type="button" class="uf-task-chip active" data-task="business_clearance" title="Bấm đúp để phân tích ngay">📈 Chiến lược xả tồn &amp; Giảm giá</button>
+                <button type="button" class="uf-task-chip" data-task="combo_bundling" title="Bấm đúp để phân tích ngay">🎁 Ghép Combo bán kèm</button>
+                <button type="button" class="uf-task-chip" data-task="marketing_campaign" title="Bấm đúp để phân tích ngay">📣 Viết bài Sale / Zalo</button>
+                <button type="button" class="uf-task-chip" data-task="inventory_capital" title="Bấm đúp để phân tích ngay">💰 Tối ưu vốn &amp; Nhập hàng</button>
+                <button type="button" class="uf-task-chip" data-task="warehouse_tasks" title="Bấm đúp để phân tích ngay">✅ Việc cần làm tại kho</button>
+                <button type="button" class="uf-task-chip" data-task="custom_task" title="Bấm đúp để phân tích ngay">✍️ Tự nhập yêu cầu</button>
+              </div>
             </div>
-            <button type="button" class="btn btn-secondary" id="btn-reset-product-filters" style="padding: 6px 12px; font-size: 12px;">
-              <i class="fa-solid fa-rotate-left"></i>
-              <span>Đặt lại bộ lọc</span>
-            </button>
+
+            <!-- Dòng điều khiển thực thi (38px) -->
+            <div class="uf-tier2-exec">
+              <input type="text" class="form-control uf-control uf-ai-input" id="uf-ai-custom-prompt" placeholder="Nhập yêu cầu riêng cho nhóm sản phẩm đang lọc (VD: Xả trong 5 ngày, giữ biên lãi ≥ 10%, gợi ý quà tặng kèm)...">
+              <button type="button" class="btn btn-secondary uf-control uf-api-btn" id="btn-uf-open-ai-config" title="Cấu hình Provider / Model / API Key">
+                <i class="fa-solid fa-key"></i>
+                <span>🔑 Cấu hình API AI</span>
+              </button>
+              <button type="button" class="btn uf-control uf-run-ai-btn" id="btn-uf-run-ai">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span id="btn-uf-run-ai-label">✨ AI Phân tích (0 SP)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Tầng 3: Inline Expandable AI Result Panel -->
+          <div class="uf-ai-result-panel" id="uf-ai-result-panel" style="display: none;">
+            <div id="uf-ai-loading" class="uf-ai-loading" style="display: none;">
+              <div class="uf-shimmer-line" style="width: 65%;"></div>
+              <div class="uf-shimmer-line" style="width: 92%;"></div>
+              <div class="uf-shimmer-line" style="width: 80%;"></div>
+            </div>
+            <div id="uf-ai-body" style="display: none;">
+              <div id="uf-ai-notice" class="advisor-notice-banner" style="display: none; margin-bottom: 10px;"></div>
+              <div class="uf-ai-result-toolbar">
+                <div class="uf-ai-meta" id="uf-ai-meta">Model: --</div>
+                <div class="uf-ai-tools">
+                  <button type="button" class="uf-tool-btn" id="btn-uf-ai-copy">📋 Sao chép</button>
+                  <button type="button" class="uf-tool-btn" id="btn-uf-ai-download">⬇️ Tải .md</button>
+                  <button type="button" class="uf-tool-btn uf-tool-btn-dark" id="btn-uf-ai-to-chat">💬 Chuyển sang Chat</button>
+                  <button type="button" class="uf-tool-btn" id="btn-uf-ai-collapse">▲ Thu gọn</button>
+                </div>
+              </div>
+              <div class="uf-ai-result-content" id="uf-ai-result-content"></div>
+            </div>
           </div>
         </div>
 
@@ -1966,100 +2005,10 @@
   </div>
 </div>
 
-<!-- ================= MODAL: PRODUCT AI STRATEGY ADVISOR ================= -->
-<div class="modal-overlay" id="modal-product-ai-advisor">
-  <div class="modal-content advisor-modal-content">
-    <div class="modal-header">
-      <div>
-        <h3 class="modal-title" style="display: flex; align-items: center; gap: 8px;">
-          <span class="advisor-sparkle-badge"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-          Cố vấn Chiến lược &amp; Vận hành AI
-        </h3>
-        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Phân tích trực tiếp tập sản phẩm đang lọc từ SQL Server KhoXR</div>
-      </div>
-      <button class="modal-close-btn" onclick="closeModal('modal-product-ai-advisor')">&times;</button>
-    </div>
-
-    <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
-      <!-- Summary strip -->
-      <div class="advisor-summary-strip" id="advisor-summary-strip">
-        <div><span>Số mã phân tích:</span> <strong id="advisor-sum-count">0 SP</strong></div>
-        <div><span>Tổng vốn tồn:</span> <strong id="advisor-sum-cost">0 ₫</strong></div>
-        <div style="flex-basis: 100%; font-size: 12px; color: var(--text-secondary);">
-          <span>Điều kiện lọc:</span> <strong id="advisor-sum-filter">Tất cả sản phẩm</strong>
-        </div>
-      </div>
-
-      <!-- 6 Task Mode Cards -->
-      <div>
-        <div class="form-label" style="margin-bottom: 8px;">Chọn chế độ phân tích chiến lược</div>
-        <div class="advisor-task-grid" id="advisor-task-grid">
-          <button type="button" class="advisor-task-card active" data-task="business_clearance">
-            <span>📈 Chiến lược kinh doanh &amp; Xả tồn</span>
-          </button>
-          <button type="button" class="advisor-task-card" data-task="combo_bundling">
-            <span>🎁 Ghép Combo bán kèm</span>
-          </button>
-          <button type="button" class="advisor-task-card" data-task="marketing_campaign">
-            <span>📣 Viết bài Quảng cáo / Flash Sale</span>
-          </button>
-          <button type="button" class="advisor-task-card" data-task="inventory_capital">
-            <span>💰 Tối ưu nhập hàng &amp; Vốn</span>
-          </button>
-          <button type="button" class="advisor-task-card" data-task="warehouse_tasks">
-            <span>✅ Việc cần làm tại kho</span>
-          </button>
-          <button type="button" class="advisor-task-card" data-task="custom_task">
-            <span>✍️ Yêu cầu tùy chỉnh</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Custom prompt input -->
-      <div class="form-group" style="margin-bottom: 0;">
-        <label class="form-label" for="advisor-custom-prompt">Ghi chú / Yêu cầu riêng cho AI (tùy chọn)</label>
-        <textarea class="form-control" id="advisor-custom-prompt" rows="2" placeholder="VD: Ưu tiên giữ biên lợi nhuận tối thiểu 10% hoặc Soạn chương trình xả cuối tuần..."></textarea>
-      </div>
-
-      <!-- Action bar -->
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <button type="button" class="btn btn-secondary" id="btn-advisor-open-config" style="font-size: 12.5px;">
-          <i class="fa-solid fa-key"></i>
-          <span>Cấu hình AI API Key</span>
-        </button>
-        <button type="button" class="btn btn-primary" id="btn-run-product-advisor">
-          <i class="fa-solid fa-sparkles"></i>
-          <span>Phân tích với AI</span>
-        </button>
-      </div>
-
-      <!-- Result box -->
-      <div id="advisor-result-box" class="advisor-result-box" style="display: none;">
-        <div id="advisor-notice-banner" class="advisor-notice-banner" style="display: none;"></div>
-        <div class="advisor-result-header">
-          <span id="advisor-model-meta" style="font-size: 11.5px; font-weight: 700; color: var(--text-muted);">Model: --</span>
-          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary" id="btn-advisor-copy" style="padding: 5px 10px; font-size: 12px;">
-              <i class="fa-regular fa-copy"></i> Sao chép nội dung
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-advisor-download-md" style="padding: 5px 10px; font-size: 12px;">
-              <i class="fa-solid fa-download"></i> Tải kế hoạch (.md)
-            </button>
-            <button type="button" class="btn btn-primary" id="btn-advisor-continue-chat" style="padding: 5px 10px; font-size: 12px;">
-              <i class="fa-solid fa-comments"></i> Hỏi tiếp trong Trợ lý AI
-            </button>
-          </div>
-        </div>
-        <div id="advisor-result-content" class="advisor-result-content"></div>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- Toast Container -->
 <div id="toast-container"></div>
 
 <!-- Application Logic -->
-<script type="module" src="app.js?v=20261202_v19"></script>
+<script type="module" src="app.js?v=20261202_v20"></script>
 </body>
 </html>

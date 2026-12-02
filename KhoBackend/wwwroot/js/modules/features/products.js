@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { formatCurrency, getProductImageUrl, downloadCsvFile, debounce, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal, syncDrawerBadges } from '../core/ui.js';
 import { loadDashboard } from './dashboard.js';
-import { openProductAiAdvisorModal } from './chat.js?v=20261202_v19';
+import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261202_v20';
 
 let currentFilteredProducts = [];
 let currentFilterSummary = 'Tất cả sản phẩm';
@@ -464,15 +464,14 @@ export function applyProductFilters() {
   const q = (document.getElementById('search-product')?.value || '').toLowerCase().trim();
   const cat = document.getElementById('filter-product-cat')?.value || 'ALL';
   const shelf = document.getElementById('filter-product-shelf')?.value || 'ALL';
-  const expDaysRaw = document.getElementById('filter-expiry-days')?.value ?? '';
-  const ageDaysRaw = document.getElementById('filter-stock-age-days')?.value ?? '';
+  const customDaysRaw = document.getElementById('filter-custom-days')?.value ?? '';
   const dateField = document.getElementById('filter-date-field')?.value || 'expiry';
   const dateFromStr = document.getElementById('filter-date-from')?.value || '';
   const dateToStr = document.getElementById('filter-date-to')?.value || '';
   const sortBy = document.getElementById('filter-product-sort')?.value || 'default';
 
-  const expDays = expDaysRaw !== '' ? Math.max(0, parseInt(expDaysRaw, 10)) : null;
-  const ageDays = ageDaysRaw !== '' ? Math.max(0, parseInt(ageDaysRaw, 10)) : null;
+  const customDays = customDaysRaw !== '' ? Math.max(0, parseInt(customDaysRaw, 10)) : null;
+  const hasCustomDays = customDays !== null && !Number.isNaN(customDays);
   const dateFrom = dateFromStr ? new Date(`${dateFromStr}T00:00:00`) : null;
   const dateTo = dateToStr ? new Date(`${dateToStr}T23:59:59`) : null;
 
@@ -488,23 +487,20 @@ export function applyProductFilters() {
     if (shelf === 'EXPIRED') {
       matchShelf = !!(p.expiryDate && new Date(p.expiryDate) < today);
     } else if (shelf === 'EXPIRING') {
+      const limitDays = hasCustomDays ? customDays : 30;
       if (p.expiryDate) {
-        const diff = (new Date(p.expiryDate) - today) / (1000 * 60 * 60 * 24);
-        matchShelf = diff >= 0 && diff <= 30;
+        const exp = new Date(p.expiryDate);
+        exp.setHours(0, 0, 0, 0);
+        const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+        matchShelf = diff >= 0 && diff <= limitDays;
       } else {
         matchShelf = false;
       }
     } else if (shelf === 'OLD_STOCK') {
+      const minAgeDays = hasCustomDays ? customDays : 90;
       if (!p.expiryDate && p.createdAt) {
-        const days = (now - new Date(p.createdAt)) / (1000 * 60 * 60 * 24);
-        matchShelf = days > 90;
-      } else {
-        matchShelf = false;
-      }
-    } else if (shelf === 'VERY_OLD_STOCK') {
-      if (!p.expiryDate && p.createdAt) {
-        const days = (now - new Date(p.createdAt)) / (1000 * 60 * 60 * 24);
-        matchShelf = days > 180;
+        const days = Math.floor((now - new Date(p.createdAt)) / (1000 * 60 * 60 * 24));
+        matchShelf = days > minAgeDays;
       } else {
         matchShelf = false;
       }
@@ -512,28 +508,6 @@ export function applyProductFilters() {
       matchShelf = (p.stockQuantity || 0) > 0 && (p.stockQuantity || 0) <= (p.minStockLevel || 0);
     } else if (shelf === 'OUT_OF_STOCK') {
       matchShelf = (p.stockQuantity || 0) <= 0;
-    }
-
-    let matchCustomExp = true;
-    if (expDays !== null && !Number.isNaN(expDays)) {
-      if (p.expiryDate) {
-        const exp = new Date(p.expiryDate);
-        exp.setHours(0, 0, 0, 0);
-        const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
-        matchCustomExp = diff >= 0 && diff <= expDays;
-      } else {
-        matchCustomExp = false;
-      }
-    }
-
-    let matchCustomAge = true;
-    if (ageDays !== null && !Number.isNaN(ageDays)) {
-      if (!p.expiryDate && p.createdAt) {
-        const days = Math.floor((now - new Date(p.createdAt)) / (1000 * 60 * 60 * 24));
-        matchCustomAge = days > ageDays;
-      } else {
-        matchCustomAge = false;
-      }
     }
 
     let matchDateRange = true;
@@ -548,7 +522,7 @@ export function applyProductFilters() {
       }
     }
 
-    return matchQ && matchCat && matchShelf && matchCustomExp && matchCustomAge && matchDateRange;
+    return matchQ && matchCat && matchShelf && matchDateRange;
   });
 
   if (sortBy === 'fefo_asc') {
@@ -570,18 +544,18 @@ export function applyProductFilters() {
 
   currentFilteredProducts = filtered;
 
-  // Update summary bar & AI button label
+  // Update summary badge & AI Run button label
   const totalUnits = filtered.reduce((sum, p) => sum + (p.stockQuantity || 0), 0);
   const totalValue = filtered.reduce((sum, p) => sum + ((p.costPrice || 0) * (p.stockQuantity || 0)), 0);
   const countEl = document.getElementById('summary-matched-count');
   const unitsEl = document.getElementById('summary-total-units');
   const valEl = document.getElementById('summary-total-value');
-  const aiLabelEl = document.getElementById('btn-open-product-ai-label');
+  const aiRunLabelEl = document.getElementById('btn-uf-run-ai-label');
 
   if (countEl) countEl.textContent = filtered.length;
   if (unitsEl) unitsEl.textContent = new Intl.NumberFormat('vi-VN').format(totalUnits);
   if (valEl) valEl.textContent = formatCurrency(totalValue);
-  if (aiLabelEl) aiLabelEl.textContent = `✨ Gợi ý AI (${filtered.length} SP)`;
+  if (aiRunLabelEl) aiRunLabelEl.textContent = `✨ AI Phân tích (${filtered.length} SP)`;
 
   // Build readable summary text for AI Advisor
   const summaryParts = [];
@@ -590,13 +564,15 @@ export function applyProductFilters() {
     const catObj = (state.categories || []).find(c => c.id == cat);
     if (catObj) summaryParts.push(`Danh mục ${catObj.name}`);
   }
-  if (shelf !== 'ALL') {
+  if (shelf === 'EXPIRING') {
+    summaryParts.push(`Sắp hết hạn ≤ ${hasCustomDays ? customDays : 30} ngày`);
+  } else if (shelf === 'OLD_STOCK') {
+    summaryParts.push(`Tồn kho lâu > ${hasCustomDays ? customDays : 90} ngày`);
+  } else if (shelf !== 'ALL') {
     const shelfSelect = document.getElementById('filter-product-shelf');
     const selectedText = shelfSelect?.options[shelfSelect.selectedIndex]?.text || shelf;
     summaryParts.push(selectedText);
   }
-  if (expDays !== null && !Number.isNaN(expDays)) summaryParts.push(`Sắp hết hạn <= ${expDays} ngày`);
-  if (ageDays !== null && !Number.isNaN(ageDays)) summaryParts.push(`Tồn kho > ${ageDays} ngày`);
   if (dateFromStr || dateToStr) {
     const fieldLabel = dateField === 'expiry' ? 'HSD' : 'Ngày nhập';
     summaryParts.push(`${fieldLabel}: ${dateFromStr || '...'} → ${dateToStr || '...'}`);
@@ -671,46 +647,60 @@ export function setupProductAndCategoryEvents() {
     }
   });
 
+  function renderDynamicDayChips() {
+    const shelf = document.getElementById('filter-product-shelf')?.value || 'ALL';
+    const chipsWrap = document.getElementById('uf-dynamic-chips');
+    const daysInput = document.getElementById('filter-custom-days');
+    if (!chipsWrap) return;
+
+    const presets = shelf === 'OLD_STOCK' ? [60, 90, 180] : [3, 7, 15, 30];
+    const currentVal = daysInput?.value ? parseInt(daysInput.value, 10) : null;
+    if (daysInput) {
+      daysInput.placeholder = shelf === 'OLD_STOCK' ? '90' : '15';
+    }
+
+    chipsWrap.innerHTML = presets.map(d =>
+      `<button type="button" class="uf-day-chip${currentVal === d ? ' active' : ''}" data-days="${d}">${d}d</button>`
+    ).join('');
+
+    chipsWrap.querySelectorAll('.uf-day-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const d = chip.getAttribute('data-days');
+        const shelfEl = document.getElementById('filter-product-shelf');
+        if (shelfEl && shelfEl.value !== 'EXPIRING' && shelfEl.value !== 'OLD_STOCK') {
+          shelfEl.value = parseInt(d, 10) >= 60 ? 'OLD_STOCK' : 'EXPIRING';
+        }
+        if (daysInput) daysInput.value = d;
+        renderDynamicDayChips();
+        applyProductFilters();
+      });
+    });
+  }
+
   document.getElementById('search-product')?.addEventListener('input', debounce(applyProductFilters, 150));
   document.getElementById('filter-product-cat')?.addEventListener('change', applyProductFilters);
-  document.getElementById('filter-product-shelf')?.addEventListener('change', applyProductFilters);
-  document.getElementById('filter-expiry-days')?.addEventListener('input', debounce(applyProductFilters, 150));
-  document.getElementById('filter-stock-age-days')?.addEventListener('input', debounce(applyProductFilters, 150));
+  document.getElementById('filter-product-shelf')?.addEventListener('change', () => {
+    renderDynamicDayChips();
+    applyProductFilters();
+  });
+  document.getElementById('filter-custom-days')?.addEventListener('input', debounce(() => {
+    const daysVal = document.getElementById('filter-custom-days')?.value ?? '';
+    const shelfEl = document.getElementById('filter-product-shelf');
+    if (daysVal !== '' && shelfEl && shelfEl.value !== 'EXPIRING' && shelfEl.value !== 'OLD_STOCK') {
+      shelfEl.value = 'EXPIRING';
+    }
+    renderDynamicDayChips();
+    applyProductFilters();
+  }, 150));
   document.getElementById('filter-date-field')?.addEventListener('change', applyProductFilters);
   document.getElementById('filter-date-from')?.addEventListener('change', applyProductFilters);
   document.getElementById('filter-date-to')?.addEventListener('change', applyProductFilters);
   document.getElementById('filter-product-sort')?.addEventListener('change', applyProductFilters);
 
-  document.getElementById('btn-toggle-custom-product-filter')?.addEventListener('click', () => {
-    const panel = document.getElementById('product-custom-filter-panel');
-    if (panel) {
-      panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-    }
-  });
-
-  document.querySelectorAll('.filter-chip[data-expiry-days]').forEach(chip => {
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('.filter-chip[data-expiry-days]').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      const input = document.getElementById('filter-expiry-days');
-      if (input) input.value = chip.getAttribute('data-expiry-days');
-      applyProductFilters();
-    });
-  });
-
-  document.querySelectorAll('.filter-chip[data-age-days]').forEach(chip => {
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('.filter-chip[data-age-days]').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      const input = document.getElementById('filter-stock-age-days');
-      if (input) input.value = chip.getAttribute('data-age-days');
-      applyProductFilters();
-    });
-  });
+  renderDynamicDayChips();
 
   document.getElementById('btn-reset-product-filters')?.addEventListener('click', () => {
-    const ids = ['search-product', 'filter-expiry-days', 'filter-stock-age-days', 'filter-date-from', 'filter-date-to'];
-    ids.forEach(id => {
+    ['search-product', 'filter-custom-days', 'filter-date-from', 'filter-date-to'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
@@ -720,12 +710,22 @@ export function setupProductAndCategoryEvents() {
     if (shelfEl) shelfEl.value = 'ALL';
     const sortEl = document.getElementById('filter-product-sort');
     if (sortEl) sortEl.value = 'default';
-    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    renderDynamicDayChips();
     applyProductFilters();
   });
 
-  document.getElementById('btn-open-product-ai-advisor')?.addEventListener('click', () => {
-    openProductAiAdvisorModal(currentFilteredProducts, currentFilterSummary);
+  document.querySelectorAll('#uf-ai-task-chips .uf-task-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      setAdvisorTaskType(chip.getAttribute('data-task'));
+    });
+    chip.addEventListener('dblclick', () => {
+      setAdvisorTaskType(chip.getAttribute('data-task'));
+      runInlineProductAiAdvisor(currentFilteredProducts, currentFilterSummary);
+    });
+  });
+
+  document.getElementById('btn-uf-run-ai')?.addEventListener('click', () => {
+    runInlineProductAiAdvisor(currentFilteredProducts, currentFilterSummary);
   });
 
   document.getElementById('btn-add-product')?.addEventListener('click', openAddProductModal);

@@ -56,7 +56,7 @@ let advisorContext = {
   lastAdviceText: ''
 };
 
-export function openProductAiAdvisorModal(filteredProducts, filterSummary) {
+export async function runInlineProductAiAdvisor(filteredProducts, filterSummary) {
   const list = Array.isArray(filteredProducts) ? filteredProducts : [];
   if (!list.length) {
     showToast('Không có sản phẩm nào trong bộ lọc hiện tại để phân tích!', 'warning');
@@ -67,42 +67,21 @@ export function openProductAiAdvisorModal(filteredProducts, filterSummary) {
   advisorContext.filterSummary = filterSummary || 'Tập sản phẩm đang lọc';
   advisorContext.lastAdviceText = '';
 
-  const totalCost = list.reduce((sum, p) => sum + ((p.costPrice || 0) * (p.stockQuantity || 0)), 0);
-  document.getElementById('advisor-sum-count').textContent = `${list.length} sản phẩm`;
-  document.getElementById('advisor-sum-cost').textContent = formatCurrency(totalCost);
-  document.getElementById('advisor-sum-filter').textContent = advisorContext.filterSummary;
+  const runBtn = document.getElementById('btn-uf-run-ai');
+  const runLabel = document.getElementById('btn-uf-run-ai-label');
+  const panel = document.getElementById('uf-ai-result-panel');
+  const loadingEl = document.getElementById('uf-ai-loading');
+  const bodyEl = document.getElementById('uf-ai-body');
+  const contentEl = document.getElementById('uf-ai-result-content');
+  const metaEl = document.getElementById('uf-ai-meta');
+  const noticeEl = document.getElementById('uf-ai-notice');
+  const customPrompt = document.getElementById('uf-ai-custom-prompt')?.value.trim() || null;
 
-  const resultBox = document.getElementById('advisor-result-box');
-  if (resultBox) resultBox.style.display = 'none';
-  const noticeEl = document.getElementById('advisor-notice-banner');
-  if (noticeEl) noticeEl.style.display = 'none';
-
-  const cfgBtn = document.getElementById('btn-advisor-open-config');
-  if (cfgBtn) {
-    const isAdmin = state.user?.role === 'Admin';
-    cfgBtn.style.display = isAdmin ? 'inline-flex' : 'none';
-  }
-
-  openModal('modal-product-ai-advisor');
-}
-
-async function runProductAiAdvisor() {
-  if (!advisorContext.productIds.length) {
-    showToast('Chưa có sản phẩm để phân tích.', 'warning');
-    return;
-  }
-
-  const runBtn = document.getElementById('btn-run-product-advisor');
-  const resultBox = document.getElementById('advisor-result-box');
-  const contentEl = document.getElementById('advisor-result-content');
-  const metaEl = document.getElementById('advisor-model-meta');
-  const noticeEl = document.getElementById('advisor-notice-banner');
-  const customPrompt = document.getElementById('advisor-custom-prompt')?.value.trim() || null;
-
-  if (runBtn) {
-    runBtn.disabled = true;
-    runBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Đang phân tích...</span>';
-  }
+  if (panel) panel.style.display = 'block';
+  if (loadingEl) loadingEl.style.display = 'flex';
+  if (bodyEl) bodyEl.style.display = 'none';
+  if (runBtn) runBtn.disabled = true;
+  if (runLabel) runLabel.textContent = 'Đang phân tích...';
 
   try {
     const res = await api('/api/chat/product-advisor', 'POST', {
@@ -113,10 +92,11 @@ async function runProductAiAdvisor() {
     });
 
     advisorContext.lastAdviceText = res.advice || '';
-    if (resultBox) resultBox.style.display = 'flex';
+    if (loadingEl) loadingEl.style.display = 'none';
+    if (bodyEl) bodyEl.style.display = 'block';
     if (contentEl) contentEl.innerHTML = formatAdvisorMarkdownHtml(advisorContext.lastAdviceText);
     if (metaEl) {
-      metaEl.textContent = `Model: ${res.modelUsed || 'AI'} • Đã phân tích ${res.summary?.totalMatchedProducts || advisorContext.productIds.length} SP`;
+      metaEl.textContent = `Model: ${res.modelUsed || 'AI'} • ${res.summary?.totalMatchedProducts || advisorContext.productIds.length} SP • ${advisorContext.filterSummary}`;
     }
     if (noticeEl) {
       if (res.notice) {
@@ -127,13 +107,20 @@ async function runProductAiAdvisor() {
       }
     }
   } catch (err) {
+    if (loadingEl) loadingEl.style.display = 'none';
+    if (panel) panel.style.display = 'none';
     showToast(`Lỗi phân tích AI: ${err.message}`, 'error');
   } finally {
-    if (runBtn) {
-      runBtn.disabled = false;
-      runBtn.innerHTML = '<i class="fa-solid fa-sparkles"></i><span>Phân tích với AI</span>';
-    }
+    if (runBtn) runBtn.disabled = false;
+    if (runLabel) runLabel.textContent = `✨ AI Phân tích (${advisorContext.productIds.length} SP)`;
   }
+}
+
+export function setAdvisorTaskType(taskType) {
+  advisorContext.taskType = taskType || 'business_clearance';
+  document.querySelectorAll('#uf-ai-task-chips .uf-task-chip').forEach(chip => {
+    chip.classList.toggle('active', chip.getAttribute('data-task') === advisorContext.taskType);
+  });
 }
 
 function appendChatMessage(role, text, metaText = '') {
@@ -404,22 +391,15 @@ export function setupChatbotEvents() {
     }
   });
 
-  // Product AI Strategy Advisor modal events
-  document.querySelectorAll('#advisor-task-grid .advisor-task-card').forEach(card => {
-    card.addEventListener('click', () => {
-      document.querySelectorAll('#advisor-task-grid .advisor-task-card').forEach(c => c.classList.remove('active'));
-      card.classList.add('active');
-      advisorContext.taskType = card.getAttribute('data-task') || 'business_clearance';
-    });
+  // Inline Unified AI Strategy Bar toolbar events
+  document.getElementById('btn-uf-open-ai-config')?.addEventListener('click', openAiConfigModal);
+
+  document.getElementById('btn-uf-ai-collapse')?.addEventListener('click', () => {
+    const panel = document.getElementById('uf-ai-result-panel');
+    if (panel) panel.style.display = 'none';
   });
 
-  document.getElementById('btn-run-product-advisor')?.addEventListener('click', runProductAiAdvisor);
-  document.getElementById('btn-advisor-open-config')?.addEventListener('click', () => {
-    closeModal('modal-product-ai-advisor');
-    openAiConfigModal();
-  });
-
-  document.getElementById('btn-advisor-copy')?.addEventListener('click', async () => {
+  document.getElementById('btn-uf-ai-copy')?.addEventListener('click', async () => {
     if (!advisorContext.lastAdviceText) return;
     try {
       await navigator.clipboard.writeText(advisorContext.lastAdviceText);
@@ -429,7 +409,7 @@ export function setupChatbotEvents() {
     }
   });
 
-  document.getElementById('btn-advisor-download-md')?.addEventListener('click', () => {
+  document.getElementById('btn-uf-ai-download')?.addEventListener('click', () => {
     if (!advisorContext.lastAdviceText) return;
     const blob = new Blob([advisorContext.lastAdviceText], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -443,13 +423,12 @@ export function setupChatbotEvents() {
     showToast('Đã tải xuống file kế hoạch (.md)!', 'success');
   });
 
-  document.getElementById('btn-advisor-continue-chat')?.addEventListener('click', () => {
+  document.getElementById('btn-uf-ai-to-chat')?.addEventListener('click', () => {
     if (!advisorContext.lastAdviceText) return;
-    closeModal('modal-product-ai-advisor');
     openChatbotPanel();
-    const summaryIntro = `Ngữ cảnh từ Cố vấn Chiến lược (${advisorContext.filterSummary}, ${advisorContext.productIds.length} SP)`;
+    const summaryIntro = `Ngữ cảnh từ Trạm AI (${advisorContext.filterSummary}, ${advisorContext.productIds.length} SP)`;
     chatState.history.push({ role: 'user', text: summaryIntro });
     chatState.history.push({ role: 'model', text: advisorContext.lastAdviceText });
-    appendChatMessage('bot', `Đã nạp kế hoạch phân tích **${advisorContext.productIds.length} sản phẩm** (${advisorContext.filterSummary}). Bạn muốn hỏi sâu thêm điểm nào?`, 'Từ Cố vấn Chiến lược AI');
+    appendChatMessage('bot', `Đã nạp kế hoạch phân tích **${advisorContext.productIds.length} sản phẩm** (${advisorContext.filterSummary}). Bạn muốn hỏi sâu thêm điểm nào?`, 'Từ Trạm AI Chiến Lược');
   });
 }
