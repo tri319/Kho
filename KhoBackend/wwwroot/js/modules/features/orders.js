@@ -398,7 +398,7 @@ function printOrderInvoice(orderId) {
           <div style="font-size: 12px; color: #555;">Mã số thuế: 0314988721</div>
         </div>
         <div style="text-align: right;">
-          <h2 style="font-size: 20px; font-weight: 800; color: #B45309; margin: 0;">HÓA ĐƠN BÁN HÀNG</h2>
+          <h2 style="font-size: 20px; font-weight: 800; color: #111; margin: 0;">HÓA ĐƠN BÁN HÀNG</h2>
           <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">Mã số: #HD-${order.id}</div>
           <div style="font-size: 12px; color: #555; margin-top: 2px;">Ngày: ${formatDate(order.orderDate)}</div>
           <div style="font-size: 12px; margin-top: 4px;"><span style="display: inline-block; padding: 2px 8px; border-radius: 4px; background: #EEE; font-weight: 700;">${order.status}</span></div>
@@ -442,11 +442,11 @@ function printOrderInvoice(orderId) {
             <span>Tổng cộng tiền hàng:</span>
             <strong style="font-size: 16px;">${formatCurrency(order.totalAmount)}</strong>
           </div>
-          <div style="display: flex; justify-content: space-between; font-size: 13px; color: #15803D; margin-bottom: 8px;">
+          <div style="display: flex; justify-content: space-between; font-size: 13px; color: #111; margin-bottom: 8px;">
             <span>Tiền đã thanh toán:</span>
             <strong style="font-size: 15px;">${formatCurrency(paid)}</strong>
           </div>
-          <div style="display: flex; justify-content: space-between; font-size: 14px; color: #B45309; border-top: 1px dashed #CCC; padding-top: 8px;">
+          <div style="display: flex; justify-content: space-between; font-size: 14px; color: #111; border-top: 1px dashed #CCC; padding-top: 8px;">
             <span>Còn nợ lại:</span>
             <strong style="font-size: 16px;">${formatCurrency(debt)}</strong>
           </div>

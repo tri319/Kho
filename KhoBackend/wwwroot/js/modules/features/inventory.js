@@ -333,10 +333,10 @@ function buildVoucherTemplateHtml(v) {
 
   return `
     <div style="font-family: 'Times New Roman', 'Be Vietnam Pro', serif; color: #111; background: #FFF; padding: 24px 28px; max-width: 840px; margin: 0 auto; border: 1px solid #E5E7EB;">
-      <div style="display: grid; grid-template-columns: 1.25fr 1.5fr 0.9fr; align-items: flex-start; gap: 12px; padding-bottom: 10px; border-bottom: 1.5px dotted #666;">
+      <div style="display: grid; grid-template-columns: 1.45fr 1.35fr 0.85fr; align-items: flex-start; gap: 12px; padding-bottom: 10px; border-bottom: 1.5px dotted #666;">
         <div style="font-size: 12px; line-height: 1.45;">
           <div style="font-size: 14px; font-weight: 800; text-transform: uppercase;">KHO HÀNG THÔNG MINH KHO-PRO</div>
-          <div>Địa chỉ: 720A Điện Biên Phủ, TP. Hồ Chí Minh</div>
+          <div style="white-space: nowrap;">Địa chỉ: 720A Điện Biên Phủ, TP. Hồ Chí Minh</div>
           <div>Điện thoại: 028.3899.6831</div>
           <div style="font-weight: 700;">Hotline: 0909 123 456</div>
         </div>
@@ -348,7 +348,7 @@ function buildVoucherTemplateHtml(v) {
         </div>
         <div style="text-align: right; padding-top: 6px; font-size: 15px;">
           <span style="font-weight: 700;">Số: </span>
-          <span style="color: #D92D20; font-weight: 800; font-family: monospace; font-size: 19px;">${escapeHtml(vNum)}</span>
+          <span style="color: #111; font-weight: 800; font-family: monospace; font-size: 19px;">${escapeHtml(vNum)}</span>
         </div>
       </div>
 
@@ -383,7 +383,7 @@ function buildVoucherTemplateHtml(v) {
             <td style="border-right: 1px solid #333; padding: 8px 4px;"></td>
             <td style="text-align: center; border-right: 1px solid #333; padding: 8px 4px; font-size: 14px;">${v.totalQuantity}</td>
             <td style="border-right: 1px solid #333; padding: 8px 6px;"></td>
-            <td style="text-align: right; border-right: 1px solid #333; padding: 8px 8px; color: #D92D20; font-size: 14px;">${new Intl.NumberFormat('vi-VN').format(v.totalAmount || 0)}</td>
+            <td style="text-align: right; border-right: 1px solid #333; padding: 8px 8px; color: #111; font-size: 14px;">${new Intl.NumberFormat('vi-VN').format(v.totalAmount || 0)}</td>
             <td style="padding: 8px 6px;"></td>
           </tr>
         </tbody>
