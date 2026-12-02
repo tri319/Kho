@@ -48,6 +48,11 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<LoginResponseDto>.Fail(400, "Email hoặc mật khẩu không chính xác.");
             }
 
+            if (!user.IsActive)
+            {
+                return ServiceResult<LoginResponseDto>.Fail(403, "Tài khoản này đã bị vô hiệu hóa bởi Quản trị viên.");
+            }
+
             return ServiceResult<LoginResponseDto>.Ok(new LoginResponseDto
             {
                 Token = GenerateJwtToken(user),
@@ -148,6 +153,11 @@ namespace KhoBackend.Services.Implementations
                     {
                         await _context.SaveChangesAsync();
                     }
+                }
+
+                if (!user.IsActive)
+                {
+                    return ServiceResult<LoginResponseDto>.Fail(403, "Tài khoản này đã bị vô hiệu hóa bởi Quản trị viên.");
                 }
 
                 return ServiceResult<LoginResponseDto>.Ok(new LoginResponseDto

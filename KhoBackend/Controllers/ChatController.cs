@@ -3,6 +3,7 @@ using KhoBackend.Services.Implementations.Copilot;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KhoBackend.Controllers
 {
@@ -36,6 +37,7 @@ namespace KhoBackend.Controllers
         }
 
         [Authorize(Roles = "Admin")]
+        [EnableRateLimiting("ai_quota")]
         [HttpPost("TestConnection")]
         public async Task<IActionResult> TestConnection([FromBody] TestAiConnectionRequestDto? request)
         {
@@ -47,6 +49,7 @@ namespace KhoBackend.Controllers
             return Ok(result.Data);
         }
 
+        [EnableRateLimiting("ai_quota")]
         [HttpPost("Ask")]
         public async Task<IActionResult> Ask([FromBody] ChatAskRequestDto request)
         {
@@ -55,6 +58,7 @@ namespace KhoBackend.Controllers
             return FromServiceResult(await _aiChatService.AskAsync(request, actorLabel, User.IsInRole("Admin")));
         }
 
+        [EnableRateLimiting("ai_quota")]
         [HttpPost("product-advisor")]
         public async Task<IActionResult> ProductAdvisor([FromBody] ProductAiAdvisorRequestDto request)
         {
@@ -63,24 +67,28 @@ namespace KhoBackend.Controllers
             return FromServiceResult(await _aiChatService.AdviseProductsAsync(request, actorLabel, User.IsInRole("Admin")));
         }
 
+        [EnableRateLimiting("ai_quota")]
         [HttpPost("copilot")]
         public async Task<IActionResult> Copilot([FromBody] ModuleCopilotRequestDto request)
         {
             return FromServiceResult(await _aiCopilotService.AnalyzeModuleAsync(request, User));
         }
 
+        [EnableRateLimiting("ai_quota")]
         [HttpPost("autofill-product")]
         public async Task<IActionResult> AutoFillProduct([FromBody] ProductAutoFillRequestDto request)
         {
             return FromServiceResult(await _aiCopilotService.AutoFillProductAsync(request));
         }
 
+        [EnableRateLimiting("ai_quota")]
         [HttpPost("suggest-restock-draft")]
         public async Task<IActionResult> SuggestRestockDraft([FromBody] RestockDraftRequestDto? request)
         {
             return FromServiceResult(await _aiCopilotService.SuggestRestockDraftAsync(request));
         }
 
+        [EnableRateLimiting("ai_quota")]
         [HttpPost("suggest-order-upsell")]
         public async Task<IActionResult> SuggestOrderUpsell([FromBody] OrderUpsellRequestDto request)
         {

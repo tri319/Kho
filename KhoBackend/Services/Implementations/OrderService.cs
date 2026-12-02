@@ -6,6 +6,7 @@ using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace KhoBackend.Services.Implementations
 {
@@ -13,11 +14,16 @@ namespace KhoBackend.Services.Implementations
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly int _maxUnpagedItems;
 
-        public OrderService(AppDbContext context, IAuditLogService auditLogService)
+        public OrderService(
+            AppDbContext context,
+            IAuditLogService auditLogService,
+            IConfiguration? configuration = null)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _maxUnpagedItems = Math.Clamp(configuration?.GetValue<int?>("Pagination:MaxUnpagedItems") ?? 1000, 1, 5000);
         }
 
         public async Task<List<OrderDto>> GetOrdersAsync(int? page, int? pageSize)
@@ -27,13 +33,18 @@ namespace KhoBackend.Services.Implementations
                 .Include(o => o.OrderItems)
                     .ThenInclude(oi => oi.Product)
                 .Include(o => o.Customer)
-                .OrderByDescending(o => o.OrderDate);
+                .OrderByDescending(o => o.OrderDate)
+                .ThenByDescending(o => o.Id);
 
             if (pageSize.HasValue && pageSize.Value > 0)
             {
                 var p = Math.Max(1, page ?? 1);
                 var s = Math.Clamp(pageSize.Value, 1, 200);
                 query = query.Skip((p - 1) * s).Take(s);
+            }
+            else
+            {
+                query = query.Take(_maxUnpagedItems);
             }
 
             var orders = await query.ToListAsync();

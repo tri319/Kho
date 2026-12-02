@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using KhoBackend.Data;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace KhoBackend.Services.Implementations.Copilot
@@ -31,6 +33,7 @@ namespace KhoBackend.Services.Implementations.Copilot
         private readonly AppDbContext _context;
         private readonly IConfiguration _config;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IDataProtectionProvider? _dataProtectionProvider;
 
         private static readonly string[] FallbackGeminiFlashModels =
         {
@@ -47,11 +50,13 @@ namespace KhoBackend.Services.Implementations.Copilot
         public LlmGatewayService(
             AppDbContext context,
             IConfiguration config,
-            IHttpClientFactory httpClientFactory)
+            IHttpClientFactory httpClientFactory,
+            IDataProtectionProvider? dataProtectionProvider = null)
         {
             _context = context;
             _config = config;
             _httpClientFactory = httpClientFactory;
+            _dataProtectionProvider = dataProtectionProvider;
         }
 
         public async Task<AiApiConfig> GetOrCreateConfigAsync()
@@ -89,7 +94,7 @@ namespace KhoBackend.Services.Implementations.Copilot
                 };
             }
 
-            var apiKey = cfg.ApiKey?.Trim() ?? string.Empty;
+            var apiKey = AiApiKeyProtector.Unprotect(_dataProtectionProvider, cfg.ApiKey);
             if (string.IsNullOrWhiteSpace(apiKey))
             {
                 return new LlmGatewayResult

@@ -5,6 +5,7 @@ using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace KhoBackend.Services.Implementations
 {
@@ -12,12 +13,17 @@ namespace KhoBackend.Services.Implementations
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly IMemoryCache? _memoryCache;
         private const string PrimaryAdminEmail = "trin99832@gmail.com";
 
-        public UserService(AppDbContext context, IAuditLogService auditLogService)
+        public UserService(
+            AppDbContext context,
+            IAuditLogService auditLogService,
+            IMemoryCache? memoryCache = null)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _memoryCache = memoryCache;
         }
 
         public async Task<ServiceResult<UserActionResponseDto>> CreateUserAsync(
@@ -71,6 +77,7 @@ namespace KhoBackend.Services.Implementations
                     Role = u.Role,
                     PictureUrl = u.PictureUrl,
                     HasPassword = !string.IsNullOrEmpty(u.PasswordHash),
+                    IsActive = u.IsActive,
                     CreatedAt = u.CreatedAt
                 })
                 .ToListAsync();
@@ -110,10 +117,55 @@ namespace KhoBackend.Services.Implementations
                 $"Đổi quyền {user.Email}: {prevRole} -> {user.Role}");
 
             await _context.SaveChangesAsync();
+            _memoryCache?.Remove(UserAuthCacheHelper.GetCacheKey(user.Id));
 
             return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
             {
                 Message = $"Đã cập nhật quyền của {user.Email} thành {user.Role}.",
+                User = DtoMapper.ToUserDto(user)
+            });
+        }
+
+        public async Task<ServiceResult<UserActionResponseDto>> UpdateUserStatusAsync(
+            int id,
+            bool isActive,
+            int? currentUserId,
+            string actorEmail,
+            string actorName)
+        {
+            var user = await _context.Users.FindAsync(id);
+            if (user == null)
+            {
+                return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
+            }
+
+            if (user.Email.ToLower() == PrimaryAdminEmail && !isActive)
+            {
+                return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể khóa Quản trị viên chính thức hệ thống.");
+            }
+
+            if (currentUserId.HasValue && currentUserId.Value == user.Id && !isActive)
+            {
+                return ServiceResult<UserActionResponseDto>.Fail(400, "Bạn không thể tự khóa tài khoản của chính mình.");
+            }
+
+            user.IsActive = isActive;
+            _auditLogService.AddLog(
+                actorEmail,
+                actorName,
+                "UPDATE_USER_STATUS",
+                "User",
+                user.Id,
+                $"{(isActive ? "Mở khóa" : "Khóa")} tài khoản {user.Email}");
+
+            await _context.SaveChangesAsync();
+            _memoryCache?.Remove(UserAuthCacheHelper.GetCacheKey(user.Id));
+
+            return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
+            {
+                Message = isActive
+                    ? $"Đã mở khóa tài khoản {user.Email}."
+                    : $"Đã khóa tài khoản {user.Email} và thu hồi phiên truy cập.",
                 User = DtoMapper.ToUserDto(user)
             });
         }
@@ -144,6 +196,7 @@ namespace KhoBackend.Services.Implementations
             _context.Users.Remove(user);
             _auditLogService.AddLog(actorEmail, actorName, "DELETE_USER", "User", id, $"Xóa tài khoản {removedEmail}");
             await _context.SaveChangesAsync();
+            _memoryCache?.Remove(UserAuthCacheHelper.GetCacheKey(id));
 
             return ServiceResult<ApiMessageDto>.Ok(new ApiMessageDto
             {

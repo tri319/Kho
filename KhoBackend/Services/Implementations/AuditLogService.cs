@@ -3,16 +3,19 @@ using KhoBackend.DTOs.Common;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace KhoBackend.Services.Implementations
 {
     public class AuditLogService : IAuditLogService
     {
         private readonly AppDbContext _context;
+        private readonly int _maxUnpagedItems;
 
-        public AuditLogService(AppDbContext context)
+        public AuditLogService(AppDbContext context, IConfiguration? configuration = null)
         {
             _context = context;
+            _maxUnpagedItems = Math.Clamp(configuration?.GetValue<int?>("Pagination:MaxUnpagedItems") ?? 1000, 1, 5000);
         }
 
         public void AddLog(string actorEmail, string actorName, string action, string entityType, int? entityId, string details)
@@ -40,7 +43,7 @@ namespace KhoBackend.Services.Implementations
 
         public async Task<List<AuditLogDto>> GetLogsAsync(int limit, DateTime? fromDate, DateTime? toDate)
         {
-            var clampedLimit = Math.Clamp(limit, 1, 500);
+            var clampedLimit = Math.Clamp(limit, 1, _maxUnpagedItems);
             var query = _context.AuditLogs.AsNoTracking().AsQueryable();
             if (fromDate.HasValue)
             {

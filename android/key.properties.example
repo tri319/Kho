@@ -1,0 +1,6 @@
+# Mẫu cấu hình ký số Android Release
+# Copy file này thành "android/key.properties" (tuyệt đối KHÔNG commit key.properties hay *.jks/*.keystore lên Git)
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=khoxr-release
+storeFile=../keystore/khoxr-release.jks

@@ -39,6 +39,14 @@ namespace KhoBackend.Controllers
             return FromServiceResult(result);
         }
 
+        [HttpPut("{id}/status")]
+        public async Task<IActionResult> UpdateUserStatus(int id, [FromBody] UpdateUserStatusDto request)
+        {
+            if (!ModelState.IsValid) return ModelStateBadRequest();
+            var result = await _userService.UpdateUserStatusAsync(id, request.IsActive, GetCurrentUserId(), GetActorEmail(), GetActorName("Admin"));
+            return FromServiceResult(result);
+        }
+
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteUser(int id)
         {

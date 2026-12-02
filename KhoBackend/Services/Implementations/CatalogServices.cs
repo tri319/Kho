@@ -6,6 +6,7 @@ using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace KhoBackend.Services.Implementations
 {
@@ -101,11 +102,16 @@ namespace KhoBackend.Services.Implementations
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly int _maxUnpagedItems;
 
-        public ProductService(AppDbContext context, IAuditLogService auditLogService)
+        public ProductService(
+            AppDbContext context,
+            IAuditLogService auditLogService,
+            IConfiguration? configuration = null)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _maxUnpagedItems = Math.Clamp(configuration?.GetValue<int?>("Pagination:MaxUnpagedItems") ?? 1000, 1, 5000);
         }
 
         public Task<List<ProductDto>> GetAllAsync()
@@ -113,7 +119,8 @@ namespace KhoBackend.Services.Implementations
 
         public async Task<List<ProductDto>> GetAllAsync(ProductFilterQueryDto? filter)
         {
-            var query = BuildFilteredQuery(filter, applyDefaultOrdering: false);
+            var query = BuildFilteredQuery(filter, applyDefaultOrdering: true)
+                .Take(_maxUnpagedItems);
             var products = await query.ToListAsync();
             return products.Select(DtoMapper.ToProductDto).ToList();
         }

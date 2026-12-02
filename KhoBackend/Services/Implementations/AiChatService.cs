@@ -1,8 +1,10 @@
 using KhoBackend.Data;
 using KhoBackend.DTOs.Chat;
 using KhoBackend.DTOs.Common;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using System.Globalization;
@@ -18,6 +20,7 @@ namespace KhoBackend.Services.Implementations
         private readonly IConfiguration _config;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IAuditLogService _auditLogService;
+        private readonly IDataProtectionProvider? _dataProtectionProvider;
 
         private static readonly string[] RecommendedModels =
         {
@@ -59,23 +62,29 @@ namespace KhoBackend.Services.Implementations
             AppDbContext context,
             IConfiguration config,
             IHttpClientFactory httpClientFactory,
-            IAuditLogService auditLogService)
+            IAuditLogService auditLogService,
+            IDataProtectionProvider? dataProtectionProvider = null)
         {
             _context = context;
             _config = config;
             _httpClientFactory = httpClientFactory;
             _auditLogService = auditLogService;
+            _dataProtectionProvider = dataProtectionProvider;
         }
+
+        private string UnprotectApiKey(string? storedKey)
+            => AiApiKeyProtector.Unprotect(_dataProtectionProvider, storedKey);
 
         public async Task<AiConfigResponseDto> GetConfigAsync(bool isAdmin)
         {
             var cfg = await GetOrCreateConfigAsync();
+            var plainKey = UnprotectApiKey(cfg.ApiKey);
 
             return new AiConfigResponseDto
             {
                 ProviderName = cfg.ProviderName,
-                HasApiKey = !string.IsNullOrWhiteSpace(cfg.ApiKey),
-                MaskedApiKey = MaskApiKey(cfg.ApiKey),
+                HasApiKey = !string.IsNullOrWhiteSpace(plainKey),
+                MaskedApiKey = MaskApiKey(plainKey),
                 ApiKey = null, // Tuyệt đối không trả raw API key ra response
                 ModelName = string.IsNullOrWhiteSpace(cfg.ModelName) ? "gemini-3.5-flash" : cfg.ModelName,
                 IsEnabled = cfg.IsEnabled,
@@ -98,7 +107,13 @@ namespace KhoBackend.Services.Implementations
                 cfg.ProviderName = request.ProviderName.Trim();
 
             if (!string.IsNullOrWhiteSpace(request.ApiKey))
-                cfg.ApiKey = request.ApiKey.Trim();
+            {
+                cfg.ApiKey = AiApiKeyProtector.Protect(_dataProtectionProvider, request.ApiKey);
+            }
+            else if (!string.IsNullOrWhiteSpace(cfg.ApiKey) && !AiApiKeyProtector.IsProtected(cfg.ApiKey))
+            {
+                cfg.ApiKey = AiApiKeyProtector.Protect(_dataProtectionProvider, cfg.ApiKey);
+            }
 
             if (!string.IsNullOrWhiteSpace(request.ModelName))
                 cfg.ModelName = request.ModelName.Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase);
@@ -124,12 +139,13 @@ namespace KhoBackend.Services.Implementations
 
             await _context.SaveChangesAsync();
 
+            var plainKey = UnprotectApiKey(cfg.ApiKey);
             return new UpdateAiConfigResponseDto
             {
                 Message = "Đã lưu cấu hình kết nối API Gemini lên máy chủ.",
                 ProviderName = cfg.ProviderName,
-                HasApiKey = !string.IsNullOrWhiteSpace(cfg.ApiKey),
-                MaskedApiKey = MaskApiKey(cfg.ApiKey),
+                HasApiKey = !string.IsNullOrWhiteSpace(plainKey),
+                MaskedApiKey = MaskApiKey(plainKey),
                 ModelName = cfg.ModelName,
                 IsEnabled = cfg.IsEnabled,
                 SystemPrompt = cfg.SystemPrompt,
@@ -141,7 +157,9 @@ namespace KhoBackend.Services.Implementations
         public async Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(TestAiConnectionRequestDto? request)
         {
             var cfg = await GetOrCreateConfigAsync();
-            var keyToTest = !string.IsNullOrWhiteSpace(request?.ApiKey) ? request.ApiKey.Trim() : cfg.ApiKey?.Trim();
+            var keyToTest = !string.IsNullOrWhiteSpace(request?.ApiKey)
+                ? request.ApiKey.Trim()
+                : UnprotectApiKey(cfg.ApiKey);
             var modelToTest = !string.IsNullOrWhiteSpace(request?.ModelName)
                 ? request.ModelName.Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase)
                 : cfg.ModelName;
@@ -238,7 +256,8 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<ChatAskResponseDto>.Fail(503, "Trợ lý AI Chatbot hiện đang được tắt bởi Quản trị viên.");
             }
 
-            if (string.IsNullOrWhiteSpace(cfg.ApiKey))
+            var plainKey = UnprotectApiKey(cfg.ApiKey);
+            if (string.IsNullOrWhiteSpace(plainKey))
             {
                 return ServiceResult<ChatAskResponseDto>.Fail(400, "Chưa cấu hình API Key Gemini trên máy chủ. Vui lòng vào Quản lý API để thiết lập.");
             }
@@ -266,7 +285,7 @@ namespace KhoBackend.Services.Implementations
                 $"=== DỮ LIỆU MÁY CHỦ KHOXR ===\n{effectiveContext}";
 
             var (success, replyText, usedModel, errorMessage) = await CallGeminiWithFallbackAsync(
-                cfg.ApiKey.Trim(),
+                plainKey,
                 cfg.ModelName,
                 fullSystemInstruction,
                 request.History,
@@ -442,10 +461,11 @@ namespace KhoBackend.Services.Implementations
             var userPrompt = $"{taskInstruction}\n\n=== DỮ LIỆU TẬP SẢN PHẨM ĐANG LỌC ===\n{sbContext}";
 
             var cfg = await GetOrCreateConfigAsync();
-            if (cfg.IsEnabled && !string.IsNullOrWhiteSpace(cfg.ApiKey))
+            var plainKey = UnprotectApiKey(cfg.ApiKey);
+            if (cfg.IsEnabled && !string.IsNullOrWhiteSpace(plainKey))
             {
                 var (success, replyText, usedModel, errorMessage) = await CallGeminiWithFallbackAsync(
-                    cfg.ApiKey.Trim(),
+                    plainKey,
                     cfg.ModelName,
                     systemInstruction,
                     null,
@@ -520,7 +540,7 @@ namespace KhoBackend.Services.Implementations
             var cfg = await _context.AiApiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync();
             if (cfg != null) return cfg;
 
-            var seedKey = _config["Gemini:ApiKey"] ?? string.Empty;
+            var seedKey = AiApiKeyProtector.Protect(_dataProtectionProvider, _config["Gemini:ApiKey"]);
             var seedModel = _config["Gemini:DefaultModel"] ?? "gemini-3.5-flash";
 
             cfg = new AiApiConfig

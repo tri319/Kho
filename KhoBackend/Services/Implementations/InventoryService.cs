@@ -6,16 +6,19 @@ using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace KhoBackend.Services.Implementations
 {
     public class InventoryService : IInventoryService
     {
         private readonly AppDbContext _context;
+        private readonly int _maxUnpagedItems;
 
-        public InventoryService(AppDbContext context)
+        public InventoryService(AppDbContext context, IConfiguration? configuration = null)
         {
             _context = context;
+            _maxUnpagedItems = Math.Clamp(configuration?.GetValue<int?>("Pagination:MaxUnpagedItems") ?? 1000, 1, 5000);
         }
 
         public async Task<List<InventoryTransactionDto>> GetTransactionsAsync()
@@ -25,6 +28,8 @@ namespace KhoBackend.Services.Implementations
                 .Include(t => t.Product)
                 .Include(t => t.Supplier)
                 .OrderByDescending(t => t.TransactionDate)
+                .ThenByDescending(t => t.Id)
+                .Take(_maxUnpagedItems)
                 .ToListAsync();
 
             return list.Select(DtoMapper.ToInventoryTransactionDto).ToList();
@@ -294,6 +299,10 @@ namespace KhoBackend.Services.Implementations
                 var p = Math.Max(1, filter.Page ?? 1);
                 var s = Math.Clamp(filter.PageSize.Value, 1, 200);
                 query = query.Skip((p - 1) * s).Take(s);
+            }
+            else
+            {
+                query = query.Take(_maxUnpagedItems);
             }
 
             var list = await query.ToListAsync();

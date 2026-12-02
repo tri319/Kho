@@ -143,6 +143,43 @@ flutter run
 
 ---
 
+## Triển khai Thực tế (Docker Compose, Nginx, Backup SQL Server & Build Release APK)
+
+### 1. Chạy toàn hệ thống bằng Docker Compose + Nginx Reverse Proxy
+1. Sao chép `.env.example` thành `.env` và điền đầy đủ `SA_PASSWORD`, `JWT_SECRET_KEY` (tối thiểu 32 ký tự), `KHO_BOOTSTRAP_ADMIN_USER`, `KHO_BOOTSTRAP_ADMIN_PASSWORD`:
+   ```bash
+   cp .env.example .env
+   docker compose up -d --build
+   ```
+2. Hệ thống tự động khởi chạy 3 service:
+   - `sqlserver` (SQL Server 2022 với persistent volume `sqlserver_data` + healthcheck).
+   - `khobackend` (ASP.NET Core 8 với persistent volumes `uploads_data`, `logs_data`, `dataprotection_keys` tại `/app/keys`).
+   - `nginx` (`deploy/nginx.conf` cho phép upload 15MB, truyền `X-Forwarded-For`/`X-Forwarded-Proto`, bật nén Gzip).
+3. Kiểm tra tình trạng hệ thống sau triển khai:
+   - `GET /health` -> `200 OK` (tiến trình sống).
+   - `GET /health/ready` -> `200 OK` (xác nhận kết nối thực tế tới SQL Server, trả `503` nếu mất DB).
+
+### 2. Sao lưu & Xác minh SQL Server Tự động
+- **Windows Server / Task Scheduler**:
+  ```powershell
+  .\scripts\backup_sqlserver.ps1 -ServerInstance "localhost\SQLEXPRESS" -DatabaseName "KhoAppDB" -BackupDir "D:\Backups\KhoXR" -RetentionDays 14
+  ```
+- **Linux VPS / Cron cùng Docker**:
+  ```bash
+  chmod +x scripts/backup_sqlserver.sh
+  ./scripts/backup_sqlserver.sh
+  ```
+  Cả hai script đều thực hiện `BACKUP DATABASE ... WITH CHECKSUM`, chạy `RESTORE VERIFYONLY` và tự động dọn các file `.bak` cũ quá 14 ngày.
+
+### 3. Ký số & Build Android Release APK
+1. Tạo keystore chuẩn bằng `keytool`, sau đó sao chép `android/key.properties.example` thành `android/key.properties` và điền thông tin keystore (hoặc cấu hình CI qua biến môi trường `KHO_KEYSTORE_PATH`, `KHO_KEYSTORE_PASSWORD`, `KHO_KEY_ALIAS`, `KHO_KEY_PASSWORD`).
+2. Biên dịch bản Release (sẽ tự fallback về `debug` nếu máy dev chưa có `key.properties`):
+   ```bash
+   flutter build apk --release
+   ```
+
+---
+
 ## Hướng dẫn chạy Kiểm thử Tự động
 
 ### Backend (.NET xUnit + SQL Server Isolated Test DB)

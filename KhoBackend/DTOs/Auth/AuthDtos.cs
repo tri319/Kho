@@ -59,6 +59,11 @@ namespace KhoBackend.DTOs.Auth
         public string Role { get; set; } = string.Empty;
     }
 
+    public class UpdateUserStatusDto
+    {
+        public bool IsActive { get; set; }
+    }
+
     public class UserResponseDto
     {
         public int Id { get; set; }
@@ -67,6 +72,7 @@ namespace KhoBackend.DTOs.Auth
         public string Role { get; set; } = string.Empty;
         public string? PictureUrl { get; set; }
         public bool HasPassword { get; set; }
+        public bool IsActive { get; set; } = true;
         public DateTime CreatedAt { get; set; }
     }
 

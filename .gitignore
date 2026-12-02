@@ -58,6 +58,11 @@ app.*.map.json
 **/obj/
 .env
 .env.*
+!.env.example
+logs/
+keys/
+KhoBackend/logs/
+KhoBackend/keys/
 KhoBackend/appsettings.Development.json
 KhoBackend/appsettings.Production.json
 KhoBackend/appsettings.*.local.json
@@ -70,6 +75,8 @@ KhoBackend/appsettings.*.local.json
 android/.gradle/
 android/.kotlin/
 android/local.properties
+android/key.properties
+**/key.properties
 **/*.keystore
 **/*.jks
 

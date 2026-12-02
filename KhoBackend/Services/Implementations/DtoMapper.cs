@@ -17,6 +17,7 @@ namespace KhoBackend.Services.Implementations
             Role = user.Role,
             PictureUrl = user.PictureUrl,
             HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
+            IsActive = user.IsActive,
             CreatedAt = user.CreatedAt
         };
 

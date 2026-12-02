@@ -22,6 +22,11 @@ Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ 
 - **Tối ưu Hiệu năng SQL Server (Dashboard Summary & Server-side Pagination)**:
   - `GET /api/dashboard/summary` tổng hợp KPI, chuỗi biểu đồ 7 ngày và Top 8 danh sách cảnh báo/nổi bật trực tiếp bằng `.AsNoTracking()` + `decimal(18,2)` trên SQL Server (~3–5 KB/request), tuyệt đối không tải toàn bộ bảng Products/Orders về Dashboard.
   - Các endpoint `/api/.../paged` (`Products`, `Orders`, `InventoryVouchers`, `InventoryTransactions`, `Customers`, `Suppliers`, `AuditLogs`) bắt buộc dùng `.AsNoTracking()`, ràng buộc `Page >= 1` và `PageSize` trong khoảng `[1..100]`, sắp xếp xác định (tie-breaker theo `Id`), tính `Summary` bằng truy vấn SQL tổng hợp, và phân trang `OFFSET ... FETCH` (`.Skip().Take()`) ngay trên SQL Server có hỗ trợ bởi non-clustered indexes (`IX_Products_Sku`, `IX_Products_Name`, `IX_Products_CreatedAt`, `IX_InventoryVouchers_VoucherDate_Type`, `IX_InventoryTransactions_TransactionDate_Type`, `IX_AuditLogs_CreatedAt`).
+- **Go-Live Infrastructure & Production Hardening**:
+  - `UseForwardedHeaders()` (`XForwardedFor | XForwardedProto`) phải chạy trước `UseRateLimiter()`; chính sách `"ai_quota"` (`RateLimiting:AiRequestsPerMinute`, mặc định 25 lượt/phút theo User) bảo vệ toàn bộ endpoint sinh AI tại `ChatController`.
+  - `AiApiConfig.ApiKey` phải được mã hóa qua `IDataProtectionProvider` (`AiApiKeyProtector`, tiền tố `DP1:`) với key ring lưu bền vững tại `DataProtection:KeysDirectory` và hỗ trợ fallback đọc các bản ghi cũ chưa có tiền tố `DP1:`.
+  - Trạng thái `User.IsActive` & `Role` được kiểm tra qua `IMemoryCache` (TTL 60s) trong `JwtBearerEvents.OnTokenValidated` và xóa cache tức thì tại `UserService` khi khóa/xóa/đổi quyền user.
+  - Các API `GET` không phân trang cũ bị giới hạn trần an toàn qua `Pagination:MaxUnpagedItems` (mặc định 1000); `SchemaUpgradeHelper` bật/tắt qua `Database:EnableRuntimeSchemaPatch`; mọi phản hồi đính kèm `X-Correlation-ID`, ghi rolling daily log (`logs/khoxr-*.log`), ẩn stack trace ở Production, bật `ResponseCompression` (Brotli/Gzip), tái kiểm cache `.html`/`.js`/`.css` (`no-cache, must-revalidate`) và cung cấp `/health`, `/health/ready`.
 
 ## 4. QUY TRÌNH TỰ NGHIỆM THU
 - Sau mỗi giai đoạn chỉnh sửa Backend, bắt buộc chạy `dotnet build KhoBackend/KhoBackend.csproj` và sửa đến khi **0 Error**.

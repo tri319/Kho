@@ -289,6 +289,9 @@ namespace KhoBackend.Data
                         CreatedAt datetime2 NOT NULL DEFAULT GETUTCDATE()
                     );
                 END
+
+                IF COL_LENGTH('Users', 'IsActive') IS NULL
+                    ALTER TABLE [Users] ADD [IsActive] bit NOT NULL DEFAULT 1;
             ";
 
             await context.Database.ExecuteSqlRawAsync(sql);
