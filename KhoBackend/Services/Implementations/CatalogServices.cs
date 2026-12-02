@@ -106,9 +106,90 @@ namespace KhoBackend.Services.Implementations
             _auditLogService = auditLogService;
         }
 
-        public async Task<List<ProductDto>> GetAllAsync()
+        public Task<List<ProductDto>> GetAllAsync()
+            => GetAllAsync(null);
+
+        public async Task<List<ProductDto>> GetAllAsync(ProductFilterQueryDto? filter)
         {
-            var products = await _context.Products.AsNoTracking().ToListAsync();
+            var query = _context.Products.AsNoTracking().AsQueryable();
+
+            if (filter != null)
+            {
+                var todayUtc = DateTime.UtcNow.Date;
+                var nowUtc = DateTime.UtcNow;
+
+                if (!string.IsNullOrWhiteSpace(filter.Search))
+                {
+                    var q = filter.Search.Trim().ToLower();
+                    query = query.Where(p => p.Name.ToLower().Contains(q) || p.Sku.ToLower().Contains(q));
+                }
+
+                if (filter.CategoryId.HasValue && filter.CategoryId.Value > 0)
+                {
+                    query = query.Where(p => p.CategoryId == filter.CategoryId.Value);
+                }
+
+                if (filter.ExpiryWithinDays.HasValue)
+                {
+                    var days = Math.Max(0, filter.ExpiryWithinDays.Value);
+                    var limitDate = todayUtc.AddDays(days + 1);
+                    query = query.Where(p => p.ExpiryDate != null && p.ExpiryDate >= todayUtc && p.ExpiryDate < limitDate);
+                }
+
+                if (filter.StockAgeOverDays.HasValue)
+                {
+                    var ageDays = Math.Max(0, filter.StockAgeOverDays.Value);
+                    var cutoffDate = nowUtc.AddDays(-ageDays);
+                    query = query.Where(p => p.ExpiryDate == null && p.CreatedAt < cutoffDate);
+                }
+
+                if (filter.ExpiryFrom.HasValue)
+                {
+                    var ef = filter.ExpiryFrom.Value.Date;
+                    query = query.Where(p => p.ExpiryDate != null && p.ExpiryDate >= ef);
+                }
+
+                if (filter.ExpiryTo.HasValue)
+                {
+                    var et = filter.ExpiryTo.Value.Date.AddDays(1);
+                    query = query.Where(p => p.ExpiryDate != null && p.ExpiryDate < et);
+                }
+
+                if (filter.CreatedFrom.HasValue)
+                {
+                    var cf = filter.CreatedFrom.Value.Date;
+                    query = query.Where(p => p.CreatedAt >= cf);
+                }
+
+                if (filter.CreatedTo.HasValue)
+                {
+                    var ct = filter.CreatedTo.Value.Date.AddDays(1);
+                    query = query.Where(p => p.CreatedAt < ct);
+                }
+
+                var stockStatus = (filter.StockStatus ?? "all").Trim().ToLowerInvariant();
+                query = stockStatus switch
+                {
+                    "in_stock" => query.Where(p => p.StockQuantity > p.MinStockLevel),
+                    "low_stock" => query.Where(p => p.StockQuantity > 0 && p.StockQuantity <= p.MinStockLevel),
+                    "out_of_stock" => query.Where(p => p.StockQuantity <= 0),
+                    "expired" => query.Where(p => p.ExpiryDate != null && p.ExpiryDate < todayUtc),
+                    _ => query
+                };
+
+                var sortBy = (filter.SortBy ?? "default").Trim().ToLowerInvariant();
+                query = sortBy switch
+                {
+                    "fefo_asc" => query.OrderBy(p => p.ExpiryDate == null ? 1 : 0).ThenBy(p => p.ExpiryDate).ThenBy(p => p.Id),
+                    "aging_desc" => query.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id),
+                    "stock_value_desc" => query.OrderByDescending(p => p.CostPrice * p.StockQuantity).ThenBy(p => p.Id),
+                    "price_asc" => query.OrderBy(p => p.Price).ThenBy(p => p.Id),
+                    "price_desc" => query.OrderByDescending(p => p.Price).ThenBy(p => p.Id),
+                    _ => query
+                };
+            }
+
+            var products = await query.ToListAsync();
             return products.Select(DtoMapper.ToProductDto).ToList();
         }
 

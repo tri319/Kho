@@ -568,31 +568,107 @@
 
       <!-- ================= 2. VIEW: PRODUCTS ================= -->
       <section class="view-section" id="view-products">
-        <div class="action-bar">
-          <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-            <div class="search-input-wrapper">
-              <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" class="search-input" id="search-product" placeholder="Tìm theo tên sản phẩm hoặc mã SKU...">
+        <div class="action-bar" style="flex-direction: column; align-items: stretch; gap: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1;">
+              <div class="search-input-wrapper">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" class="search-input" id="search-product" placeholder="Tìm theo tên sản phẩm hoặc mã SKU...">
+              </div>
+              <select class="form-control" id="filter-product-cat" style="width: 200px;">
+                <option value="ALL">Tất cả danh mục</option>
+              </select>
+              <select class="form-control" id="filter-product-shelf" style="width: 230px;">
+                <option value="ALL">Mọi trạng thái hạn & tồn kho</option>
+                <option value="EXPIRED">🔴 Đã hết hạn</option>
+                <option value="EXPIRING">🟡 Sắp hết hạn (<= 30 ngày)</option>
+                <option value="OLD_STOCK">⚠️ Tồn kho lâu (> 90 ngày)</option>
+                <option value="VERY_OLD_STOCK">🚨 Tồn kho ứ đọng (> 180 ngày)</option>
+                <option value="LOW_STOCK">📉 Sắp hết hàng</option>
+                <option value="OUT_OF_STOCK">⛔ Hết hàng</option>
+              </select>
+              <button type="button" class="btn btn-secondary" id="btn-toggle-custom-product-filter" title="Tùy chỉnh số ngày & chọn lịch">
+                <i class="fa-solid fa-sliders"></i>
+                <span>⚙️ Tùy chỉnh lọc</span>
+              </button>
             </div>
-            <select class="form-control" id="filter-product-cat" style="width: 220px;">
-              <option value="ALL">Tất cả danh mục</option>
-            </select>
-            <select class="form-control" id="filter-product-shelf" style="width: 230px;">
-              <option value="ALL">Mọi trạng thái hạn & tồn kho</option>
-              <option value="EXPIRED">🔴 Đã hết hạn (Thực phẩm)</option>
-              <option value="EXPIRING">🟡 Sắp hết hạn (<= 30 ngày)</option>
-              <option value="OLD_STOCK">⚠️ Tồn kho lâu (> 90 ngày)</option>
-              <option value="VERY_OLD_STOCK">🚨 Tồn kho ứ đọng (> 180 ngày)</option>
-            </select>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <button type="button" class="btn btn-advisor-ai" id="btn-open-product-ai-advisor">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span id="btn-open-product-ai-label">✨ Gợi ý AI (0 SP)</span>
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-export-products-csv">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>Xuất CSV</span>
+              </button>
+              <button class="btn btn-primary" id="btn-add-product">
+                <i class="fa-solid fa-plus"></i>
+                <span>Thêm Sản Phẩm Mới</span>
+              </button>
+            </div>
           </div>
-          <div style="display: flex; gap: 8px; align-items: center;">
-            <button type="button" class="btn btn-secondary" id="btn-export-products-csv">
-              <i class="fa-solid fa-file-csv"></i>
-              <span>Xuất CSV</span>
-            </button>
-            <button class="btn btn-primary" id="btn-add-product">
-              <i class="fa-solid fa-plus"></i>
-              <span>Thêm Sản Phẩm Mới</span>
+
+          <!-- Collapsible Custom Filter Panel -->
+          <div id="product-custom-filter-panel" class="custom-filter-panel" style="display: none;">
+            <div class="custom-filter-grid">
+              <div class="custom-filter-block">
+                <label class="form-label" style="margin-bottom: 6px;">Sắp hết hạn trong (&le; số ngày)</label>
+                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                  <input type="number" min="0" class="form-control" id="filter-expiry-days" placeholder="VD: 15" style="width: 90px;">
+                  <button type="button" class="filter-chip" data-expiry-days="3">3d</button>
+                  <button type="button" class="filter-chip" data-expiry-days="7">7d</button>
+                  <button type="button" class="filter-chip" data-expiry-days="15">15d</button>
+                  <button type="button" class="filter-chip" data-expiry-days="30">30d</button>
+                </div>
+              </div>
+
+              <div class="custom-filter-block">
+                <label class="form-label" style="margin-bottom: 6px;">Tồn kho lâu (&gt; số ngày)</label>
+                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                  <input type="number" min="0" class="form-control" id="filter-stock-age-days" placeholder="VD: 120" style="width: 90px;">
+                  <button type="button" class="filter-chip" data-age-days="60">60d</button>
+                  <button type="button" class="filter-chip" data-age-days="90">90d</button>
+                  <button type="button" class="filter-chip" data-age-days="180">180d</button>
+                </div>
+              </div>
+
+              <div class="custom-filter-block">
+                <label class="form-label" style="margin-bottom: 6px;">Khoảng ngày (Chọn lịch)</label>
+                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                  <select class="form-control" id="filter-date-field" style="width: 155px;">
+                    <option value="expiry">Hạn sử dụng</option>
+                    <option value="created">Ngày nhập / lưu kho</option>
+                  </select>
+                  <input type="date" class="form-control" id="filter-date-from" title="Từ ngày" style="width: 140px;">
+                  <span style="color: var(--text-muted); font-size: 12px;">đến</span>
+                  <input type="date" class="form-control" id="filter-date-to" title="Đến ngày" style="width: 140px;">
+                </div>
+              </div>
+
+              <div class="custom-filter-block">
+                <label class="form-label" style="margin-bottom: 6px;">Sắp xếp ưu tiên</label>
+                <select class="form-control" id="filter-product-sort" style="width: 100%; min-width: 220px;">
+                  <option value="default">Mặc định</option>
+                  <option value="fefo_asc">Ưu tiên xuất FEFO - Hạn gần nhất</option>
+                  <option value="aging_desc">Tồn lâu nhất</option>
+                  <option value="stock_value_desc">Giá trị vốn tồn cao nhất</option>
+                  <option value="price_asc">Giá bán tăng dần</option>
+                  <option value="price_desc">Giá bán giảm dần</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filter Summary Bar -->
+          <div class="filter-summary-bar" id="product-filter-summary-bar">
+            <div style="display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+              <span>Đang lọc: <strong id="summary-matched-count">0</strong> sản phẩm</span>
+              <span>Tổng tồn kho: <strong id="summary-total-units">0</strong> đơn vị</span>
+              <span>Tổng giá trị tồn: <strong id="summary-total-value" style="color: var(--solar-gold-deep);">0 ₫</strong></span>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btn-reset-product-filters" style="padding: 6px 12px; font-size: 12px;">
+              <i class="fa-solid fa-rotate-left"></i>
+              <span>Đặt lại bộ lọc</span>
             </button>
           </div>
         </div>
@@ -1890,10 +1966,100 @@
   </div>
 </div>
 
+<!-- ================= MODAL: PRODUCT AI STRATEGY ADVISOR ================= -->
+<div class="modal-overlay" id="modal-product-ai-advisor">
+  <div class="modal-content advisor-modal-content">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" style="display: flex; align-items: center; gap: 8px;">
+          <span class="advisor-sparkle-badge"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+          Cố vấn Chiến lược &amp; Vận hành AI
+        </h3>
+        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Phân tích trực tiếp tập sản phẩm đang lọc từ SQL Server KhoXR</div>
+      </div>
+      <button class="modal-close-btn" onclick="closeModal('modal-product-ai-advisor')">&times;</button>
+    </div>
+
+    <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+      <!-- Summary strip -->
+      <div class="advisor-summary-strip" id="advisor-summary-strip">
+        <div><span>Số mã phân tích:</span> <strong id="advisor-sum-count">0 SP</strong></div>
+        <div><span>Tổng vốn tồn:</span> <strong id="advisor-sum-cost">0 ₫</strong></div>
+        <div style="flex-basis: 100%; font-size: 12px; color: var(--text-secondary);">
+          <span>Điều kiện lọc:</span> <strong id="advisor-sum-filter">Tất cả sản phẩm</strong>
+        </div>
+      </div>
+
+      <!-- 6 Task Mode Cards -->
+      <div>
+        <div class="form-label" style="margin-bottom: 8px;">Chọn chế độ phân tích chiến lược</div>
+        <div class="advisor-task-grid" id="advisor-task-grid">
+          <button type="button" class="advisor-task-card active" data-task="business_clearance">
+            <span>📈 Chiến lược kinh doanh &amp; Xả tồn</span>
+          </button>
+          <button type="button" class="advisor-task-card" data-task="combo_bundling">
+            <span>🎁 Ghép Combo bán kèm</span>
+          </button>
+          <button type="button" class="advisor-task-card" data-task="marketing_campaign">
+            <span>📣 Viết bài Quảng cáo / Flash Sale</span>
+          </button>
+          <button type="button" class="advisor-task-card" data-task="inventory_capital">
+            <span>💰 Tối ưu nhập hàng &amp; Vốn</span>
+          </button>
+          <button type="button" class="advisor-task-card" data-task="warehouse_tasks">
+            <span>✅ Việc cần làm tại kho</span>
+          </button>
+          <button type="button" class="advisor-task-card" data-task="custom_task">
+            <span>✍️ Yêu cầu tùy chỉnh</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Custom prompt input -->
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="form-label" for="advisor-custom-prompt">Ghi chú / Yêu cầu riêng cho AI (tùy chọn)</label>
+        <textarea class="form-control" id="advisor-custom-prompt" rows="2" placeholder="VD: Ưu tiên giữ biên lợi nhuận tối thiểu 10% hoặc Soạn chương trình xả cuối tuần..."></textarea>
+      </div>
+
+      <!-- Action bar -->
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <button type="button" class="btn btn-secondary" id="btn-advisor-open-config" style="font-size: 12.5px;">
+          <i class="fa-solid fa-key"></i>
+          <span>Cấu hình AI API Key</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="btn-run-product-advisor">
+          <i class="fa-solid fa-sparkles"></i>
+          <span>Phân tích với AI</span>
+        </button>
+      </div>
+
+      <!-- Result box -->
+      <div id="advisor-result-box" class="advisor-result-box" style="display: none;">
+        <div id="advisor-notice-banner" class="advisor-notice-banner" style="display: none;"></div>
+        <div class="advisor-result-header">
+          <span id="advisor-model-meta" style="font-size: 11.5px; font-weight: 700; color: var(--text-muted);">Model: --</span>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary" id="btn-advisor-copy" style="padding: 5px 10px; font-size: 12px;">
+              <i class="fa-regular fa-copy"></i> Sao chép nội dung
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-advisor-download-md" style="padding: 5px 10px; font-size: 12px;">
+              <i class="fa-solid fa-download"></i> Tải kế hoạch (.md)
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-advisor-continue-chat" style="padding: 5px 10px; font-size: 12px;">
+              <i class="fa-solid fa-comments"></i> Hỏi tiếp trong Trợ lý AI
+            </button>
+          </div>
+        </div>
+        <div id="advisor-result-content" class="advisor-result-content"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Toast Container -->
 <div id="toast-container"></div>
 
 <!-- Application Logic -->
-<script type="module" src="app.js?v=20261126_v17"></script>
+<script type="module" src="app.js?v=20261202_v19"></script>
 </body>
 </html>

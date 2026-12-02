@@ -16,6 +16,7 @@ namespace KhoBackend.Services.Interfaces
         Task<UpdateAiConfigResponseDto> UpdateConfigAsync(UpdateAiConfigRequestDto request, string actorEmail, string actorName);
         Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(TestAiConnectionRequestDto? request);
         Task<ServiceResult<ChatAskResponseDto>> AskAsync(ChatAskRequestDto request, string actorLabel, bool isAdmin);
+        Task<ServiceResult<ProductAiAdvisorResponseDto>> AdviseProductsAsync(ProductAiAdvisorRequestDto request, string actorLabel, bool isAdmin);
     }
 
     public interface IFileUploadService

@@ -27,6 +27,7 @@ class ApiConstants {
   static const String chatAskUrl = '$baseUrl/Chat/Ask';
   static const String chatConfigUrl = '$baseUrl/Chat/Config';
   static const String chatTestConnectionUrl = '$baseUrl/Chat/TestConnection';
+  static const String chatProductAdvisorUrl = '$baseUrl/chat/product-advisor';
 
   // Upload endpoint
   static const String uploadUrl = '$baseUrl/Upload';

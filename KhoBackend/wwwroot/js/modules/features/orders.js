@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, getProductImageUrl, downloadCsvFile, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal } from '../core/ui.js';
 import { loadProducts } from './products.js';
-import { loadTransactions } from './inventory.js';
+import { loadTransactions } from './inventory.js?v=20261202_v18';
 import { loadCustomers } from './partners.js';
 import { loadDashboard } from './dashboard.js';
 import { loadReports } from './reports.js';

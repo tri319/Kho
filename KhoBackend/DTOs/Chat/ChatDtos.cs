@@ -84,4 +84,35 @@ namespace KhoBackend.DTOs.Chat
         public List<string>? AvailableModels { get; set; }
         public long LatencyMs { get; set; }
     }
+
+    public class ProductAiAdvisorRequestDto
+    {
+        public List<int> ProductIds { get; set; } = new();
+        public string TaskType { get; set; } = "business_clearance";
+        public string? FilterContextSummary { get; set; }
+        public string? CustomPrompt { get; set; }
+    }
+
+    public class ProductAiAdvisorSummaryDto
+    {
+        public int TotalMatchedProducts { get; set; }
+        public int AnalyzedDetailCount { get; set; }
+        public int TotalStockUnits { get; set; }
+        public decimal TotalCostValue { get; set; }
+        public decimal TotalRetailValue { get; set; }
+        public int ExpiredCount { get; set; }
+        public int ExpiringSoonCount { get; set; }
+        public int LowStockCount { get; set; }
+    }
+
+    public class ProductAiAdvisorResponseDto
+    {
+        public string Advice { get; set; } = string.Empty;
+        public string TaskType { get; set; } = string.Empty;
+        public string ModelUsed { get; set; } = string.Empty;
+        public bool UsedFallback { get; set; }
+        public string? Notice { get; set; }
+        public DateTime Timestamp { get; set; }
+        public ProductAiAdvisorSummaryDto Summary { get; set; } = new();
+    }
 }

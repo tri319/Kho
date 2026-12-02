@@ -51,5 +51,13 @@ namespace KhoBackend.Controllers
             var actorLabel = string.IsNullOrEmpty(actorEmail) ? GetActorName("Admin") : actorEmail;
             return FromServiceResult(await _aiChatService.AskAsync(request, actorLabel, User.IsInRole("Admin")));
         }
+
+        [HttpPost("product-advisor")]
+        public async Task<IActionResult> ProductAdvisor([FromBody] ProductAiAdvisorRequestDto request)
+        {
+            var actorEmail = GetActorEmail();
+            var actorLabel = string.IsNullOrEmpty(actorEmail) ? GetActorName("Nhân viên") : actorEmail;
+            return FromServiceResult(await _aiChatService.AdviseProductsAsync(request, actorLabel, User.IsInRole("Admin")));
+        }
     }
 }

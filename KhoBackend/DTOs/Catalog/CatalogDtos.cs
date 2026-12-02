@@ -68,4 +68,18 @@ namespace KhoBackend.DTOs.Catalog
         public DateTime? ExpiryDate { get; set; }
         public DateTime? ManufacturingDate { get; set; }
     }
+
+    public class ProductFilterQueryDto
+    {
+        public string? Search { get; set; }
+        public int? CategoryId { get; set; }
+        public int? ExpiryWithinDays { get; set; }
+        public int? StockAgeOverDays { get; set; }
+        public DateTime? ExpiryFrom { get; set; }
+        public DateTime? ExpiryTo { get; set; }
+        public DateTime? CreatedFrom { get; set; }
+        public DateTime? CreatedTo { get; set; }
+        public string? StockStatus { get; set; }
+        public string? SortBy { get; set; }
+    }
 }

@@ -1,6 +1,6 @@
 import { state, chatState } from '../core/state.js';
 import { api } from '../core/api.js';
-import { formatDate, escapeHtml } from '../core/utils.js';
+import { formatDate, formatCurrency, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal } from '../core/ui.js';
 
 function formatChatMessageHtml(text) {
@@ -9,6 +9,131 @@ function formatChatMessageHtml(text) {
   safe = safe.replace(/`([^`]+)`/g, '<code style="background:rgba(30,29,27,0.08);padding:1px 5px;border-radius:6px;font-size:12px;">$1</code>');
   safe = safe.replace(/\n/g, '<br>');
   return safe;
+}
+
+function formatAdvisorMarkdownHtml(text) {
+  const safe = escapeHtml(text || '');
+  const lines = safe.split(/\r?\n/);
+  const htmlParts = [];
+  let inList = false;
+
+  const formatInline = (line) => line
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code style="background:rgba(30,29,27,0.08);padding:1px 5px;border-radius:6px;font-size:12px;">$1</code>');
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (inList) {
+        htmlParts.push('</ul>');
+        inList = false;
+      }
+      continue;
+    }
+
+    if (line.startsWith('### ')) {
+      if (inList) { htmlParts.push('</ul>'); inList = false; }
+      htmlParts.push(`<h4>${formatInline(line.slice(4))}</h4>`);
+    } else if (line.startsWith('## ')) {
+      if (inList) { htmlParts.push('</ul>'); inList = false; }
+      htmlParts.push(`<h3>${formatInline(line.slice(3))}</h3>`);
+    } else if (line.startsWith('- ') || line.startsWith('* ')) {
+      if (!inList) { htmlParts.push('<ul>'); inList = true; }
+      htmlParts.push(`<li>${formatInline(line.slice(2))}</li>`);
+    } else {
+      if (inList) { htmlParts.push('</ul>'); inList = false; }
+      htmlParts.push(`<p style="margin: 4px 0;">${formatInline(line)}</p>`);
+    }
+  }
+  if (inList) htmlParts.push('</ul>');
+  return htmlParts.join('');
+}
+
+let advisorContext = {
+  productIds: [],
+  filterSummary: 'Tất cả sản phẩm',
+  taskType: 'business_clearance',
+  lastAdviceText: ''
+};
+
+export function openProductAiAdvisorModal(filteredProducts, filterSummary) {
+  const list = Array.isArray(filteredProducts) ? filteredProducts : [];
+  if (!list.length) {
+    showToast('Không có sản phẩm nào trong bộ lọc hiện tại để phân tích!', 'warning');
+    return;
+  }
+
+  advisorContext.productIds = list.map(p => p.id).filter(Boolean);
+  advisorContext.filterSummary = filterSummary || 'Tập sản phẩm đang lọc';
+  advisorContext.lastAdviceText = '';
+
+  const totalCost = list.reduce((sum, p) => sum + ((p.costPrice || 0) * (p.stockQuantity || 0)), 0);
+  document.getElementById('advisor-sum-count').textContent = `${list.length} sản phẩm`;
+  document.getElementById('advisor-sum-cost').textContent = formatCurrency(totalCost);
+  document.getElementById('advisor-sum-filter').textContent = advisorContext.filterSummary;
+
+  const resultBox = document.getElementById('advisor-result-box');
+  if (resultBox) resultBox.style.display = 'none';
+  const noticeEl = document.getElementById('advisor-notice-banner');
+  if (noticeEl) noticeEl.style.display = 'none';
+
+  const cfgBtn = document.getElementById('btn-advisor-open-config');
+  if (cfgBtn) {
+    const isAdmin = state.user?.role === 'Admin';
+    cfgBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+  }
+
+  openModal('modal-product-ai-advisor');
+}
+
+async function runProductAiAdvisor() {
+  if (!advisorContext.productIds.length) {
+    showToast('Chưa có sản phẩm để phân tích.', 'warning');
+    return;
+  }
+
+  const runBtn = document.getElementById('btn-run-product-advisor');
+  const resultBox = document.getElementById('advisor-result-box');
+  const contentEl = document.getElementById('advisor-result-content');
+  const metaEl = document.getElementById('advisor-model-meta');
+  const noticeEl = document.getElementById('advisor-notice-banner');
+  const customPrompt = document.getElementById('advisor-custom-prompt')?.value.trim() || null;
+
+  if (runBtn) {
+    runBtn.disabled = true;
+    runBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Đang phân tích...</span>';
+  }
+
+  try {
+    const res = await api('/api/chat/product-advisor', 'POST', {
+      productIds: advisorContext.productIds,
+      taskType: advisorContext.taskType,
+      filterContextSummary: advisorContext.filterSummary,
+      customPrompt
+    });
+
+    advisorContext.lastAdviceText = res.advice || '';
+    if (resultBox) resultBox.style.display = 'flex';
+    if (contentEl) contentEl.innerHTML = formatAdvisorMarkdownHtml(advisorContext.lastAdviceText);
+    if (metaEl) {
+      metaEl.textContent = `Model: ${res.modelUsed || 'AI'} • Đã phân tích ${res.summary?.totalMatchedProducts || advisorContext.productIds.length} SP`;
+    }
+    if (noticeEl) {
+      if (res.notice) {
+        noticeEl.style.display = 'block';
+        noticeEl.textContent = res.notice;
+      } else {
+        noticeEl.style.display = 'none';
+      }
+    }
+  } catch (err) {
+    showToast(`Lỗi phân tích AI: ${err.message}`, 'error');
+  } finally {
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.innerHTML = '<i class="fa-solid fa-sparkles"></i><span>Phân tích với AI</span>';
+    }
+  }
 }
 
 function appendChatMessage(role, text, metaText = '') {
@@ -277,5 +402,54 @@ export function setupChatbotEvents() {
     } finally {
       if (saveBtn) saveBtn.disabled = false;
     }
+  });
+
+  // Product AI Strategy Advisor modal events
+  document.querySelectorAll('#advisor-task-grid .advisor-task-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('#advisor-task-grid .advisor-task-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      advisorContext.taskType = card.getAttribute('data-task') || 'business_clearance';
+    });
+  });
+
+  document.getElementById('btn-run-product-advisor')?.addEventListener('click', runProductAiAdvisor);
+  document.getElementById('btn-advisor-open-config')?.addEventListener('click', () => {
+    closeModal('modal-product-ai-advisor');
+    openAiConfigModal();
+  });
+
+  document.getElementById('btn-advisor-copy')?.addEventListener('click', async () => {
+    if (!advisorContext.lastAdviceText) return;
+    try {
+      await navigator.clipboard.writeText(advisorContext.lastAdviceText);
+      showToast('Đã sao chép kế hoạch vào clipboard!', 'success');
+    } catch {
+      showToast('Không thể sao chép tự động, vui lòng bôi đen nội dung.', 'warning');
+    }
+  });
+
+  document.getElementById('btn-advisor-download-md')?.addEventListener('click', () => {
+    if (!advisorContext.lastAdviceText) return;
+    const blob = new Blob([advisorContext.lastAdviceText], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `KhoXR_AI_Advisor_${Date.now()}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('Đã tải xuống file kế hoạch (.md)!', 'success');
+  });
+
+  document.getElementById('btn-advisor-continue-chat')?.addEventListener('click', () => {
+    if (!advisorContext.lastAdviceText) return;
+    closeModal('modal-product-ai-advisor');
+    openChatbotPanel();
+    const summaryIntro = `Ngữ cảnh từ Cố vấn Chiến lược (${advisorContext.filterSummary}, ${advisorContext.productIds.length} SP)`;
+    chatState.history.push({ role: 'user', text: summaryIntro });
+    chatState.history.push({ role: 'model', text: advisorContext.lastAdviceText });
+    appendChatMessage('bot', `Đã nạp kế hoạch phân tích **${advisorContext.productIds.length} sản phẩm** (${advisorContext.filterSummary}). Bạn muốn hỏi sâu thêm điểm nào?`, 'Từ Cố vấn Chiến lược AI');
   });
 }

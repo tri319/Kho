@@ -76,4 +76,27 @@ class ChatRepository {
     }
     throw Exception(data['message'] ?? 'HTTP ${resp.statusCode}');
   }
+
+  Future<Map<String, dynamic>> adviseProducts({
+    required List<int> productIds,
+    required String taskType,
+    String? filterContextSummary,
+    String? customPrompt,
+  }) async {
+    final resp = await http.post(
+      Uri.parse(ApiConstants.chatProductAdvisorUrl),
+      body: jsonEncode({
+        'productIds': productIds,
+        'taskType': taskType,
+        'filterContextSummary': filterContextSummary,
+        'customPrompt': customPrompt?.trim().isEmpty == true ? null : customPrompt?.trim(),
+      }),
+      timeout: const Duration(seconds: 30),
+    );
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (resp.statusCode == 200) {
+      return data;
+    }
+    throw Exception(data['message'] ?? 'HTTP ${resp.statusCode}');
+  }
 }

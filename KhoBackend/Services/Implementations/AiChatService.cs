@@ -286,6 +286,235 @@ namespace KhoBackend.Services.Implementations
             });
         }
 
+        public async Task<ServiceResult<ProductAiAdvisorResponseDto>> AdviseProductsAsync(
+            ProductAiAdvisorRequestDto request,
+            string actorLabel,
+            bool isAdmin)
+        {
+            var distinctIds = request?.ProductIds?
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList() ?? new List<int>();
+
+            if (distinctIds.Count == 0)
+            {
+                return ServiceResult<ProductAiAdvisorResponseDto>.Fail(400, "Vui lòng chọn hoặc lọc ít nhất 1 sản phẩm để AI phân tích.");
+            }
+
+            var taskType = NormalizeTaskType(request!.TaskType);
+            var vi = CultureInfo.GetCultureInfo("vi-VN");
+            var nowUtc = DateTime.UtcNow;
+            var todayUtc = nowUtc.Date;
+            var nowVn = nowUtc.AddHours(7);
+
+            var categories = await _context.Categories.AsNoTracking()
+                .Select(c => new { c.Id, c.Name })
+                .ToListAsync();
+            var catMap = categories.ToDictionary(c => c.Id, c => c.Name);
+
+            var matchedProducts = await _context.Products.AsNoTracking()
+                .Where(p => distinctIds.Contains(p.Id))
+                .Select(p => new
+                {
+                    p.Id,
+                    p.Sku,
+                    p.Name,
+                    p.CategoryId,
+                    p.Price,
+                    p.CostPrice,
+                    p.StockQuantity,
+                    p.MinStockLevel,
+                    p.ExpiryDate,
+                    p.CreatedAt
+                })
+                .ToListAsync();
+
+            if (matchedProducts.Count == 0)
+            {
+                return ServiceResult<ProductAiAdvisorResponseDto>.Fail(404, "Không tìm thấy sản phẩm nào khớp với danh sách ID đã gửi.");
+            }
+
+            decimal totalCostValue = 0m;
+            decimal totalRetailValue = 0m;
+            int totalStockUnits = 0;
+            int expiredCount = 0;
+            int expiringSoonCount = 0;
+            int lowStockCount = 0;
+
+            foreach (var p in matchedProducts)
+            {
+                totalStockUnits += p.StockQuantity;
+                totalCostValue += p.CostPrice * p.StockQuantity;
+                totalRetailValue += p.Price * p.StockQuantity;
+                if (p.StockQuantity <= p.MinStockLevel) lowStockCount++;
+
+                if (p.ExpiryDate.HasValue)
+                {
+                    var daysLeft = (p.ExpiryDate.Value.Date - todayUtc).TotalDays;
+                    if (daysLeft < 0) expiredCount++;
+                    else if (daysLeft <= 30) expiringSoonCount++;
+                }
+            }
+
+            // Prioritise up to 35 most critical products for LLM context
+            var topProducts = matchedProducts
+                .OrderBy(p => p.ExpiryDate.HasValue ? 0 : 1)
+                .ThenBy(p => p.ExpiryDate ?? DateTime.MaxValue)
+                .ThenByDescending(p => p.CostPrice * p.StockQuantity)
+                .ThenBy(p => p.CreatedAt)
+                .Take(35)
+                .ToList();
+
+            var summaryDto = new ProductAiAdvisorSummaryDto
+            {
+                TotalMatchedProducts = matchedProducts.Count,
+                AnalyzedDetailCount = topProducts.Count,
+                TotalStockUnits = totalStockUnits,
+                TotalCostValue = totalCostValue,
+                TotalRetailValue = totalRetailValue,
+                ExpiredCount = expiredCount,
+                ExpiringSoonCount = expiringSoonCount,
+                LowStockCount = lowStockCount
+            };
+
+            List<(string Sku, string Name, decimal Price, int SoldQty)> topSellers = new();
+            if (taskType == "combo_bundling")
+            {
+                var sinceUtc = nowUtc.AddDays(-60);
+                var topSellerRows = await _context.OrderItems.AsNoTracking()
+                    .Where(oi => oi.Order != null && oi.Order.OrderDate >= sinceUtc && oi.Order.Status != "Cancelled")
+                    .GroupBy(oi => oi.ProductId)
+                    .Select(g => new
+                    {
+                        ProductId = g.Key,
+                        SoldQty = g.Sum(x => x.Quantity)
+                    })
+                    .OrderByDescending(x => x.SoldQty)
+                    .Take(10)
+                    .ToListAsync();
+
+                var sellerIds = topSellerRows.Select(x => x.ProductId).ToList();
+                var sellerProducts = await _context.Products.AsNoTracking()
+                    .Where(p => sellerIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.Sku, p.Name, p.Price })
+                    .ToListAsync();
+                var sellerMap = sellerProducts.ToDictionary(p => p.Id);
+
+                foreach (var row in topSellerRows)
+                {
+                    if (sellerMap.TryGetValue(row.ProductId, out var sp))
+                    {
+                        topSellers.Add((sp.Sku, sp.Name, sp.Price, row.SoldQty));
+                    }
+                }
+            }
+
+            var sbContext = new StringBuilder();
+            sbContext.AppendLine($"Thời gian VN: {nowVn:dd/MM/yyyy HH:mm} | Người yêu cầu: {actorLabel} ({(isAdmin ? "Admin" : "NV")})");
+            sbContext.AppendLine($"Điều kiện lọc: {(string.IsNullOrWhiteSpace(request.FilterContextSummary) ? "Tập sản phẩm đang chọn" : request.FilterContextSummary.Trim())}");
+            sbContext.AppendLine($"Tổng quan toàn bộ {matchedProducts.Count} mã: {totalStockUnits:N0} đơn vị tồn | Tổng vốn tồn: {totalCostValue.ToString("N0", vi)} đ | Tổng giá trị bán: {totalRetailValue.ToString("N0", vi)} đ | Hết hạn: {expiredCount} | Cận date <=30d: {expiringSoonCount} | Tồn thấp: {lowStockCount}");
+            sbContext.AppendLine($"Chi tiết {topProducts.Count} mã trọng tâm:");
+
+            foreach (var p in topProducts)
+            {
+                var catName = catMap.TryGetValue(p.CategoryId, out var cn) ? cn : "Khác";
+                var costVal = p.CostPrice * p.StockQuantity;
+                var shelfInfo = p.ExpiryDate.HasValue
+                    ? $"HSD:{p.ExpiryDate.Value:dd/MM/yyyy} (còn {(int)(p.ExpiryDate.Value.Date - todayUtc).TotalDays} ngày)"
+                    : $"Lưu kho {(int)Math.Max(0, (nowUtc - p.CreatedAt).TotalDays)} ngày";
+                sbContext.AppendLine($"- [{p.Sku}] {p.Name} ({catName}) | Tồn: {p.StockQuantity} (Min {p.MinStockLevel}) | Giá vốn: {p.CostPrice.ToString("N0", vi)}đ | Giá bán: {p.Price.ToString("N0", vi)}đ | Vốn chôn: {costVal.ToString("N0", vi)}đ | {shelfInfo}");
+            }
+
+            if (topSellers.Count > 0)
+            {
+                sbContext.AppendLine("Top sản phẩm bán chạy 60 ngày qua (từ SQL Server Orders):");
+                foreach (var ts in topSellers)
+                {
+                    sbContext.AppendLine($"- [{ts.Sku}] {ts.Name} | Giá bán: {ts.Price.ToString("N0", vi)}đ | Đã bán 60d: {ts.SoldQty}");
+                }
+            }
+
+            var taskInstruction = BuildAdvisorTaskInstruction(taskType, request.CustomPrompt);
+            var systemInstruction =
+                "Bạn là Cố vấn Chiến lược Kinh doanh & Vận hành Kho cấp cao của hệ thống KhoXR. " +
+                "Trả lời bằng tiếng Việt rõ ràng, có cấu trúc Markdown (tiêu đề ngắn, gạch đầu dòng, con số cụ thể từ dữ liệu SQL Server được cung cấp, đơn vị VNĐ). Không bịa đặt mã SKU hoặc số liệu ngoài ngữ cảnh.";
+
+            var userPrompt = $"{taskInstruction}\n\n=== DỮ LIỆU TẬP SẢN PHẨM ĐANG LỌC ===\n{sbContext}";
+
+            var cfg = await GetOrCreateConfigAsync();
+            if (cfg.IsEnabled && !string.IsNullOrWhiteSpace(cfg.ApiKey))
+            {
+                var (success, replyText, usedModel, errorMessage) = await CallGeminiWithFallbackAsync(
+                    cfg.ApiKey.Trim(),
+                    cfg.ModelName,
+                    systemInstruction,
+                    null,
+                    userPrompt,
+                    maxOutputTokens: 1400);
+
+                if (success && !string.IsNullOrWhiteSpace(replyText))
+                {
+                    return ServiceResult<ProductAiAdvisorResponseDto>.Ok(new ProductAiAdvisorResponseDto
+                    {
+                        Advice = replyText,
+                        TaskType = taskType,
+                        ModelUsed = usedModel,
+                        UsedFallback = false,
+                        Timestamp = DateTime.UtcNow,
+                        Summary = summaryDto
+                    });
+                }
+
+                var fallbackFromErr = BuildQuantitativeFallbackAdvice(
+                    taskType,
+                    request.FilterContextSummary,
+                    request.CustomPrompt,
+                    summaryDto,
+                    topProducts.Select(p => (p.Sku, p.Name, p.Price, p.CostPrice, p.StockQuantity, p.MinStockLevel, p.ExpiryDate, p.CreatedAt)).ToList(),
+                    topSellers,
+                    todayUtc,
+                    nowUtc,
+                    vi);
+
+                return ServiceResult<ProductAiAdvisorResponseDto>.Ok(new ProductAiAdvisorResponseDto
+                {
+                    Advice = fallbackFromErr,
+                    TaskType = taskType,
+                    ModelUsed = "SQL-Quant-Fallback",
+                    UsedFallback = true,
+                    Notice = $"Không thể kết nối Gemini ({errorMessage ?? "lỗi mạng/API"}). Đã tự động tạo bản phân tích định lượng từ SQL Server. Admin có thể kiểm tra lại API Key tại Cài đặt AI.",
+                    Timestamp = DateTime.UtcNow,
+                    Summary = summaryDto
+                });
+            }
+
+            var fallbackText = BuildQuantitativeFallbackAdvice(
+                taskType,
+                request.FilterContextSummary,
+                request.CustomPrompt,
+                summaryDto,
+                topProducts.Select(p => (p.Sku, p.Name, p.Price, p.CostPrice, p.StockQuantity, p.MinStockLevel, p.ExpiryDate, p.CreatedAt)).ToList(),
+                topSellers,
+                todayUtc,
+                nowUtc,
+                vi);
+
+            var reasonNotice = !cfg.IsEnabled
+                ? "Trợ lý AI đang tắt. Đã tạo bản phân tích định lượng từ SQL Server; Admin có thể bật lại trong Cài đặt API AI."
+                : "Chưa cấu hình API Key Gemini. Đã tạo bản phân tích định lượng từ SQL Server; Admin có thể nhập API Key tại Cài đặt API AI để dùng Gemini.";
+
+            return ServiceResult<ProductAiAdvisorResponseDto>.Ok(new ProductAiAdvisorResponseDto
+            {
+                Advice = fallbackText,
+                TaskType = taskType,
+                ModelUsed = "SQL-Quant-Fallback",
+                UsedFallback = true,
+                Notice = reasonNotice,
+                Timestamp = DateTime.UtcNow,
+                Summary = summaryDto
+            });
+        }
+
         private async Task<AiApiConfig> GetOrCreateConfigAsync()
         {
             var cfg = await _context.AiApiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync();
@@ -364,19 +593,20 @@ namespace KhoBackend.Services.Implementations
         private static string BuildGeminiPayloadJson(
             string systemInstruction,
             List<object> contents,
-            bool disableThinking)
+            bool disableThinking,
+            int maxOutputTokens = 450)
         {
             object generationConfig = disableThinking
                 ? new
                 {
                     temperature = 0.25,
-                    maxOutputTokens = 450,
+                    maxOutputTokens,
                     thinkingConfig = new { thinkingBudget = 0 }
                 }
                 : new
                 {
                     temperature = 0.25,
-                    maxOutputTokens = 450
+                    maxOutputTokens
                 };
 
             return JsonSerializer.Serialize(new
@@ -395,7 +625,8 @@ namespace KhoBackend.Services.Implementations
             string preferredModel,
             string systemInstruction,
             List<ChatHistoryItemDto>? history,
-            string userMessage)
+            string userMessage,
+            int maxOutputTokens = 450)
         {
             var candidatesToTry = new List<string>();
             if (!string.IsNullOrWhiteSpace(preferredModel))
@@ -428,8 +659,8 @@ namespace KhoBackend.Services.Implementations
                 parts = new[] { new { text = userMessage } }
             });
 
-            var fastPayloadJson = BuildGeminiPayloadJson(systemInstruction, contents, disableThinking: true);
-            var standardPayloadJson = BuildGeminiPayloadJson(systemInstruction, contents, disableThinking: false);
+            var fastPayloadJson = BuildGeminiPayloadJson(systemInstruction, contents, disableThinking: true, maxOutputTokens);
+            var standardPayloadJson = BuildGeminiPayloadJson(systemInstruction, contents, disableThinking: false, maxOutputTokens);
 
             var client = _httpClientFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(10);
@@ -793,6 +1024,188 @@ namespace KhoBackend.Services.Implementations
             };
 
             return (sb.ToString(), stats);
+        }
+
+        private static string NormalizeTaskType(string? taskType)
+        {
+            var t = (taskType ?? string.Empty).Trim().ToLowerInvariant();
+            return t switch
+            {
+                "business_clearance" or "combo_bundling" or "marketing_campaign"
+                    or "inventory_capital" or "warehouse_tasks" or "custom_task" => t,
+                _ => "business_clearance"
+            };
+        }
+
+        private static string BuildAdvisorTaskInstruction(string taskType, string? customPrompt)
+        {
+            var note = string.IsNullOrWhiteSpace(customPrompt) ? string.Empty : $"\nYêu cầu bổ sung của quản lý: {customPrompt.Trim()}";
+            return taskType switch
+            {
+                "business_clearance" =>
+                    "NHIỆM VỤ: Đề xuất Chiến lược Kinh doanh & Xả hàng Bậc thang.\n" +
+                    "Hãy phân nhóm sản phẩm theo mức độ khẩn cấp (hết hạn / cận date theo số ngày còn lại hoặc số ngày tồn đọng), đề xuất % giảm giá bậc thang cụ thể (ví dụ 10%, 20%, 35%, 50%), ước tính dòng tiền thu hồi dự kiến so với rủi ro phải hủy bỏ mất 100% vốn." + note,
+                "combo_bundling" =>
+                    "NHIỆM VỤ: Đề xuất Chiến lược Ghép Combo & Bán chéo.\n" +
+                    "Dựa trên danh sách Top sản phẩm bán chạy 60 ngày qua và nhóm hàng đang lọc, hãy thiết kế 3-5 gói Combo cụ thể (tên Combo, thành phần SKU bán chạy + SKU cần đẩy, giá bán đề xuất, mức tiết kiệm cho khách) để tối ưu tốc độ ra hàng." + note,
+                "marketing_campaign" =>
+                    "NHIỆM VỤ: Soạn Nội dung Marketing & Khuyến mãi Thực chiến.\n" +
+                    "Hãy viết: (1) 1 bài đăng Facebook Fanpage thu hút, (2) 1 mẫu tin nhắn Zalo/SMS gửi khách quen, (3) 3 khẩu hiệu Flash Sale đặt tại quầy/standee. Phải nêu đúng tên sản phẩm, giá bán gốc và mức ưu đãi cụ thể." + note,
+                "inventory_capital" =>
+                    "NHIỆM VỤ: Tối ưu Kế hoạch Nhập hàng & Vốn Lưu động.\n" +
+                    "Phân tích lượng vốn đang bị chôn theo từng nhóm hàng, chỉ rõ những mã cần TẠM NGƯNG nhập mới, mã cần giảm định mức tồn kho tối thiểu và phương án xoay vòng vốn nhanh nhất." + note,
+                "warehouse_tasks" =>
+                    "NHIỆM VỤ: Lập Checklist Công việc Vận hành Kho Ngay Hôm Nay.\n" +
+                    "Tạo danh sách việc cần làm theo thứ tự ưu tiên cho thủ kho & nhân viên: đảo kệ theo nguyên tắc FEFO đưa hàng cận date ra trước, kiểm tra cảm quan/bao bì, tách riêng lô hết hạn (<=0 ngày) để lập phiếu xuất hủy/trả NCC." + note,
+                _ =>
+                    "NHIỆM VỤ: Phân tích & Tư vấn Theo Yêu Cầu Riêng.\n" +
+                    "Hãy trả lời trực tiếp, sâu sắc và bám sát dữ liệu thực tế của tập sản phẩm đang lọc." + note
+            };
+        }
+
+        private static string BuildQuantitativeFallbackAdvice(
+            string taskType,
+            string? filterSummary,
+            string? customPrompt,
+            ProductAiAdvisorSummaryDto summary,
+            List<(string Sku, string Name, decimal Price, decimal CostPrice, int StockQuantity, int MinStockLevel, DateTime? ExpiryDate, DateTime CreatedAt)> items,
+            List<(string Sku, string Name, decimal Price, int SoldQty)> topSellers,
+            DateTime todayUtc,
+            DateTime nowUtc,
+            CultureInfo vi)
+        {
+            var sb = new StringBuilder();
+            var filterLabel = string.IsNullOrWhiteSpace(filterSummary) ? "Tập sản phẩm đang lọc" : filterSummary.Trim();
+
+            sb.AppendLine($"### 📊 Phân tích Định lượng KhoXR ({filterLabel})");
+            sb.AppendLine($"- **Tổng quy mô:** {summary.TotalMatchedProducts} mặt hàng | **{summary.TotalStockUnits:N0}** đơn vị tồn kho.");
+            sb.AppendLine($"- **Tổng vốn tồn (Giá vốn):** {summary.TotalCostValue.ToString("N0", vi)} đ | **Giá trị bán lẻ niêm yết:** {summary.TotalRetailValue.ToString("N0", vi)} đ.");
+            sb.AppendLine($"- **Cảnh báo:** {summary.ExpiredCount} mã đã hết hạn | {summary.ExpiringSoonCount} mã cận date (≤30 ngày) | {summary.LowStockCount} mã tồn thấp.");
+            if (!string.IsNullOrWhiteSpace(customPrompt))
+            {
+                sb.AppendLine($"- **Ghi chú quản lý:** {customPrompt.Trim()}");
+            }
+            sb.AppendLine();
+
+            if (taskType == "business_clearance")
+            {
+                sb.AppendLine("### 📈 Đề xuất Xả hàng Bậc thang (Theo dữ liệu thực tế)");
+                var urgent = items.Take(8);
+                foreach (var it in urgent)
+                {
+                    decimal discountPct = 0.15m;
+                    string reason = $"Lưu kho {(int)Math.Max(0, (nowUtc - it.CreatedAt).TotalDays)} ngày";
+                    if (it.ExpiryDate.HasValue)
+                    {
+                        var days = (int)(it.ExpiryDate.Value.Date - todayUtc).TotalDays;
+                        if (days < 0)
+                        {
+                            discountPct = 0m;
+                            reason = $"Đã quá hạn {-days} ngày — KHÔNG BÁN, cần tách lô hủy/trả NCC";
+                        }
+                        else if (days <= 7)
+                        {
+                            discountPct = 0.45m;
+                            reason = $"Còn {days} ngày hết hạn — xả gấp -45%";
+                        }
+                        else if (days <= 15)
+                        {
+                            discountPct = 0.30m;
+                            reason = $"Còn {days} ngày hết hạn — giảm sâu -30%";
+                        }
+                        else if (days <= 30)
+                        {
+                            discountPct = 0.18m;
+                            reason = $"Còn {days} ngày hết hạn — ưu đãi -18%";
+                        }
+                        else
+                        {
+                            discountPct = 0.10m;
+                            reason = $"Còn {days} ngày — kích cầu nhẹ -10%";
+                        }
+                    }
+                    else
+                    {
+                        var age = (int)Math.Max(0, (nowUtc - it.CreatedAt).TotalDays);
+                        if (age > 180) discountPct = 0.30m;
+                        else if (age > 90) discountPct = 0.20m;
+                    }
+
+                    var targetPrice = Math.Round(it.Price * (1 - discountPct), 0);
+                    var expectedCash = targetPrice * it.StockQuantity;
+                    sb.AppendLine($"- **[{it.Sku}] {it.Name}** (Tồn {it.StockQuantity}): {reason}. Giá xả đề xuất: **{targetPrice.ToString("N0", vi)} đ** (thu hồi tối đa ~{expectedCash.ToString("N0", vi)} đ).");
+                }
+            }
+            else if (taskType == "combo_bundling")
+            {
+                sb.AppendLine("### 🎁 Gợi ý Ghép Combo & Bán chéo");
+                if (topSellers.Count > 0)
+                {
+                    sb.AppendLine("**Nhóm hàng chủ lực bán chạy 60 ngày qua để kéo đơn:**");
+                    foreach (var ts in topSellers.Take(5))
+                    {
+                        sb.AppendLine($"- [{ts.Sku}] {ts.Name} (Đã bán {ts.SoldQty} | Giá {ts.Price.ToString("N0", vi)} đ)");
+                    }
+                    sb.AppendLine();
+                    sb.AppendLine("**Đề xuất cặp Combo nhanh:**");
+                    int pairCount = Math.Min(4, Math.Min(items.Count, topSellers.Count));
+                    for (int i = 0; i < pairCount; i++)
+                    {
+                        var slow = items[i];
+                        var fast = topSellers[i];
+                        var comboSum = fast.Price + slow.Price;
+                        var comboPrice = Math.Round(comboSum * 0.85m, 0);
+                        sb.AppendLine($"- **Combo #{i + 1}:** Mua [{fast.Sku}] {fast.Name} + [{slow.Sku}] {slow.Name} → Giá Combo **{comboPrice.ToString("N0", vi)} đ** (giảm 15% so với lẻ {comboSum.ToString("N0", vi)} đ).");
+                    }
+                }
+                else
+                {
+                    sb.AppendLine("- Chưa có đủ dữ liệu đơn hàng 60 ngày gần đây; đề xuất ghép 2 mã tồn cao nhất thành gói mua 1 tặng 1 hoặc giảm 15% khi mua kèm.");
+                }
+            }
+            else if (taskType == "marketing_campaign")
+            {
+                var lead = items.First();
+                var promoPrice = Math.Round(lead.Price * 0.80m, 0);
+                sb.AppendLine("### 📣 Mẫu Nội dung Marketing & Flash Sale");
+                sb.AppendLine($"- **Bài đăng Facebook:** \"🔥 FLASH SALE KHOXR CUỐI TUẦN! Săn ngay **{lead.Name}** giảm sốc chỉ còn **{promoPrice.ToString("N0", vi)} đ** (giá gốc {lead.Price.ToString("N0", vi)} đ). Số lượng kho chỉ còn {lead.StockQuantity} sản phẩm — chốt đơn ngay!\"");
+                sb.AppendLine($"- **Tin nhắn Zalo/SMS:** \"KhoXR tri ân khách hàng: Ưu đãi riêng {summary.TotalMatchedProducts} mặt hàng thiết yếu (nổi bật {lead.Name} chỉ {promoPrice.ToString("N0", vi)} đ). Áp dụng hết tuần này!\"");
+                sb.AppendLine($"- **Khẩu hiệu tại quầy:** \"Giá Sốc Tại Kho — Tiết Kiệm Đến 20-30% Hôm Nay!\"");
+            }
+            else if (taskType == "inventory_capital")
+            {
+                sb.AppendLine("### 💰 Kế hoạch Tối ưu Vốn Lưu động & Nhập hàng");
+                var topCapital = items.OrderByDescending(x => x.CostPrice * x.StockQuantity).Take(6);
+                foreach (var it in topCapital)
+                {
+                    var locked = it.CostPrice * it.StockQuantity;
+                    var action = it.StockQuantity > it.MinStockLevel * 2
+                        ? "TẠM NGƯNG nhập thêm, ưu tiên đẩy tồn"
+                        : "Giữ định mức tối thiểu, chỉ nhập bổ sung khi dưới ngưỡng";
+                    sb.AppendLine($"- **[{it.Sku}] {it.Name}:** Vốn chôn **{locked.ToString("N0", vi)} đ** (Tồn {it.StockQuantity} / Min {it.MinStockLevel}) → {action}.");
+                }
+            }
+            else if (taskType == "warehouse_tasks")
+            {
+                sb.AppendLine("### ✅ Checklist Công việc Kho Hôm Nay (FEFO)");
+                sb.AppendLine($"1. **Tách lô quá hạn ({summary.ExpiredCount} mã):** Kiểm tra, dán nhãn 'HÀNG CHỜ XỬ LÝ' và lập phiếu xuất hủy/trả NCC.");
+                sb.AppendLine($"2. **Đảo kệ FEFO ({summary.ExpiringSoonCount} mã cận date):** Đưa toàn bộ hàng hạn gần nhất ra mặt trước kệ xuất.");
+                sb.AppendLine("3. **Kiểm tra cảm quan & bao bì:** Rà soát 5 mã tồn vốn cao nhất để đảm bảo không ẩm mốc/móp méo.");
+                foreach (var it in items.Take(4))
+                {
+                    sb.AppendLine($"   - Kiểm đếm thực tế [{it.Sku}] {it.Name} (Hệ thống đang ghi: {it.StockQuantity}).");
+                }
+            }
+            else
+            {
+                sb.AppendLine("### ✍️ Tổng hợp theo Tập Sản phẩm Đang lọc");
+                foreach (var it in items.Take(6))
+                {
+                    sb.AppendLine($"- **[{it.Sku}] {it.Name}**: Tồn {it.StockQuantity} | Giá vốn {it.CostPrice.ToString("N0", vi)} đ | Giá bán {it.Price.ToString("N0", vi)} đ.");
+                }
+            }
+
+            return sb.ToString();
         }
     }
 }

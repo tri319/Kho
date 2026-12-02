@@ -18,9 +18,9 @@ namespace KhoBackend.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<ProductDto>>> GetProducts()
+        public async Task<ActionResult<IEnumerable<ProductDto>>> GetProducts([FromQuery] ProductFilterQueryDto? filter)
         {
-            return Ok(await _productService.GetAllAsync());
+            return Ok(await _productService.GetAllAsync(filter));
         }
 
         [HttpGet("{id}")]
