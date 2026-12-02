@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../data/models/order_model.dart';
+import '../../../data/models/paged_result_model.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
 import '../../products/providers/product_provider.dart';
 import '../../customers/providers/customer_provider.dart';
@@ -43,6 +45,10 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
       ref.invalidate(inventoryListProvider);
       ref.invalidate(voucherListProvider);
       ref.invalidate(dashboardSummaryProvider);
+      ref.invalidate(pagedOrderListProvider);
+      ref.invalidate(pagedProductListProvider);
+      ref.invalidate(pagedCustomerListProvider);
+      ref.invalidate(pagedVoucherListProvider);
 
       final orders = await _loadOrders();
       state = AsyncValue.data(orders);
@@ -76,11 +82,15 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
         deliveryAddressNote: deliveryAddressNote,
       );
       ref.invalidate(dashboardSummaryProvider);
+      ref.invalidate(pagedOrderListProvider);
       if (status != null) {
         ref.invalidate(productListProvider);
         ref.invalidate(customerListProvider);
         ref.invalidate(inventoryListProvider);
         ref.invalidate(voucherListProvider);
+        ref.invalidate(pagedProductListProvider);
+        ref.invalidate(pagedCustomerListProvider);
+        ref.invalidate(pagedVoucherListProvider);
       }
       final orders = await _loadOrders();
       state = AsyncValue.data(orders);
@@ -102,6 +112,10 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
       ref.invalidate(inventoryListProvider);
       ref.invalidate(voucherListProvider);
       ref.invalidate(dashboardSummaryProvider);
+      ref.invalidate(pagedOrderListProvider);
+      ref.invalidate(pagedProductListProvider);
+      ref.invalidate(pagedCustomerListProvider);
+      ref.invalidate(pagedVoucherListProvider);
 
       final orders = await _loadOrders();
       state = AsyncValue.data(orders);
@@ -129,3 +143,42 @@ final filteredOrdersProvider = Provider<AsyncValue<List<OrderModel>>>((ref) {
     }).toList();
   });
 });
+
+class OrderListFilter {
+  final String search;
+  final String status;
+
+  const OrderListFilter({
+    this.search = '',
+    this.status = 'ALL',
+  });
+}
+
+final pagedOrderListProvider =
+    AsyncNotifierProvider<PagedOrderListNotifier, PaginatedListState<OrderModel>>(
+  () => PagedOrderListNotifier(),
+  retry: (_, _) => null,
+);
+
+class PagedOrderListNotifier extends PaginatedNotifierBase<OrderModel, OrderListFilter> {
+  @override
+  OrderListFilter createInitialFilter() => const OrderListFilter();
+
+  @override
+  int? idOf(OrderModel item) => item.id;
+
+  @override
+  Future<PagedResult<OrderModel>> fetchPage(OrderListFilter filter, int page, int pageSize) {
+    return ref.read(orderRepositoryProvider).getOrdersPaged(
+          page: page,
+          pageSize: pageSize,
+          search: filter.search,
+          status: filter.status,
+        );
+  }
+
+  Future<void> deleteOrderAndReload(int orderId) async {
+    await ref.read(orderListProvider.notifier).deleteOrder(orderId);
+    await refreshList();
+  }
+}

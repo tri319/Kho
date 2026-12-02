@@ -3,6 +3,7 @@ import '../../core/api/api_client.dart' as http;
 import '../../core/constants/api_constants.dart';
 import '../models/inventory_transaction_model.dart';
 import '../models/inventory_voucher_model.dart';
+import '../models/paged_result_model.dart';
 
 class InventoryRepository {
   static const String baseUrl = '${ApiConstants.baseUrl}/InventoryTransactions';
@@ -73,6 +74,66 @@ class InventoryRepository {
     } else {
       throw Exception('Không thể tải lịch sử giao dịch kho');
     }
+  }
+
+  Future<PagedResult<InventoryVoucherModel>> getVouchersPaged({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+    String? type,
+    int? productId,
+    int? supplierId,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'pageSize': pageSize.toString(),
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (type != null && type.isNotEmpty) 'type': type,
+      if (productId != null && productId > 0) 'productId': productId.toString(),
+      if (supplierId != null && supplierId > 0) 'supplierId': supplierId.toString(),
+      if (fromDate != null) 'fromDate': fromDate.toIso8601String().split('T').first,
+      if (toDate != null) 'toDate': toDate.toIso8601String().split('T').first,
+    };
+
+    final uri = Uri.parse(ApiConstants.inventoryVouchersPagedUrl).replace(queryParameters: queryParams);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return PagedResult.fromMap(data, InventoryVoucherModel.fromMap);
+    }
+    throw Exception('Không thể tải danh sách phiếu kho phân trang (${response.statusCode})');
+  }
+
+  Future<PagedResult<InventoryTransactionModel>> getTransactionsPaged({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+    String? type,
+    int? productId,
+    int? supplierId,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'pageSize': pageSize.toString(),
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (type != null && type.isNotEmpty) 'type': type,
+      if (productId != null && productId > 0) 'productId': productId.toString(),
+      if (supplierId != null && supplierId > 0) 'supplierId': supplierId.toString(),
+      if (fromDate != null) 'fromDate': fromDate.toIso8601String().split('T').first,
+      if (toDate != null) 'toDate': toDate.toIso8601String().split('T').first,
+    };
+
+    final uri = Uri.parse(ApiConstants.inventoryTransactionsPagedUrl).replace(queryParameters: queryParams);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return PagedResult.fromMap(data, InventoryTransactionModel.fromMap);
+    }
+    throw Exception('Không thể tải giao dịch kho phân trang (${response.statusCode})');
   }
 
   Future<List<InventoryTransactionModel>> getTransactionsByProduct(int productId) async {

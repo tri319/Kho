@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../../core/api/api_client.dart' as http;
 import '../../core/constants/api_constants.dart';
 import '../models/order_model.dart';
+import '../models/paged_result_model.dart';
 
 class OrderRepository {
   static const String baseUrl = '${ApiConstants.baseUrl}/Orders';
@@ -41,6 +42,36 @@ class OrderRepository {
     } else {
       throw Exception('Không thể tải danh sách đơn hàng');
     }
+  }
+
+  Future<PagedResult<OrderModel>> getOrdersPaged({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+    String? status,
+    int? customerId,
+    DateTime? fromDate,
+    DateTime? toDate,
+    String? sortBy,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'pageSize': pageSize.toString(),
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (status != null && status.isNotEmpty) 'status': status,
+      if (customerId != null && customerId > 0) 'customerId': customerId.toString(),
+      if (fromDate != null) 'fromDate': fromDate.toIso8601String().split('T').first,
+      if (toDate != null) 'toDate': toDate.toIso8601String().split('T').first,
+      if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+    };
+
+    final uri = Uri.parse(ApiConstants.ordersPagedUrl).replace(queryParameters: queryParams);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return PagedResult.fromMap(data, OrderModel.fromMap);
+    }
+    throw Exception('Không thể tải danh sách đơn hàng phân trang (${response.statusCode})');
   }
 
   Future<OrderModel> getOrderById(int orderId) async {

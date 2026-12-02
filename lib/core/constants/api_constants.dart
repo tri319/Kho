@@ -24,6 +24,15 @@ class ApiConstants {
   static const String reportsOverviewUrl = '$baseUrl/Reports/Overview';
   static const String dashboardSummaryUrl = '$baseUrl/dashboard/summary';
 
+  // Server-side Paged endpoints
+  static const String productsPagedUrl = '$baseUrl/Products/paged';
+  static const String ordersPagedUrl = '$baseUrl/Orders/paged';
+  static const String inventoryVouchersPagedUrl = '$baseUrl/InventoryVouchers/paged';
+  static const String inventoryTransactionsPagedUrl = '$baseUrl/InventoryTransactions/paged';
+  static const String customersPagedUrl = '$baseUrl/Customers/paged';
+  static const String suppliersPagedUrl = '$baseUrl/Suppliers/paged';
+  static const String auditLogsPagedUrl = '$baseUrl/AuditLogs/paged';
+
   // AI Chatbot & Gemini API Config endpoints
   static const String chatAskUrl = '$baseUrl/Chat/Ask';
   static const String chatConfigUrl = '$baseUrl/Chat/Config';

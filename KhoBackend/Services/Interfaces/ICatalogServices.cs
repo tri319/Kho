@@ -16,6 +16,7 @@ namespace KhoBackend.Services.Interfaces
     {
         Task<List<ProductDto>> GetAllAsync();
         Task<List<ProductDto>> GetAllAsync(ProductFilterQueryDto? filter);
+        Task<PagedResultDto<ProductDto>> GetPagedAsync(ProductPagedQueryDto query);
         Task<ServiceResult<ProductDto>> GetByIdAsync(int id);
         Task<ServiceResult<ProductDto>> CreateAsync(CreateProductDto request, string actorEmail, string actorName);
         Task<ServiceResult> UpdateAsync(int id, UpdateProductDto request, string actorEmail, string actorName);

@@ -102,6 +102,11 @@ namespace KhoBackend.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_AuditLogs_CreatedAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreatedAt"), new[] { "Action", "ActorEmail" });
+
                     b.ToTable("AuditLogs");
                 });
 
@@ -204,7 +209,8 @@ namespace KhoBackend.Migrations
 
                     b.Property<string>("Type")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("Unit")
                         .HasColumnType("nvarchar(max)");
@@ -231,6 +237,9 @@ namespace KhoBackend.Migrations
                     b.HasIndex("SupplierId");
 
                     b.HasIndex("VoucherId");
+
+                    b.HasIndex("TransactionDate", "Type")
+                        .HasDatabaseName("IX_InventoryTransactions_TransactionDate_Type");
 
                     b.ToTable("InventoryTransactions", t =>
                         {
@@ -281,7 +290,8 @@ namespace KhoBackend.Migrations
 
                     b.Property<string>("Type")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime>("VoucherDate")
                         .HasColumnType("datetime2");
@@ -302,6 +312,11 @@ namespace KhoBackend.Migrations
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("SupplierId");
+
+                    b.HasIndex("VoucherDate", "Type")
+                        .HasDatabaseName("IX_InventoryVouchers_VoucherDate_Type");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("VoucherDate", "Type"), new[] { "TotalAmount", "TotalQuantity", "VoucherNumber" });
 
                     b.ToTable("InventoryVouchers");
                 });
@@ -441,7 +456,8 @@ namespace KhoBackend.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(18,2)");
@@ -453,17 +469,27 @@ namespace KhoBackend.Migrations
 
                     b.Property<string>("Sku")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("StockQuantity")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_Products_CreatedAt");
+
                     b.HasIndex("ExpiryDate")
                         .HasDatabaseName("IX_Products_ExpiryDate");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ExpiryDate"), new[] { "StockQuantity", "MinStockLevel" });
+
+                    b.HasIndex("Name")
+                        .HasDatabaseName("IX_Products_Name");
+
+                    b.HasIndex("Sku")
+                        .HasDatabaseName("IX_Products_Sku");
 
                     b.HasIndex("CategoryId", "StockQuantity")
                         .HasDatabaseName("IX_Products_CategoryId_StockQuantity");

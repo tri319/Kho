@@ -30,6 +30,80 @@ namespace KhoBackend.Services.Implementations
             return list.Select(DtoMapper.ToInventoryTransactionDto).ToList();
         }
 
+        public async Task<PagedResultDto<InventoryTransactionDto>> GetTransactionsPagedAsync(InventoryPagedQueryDto query)
+        {
+            var safePage = Math.Max(1, query.Page);
+            var safePageSize = Math.Clamp(query.PageSize, 1, 100);
+
+            IQueryable<InventoryTransaction> baseQuery = _context.InventoryTransactions.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(query.Type) && query.Type.Trim().ToUpperInvariant() != "ALL")
+            {
+                var t = query.Type.Trim().ToUpperInvariant();
+                baseQuery = baseQuery.Where(x => x.Type == t);
+            }
+            if (query.ProductId.HasValue && query.ProductId.Value > 0)
+            {
+                baseQuery = baseQuery.Where(x => x.ProductId == query.ProductId.Value);
+            }
+            if (query.SupplierId.HasValue && query.SupplierId.Value > 0)
+            {
+                baseQuery = baseQuery.Where(x => x.SupplierId == query.SupplierId.Value);
+            }
+            if (query.FromDate.HasValue)
+            {
+                var fromUtc = query.FromDate.Value.Date;
+                baseQuery = baseQuery.Where(x => x.TransactionDate >= fromUtc);
+            }
+            if (query.ToDate.HasValue)
+            {
+                var toUtc = query.ToDate.Value.Date.AddDays(1);
+                baseQuery = baseQuery.Where(x => x.TransactionDate < toUtc);
+            }
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var q = query.Search.Trim().ToLower();
+                baseQuery = baseQuery.Where(x =>
+                    (x.VoucherNumber != null && x.VoucherNumber.ToLower().Contains(q)) ||
+                    (x.PartnerName != null && x.PartnerName.ToLower().Contains(q)) ||
+                    (x.Note != null && x.Note.ToLower().Contains(q)) ||
+                    (x.Product != null && (x.Product.Name.ToLower().Contains(q) || x.Product.Sku.ToLower().Contains(q))));
+            }
+
+            var agg = await baseQuery
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    TotalCount = g.Count(),
+                    TotalAmount = g.Sum(x => (decimal?)x.LineTotal) ?? 0m,
+                    TotalQuantity = g.Sum(x => (int?)x.Quantity) ?? 0
+                })
+                .FirstOrDefaultAsync();
+
+            var totalCount = agg?.TotalCount ?? 0;
+            var list = totalCount == 0
+                ? new List<InventoryTransaction>()
+                : await baseQuery
+                    .OrderByDescending(x => x.TransactionDate)
+                    .ThenByDescending(x => x.Id)
+                    .Skip((safePage - 1) * safePageSize)
+                    .Take(safePageSize)
+                    .Include(x => x.Product)
+                    .Include(x => x.Supplier)
+                    .ToListAsync();
+
+            return PagedResultDto<InventoryTransactionDto>.Create(
+                list.Select(DtoMapper.ToInventoryTransactionDto).ToList(),
+                safePage,
+                safePageSize,
+                totalCount,
+                new PagedSummaryDto
+                {
+                    TotalAmount = agg?.TotalAmount ?? 0m,
+                    TotalQuantity = agg?.TotalQuantity ?? 0
+                });
+        }
+
         public async Task<ServiceResult<InventoryTransactionDto>> GetTransactionByIdAsync(int id)
         {
             var transaction = await _context.InventoryTransactions
@@ -224,6 +298,86 @@ namespace KhoBackend.Services.Implementations
 
             var list = await query.ToListAsync();
             return list.Select(DtoMapper.ToInventoryVoucherDto).ToList();
+        }
+
+        public async Task<PagedResultDto<InventoryVoucherDto>> GetVouchersPagedAsync(InventoryPagedQueryDto query)
+        {
+            var safePage = Math.Max(1, query.Page);
+            var safePageSize = Math.Clamp(query.PageSize, 1, 100);
+
+            IQueryable<InventoryVoucher> baseQuery = _context.InventoryVouchers.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(query.Type) && query.Type.Trim().ToUpperInvariant() != "ALL")
+            {
+                var t = query.Type.Trim().ToUpperInvariant();
+                baseQuery = baseQuery.Where(v => v.Type == t);
+            }
+            if (query.SupplierId.HasValue && query.SupplierId.Value > 0)
+            {
+                baseQuery = baseQuery.Where(v => v.SupplierId == query.SupplierId.Value);
+            }
+            if (query.ProductId.HasValue && query.ProductId.Value > 0)
+            {
+                baseQuery = baseQuery.Where(v => v.Items.Any(i => i.ProductId == query.ProductId.Value));
+            }
+            if (query.FromDate.HasValue)
+            {
+                var fromUtc = query.FromDate.Value.Date;
+                baseQuery = baseQuery.Where(v => v.VoucherDate >= fromUtc);
+            }
+            if (query.ToDate.HasValue)
+            {
+                var toUtc = query.ToDate.Value.Date.AddDays(1);
+                baseQuery = baseQuery.Where(v => v.VoucherDate < toUtc);
+            }
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var q = query.Search.Trim().ToLower();
+                baseQuery = baseQuery.Where(v =>
+                    v.VoucherNumber.ToLower().Contains(q) ||
+                    (v.PartnerName != null && v.PartnerName.ToLower().Contains(q)) ||
+                    (v.WarehouseName != null && v.WarehouseName.ToLower().Contains(q)) ||
+                    (v.WarehouseKeeperName != null && v.WarehouseKeeperName.ToLower().Contains(q)) ||
+                    (v.ReceiverName != null && v.ReceiverName.ToLower().Contains(q)) ||
+                    (v.Note != null && v.Note.ToLower().Contains(q)) ||
+                    v.Items.Any(i => i.Product != null && (i.Product.Name.ToLower().Contains(q) || i.Product.Sku.ToLower().Contains(q))));
+            }
+
+            var agg = await baseQuery
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    TotalCount = g.Count(),
+                    TotalAmount = g.Sum(v => (decimal?)v.TotalAmount) ?? 0m,
+                    TotalQuantity = g.Sum(v => (int?)v.TotalQuantity) ?? 0
+                })
+                .FirstOrDefaultAsync();
+
+            var totalCount = agg?.TotalCount ?? 0;
+            var list = totalCount == 0
+                ? new List<InventoryVoucher>()
+                : await baseQuery
+                    .OrderByDescending(v => v.VoucherDate)
+                    .ThenByDescending(v => v.Id)
+                    .Skip((safePage - 1) * safePageSize)
+                    .Take(safePageSize)
+                    .Include(v => v.Supplier)
+                    .Include(v => v.Customer)
+                    .Include(v => v.Items)
+                        .ThenInclude(i => i.Product)
+                    .AsSplitQuery()
+                    .ToListAsync();
+
+            return PagedResultDto<InventoryVoucherDto>.Create(
+                list.Select(DtoMapper.ToInventoryVoucherDto).ToList(),
+                safePage,
+                safePageSize,
+                totalCount,
+                new PagedSummaryDto
+                {
+                    TotalAmount = agg?.TotalAmount ?? 0m,
+                    TotalQuantity = agg?.TotalQuantity ?? 0
+                });
         }
 
         public async Task<NextVoucherNumberDto> GetNextVoucherNumberAsync()

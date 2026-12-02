@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/providers/repository_providers.dart';
+import '../../../data/models/paged_result_model.dart';
 import '../../../data/models/supplier_model.dart';
 import '../../../data/repositories/supplier_repository.dart';
 
@@ -38,6 +40,7 @@ class SupplierListNotifier extends AsyncNotifier<List<SupplierModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.insert(supplier);
+      ref.invalidate(pagedSupplierListProvider);
       final suppliers = await _loadSuppliers();
       state = AsyncValue.data(suppliers);
     } catch (e, st) {
@@ -49,6 +52,7 @@ class SupplierListNotifier extends AsyncNotifier<List<SupplierModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.update(supplier);
+      ref.invalidate(pagedSupplierListProvider);
       final suppliers = await _loadSuppliers();
       state = AsyncValue.data(suppliers);
     } catch (e, st) {
@@ -60,6 +64,7 @@ class SupplierListNotifier extends AsyncNotifier<List<SupplierModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.delete(id);
+      ref.invalidate(pagedSupplierListProvider);
       final suppliers = await _loadSuppliers();
       state = AsyncValue.data(suppliers);
     } catch (e, st) {
@@ -89,3 +94,32 @@ final filteredSuppliersProvider = Provider<AsyncValue<List<SupplierModel>>>((ref
     }).toList();
   });
 });
+
+class SupplierListFilter {
+  final String search;
+
+  const SupplierListFilter({this.search = ''});
+}
+
+final pagedSupplierListProvider =
+    AsyncNotifierProvider<PagedSupplierListNotifier, PaginatedListState<SupplierModel>>(
+  () => PagedSupplierListNotifier(),
+  retry: (_, _) => null,
+);
+
+class PagedSupplierListNotifier extends PaginatedNotifierBase<SupplierModel, SupplierListFilter> {
+  @override
+  SupplierListFilter createInitialFilter() => const SupplierListFilter();
+
+  @override
+  int? idOf(SupplierModel item) => item.id;
+
+  @override
+  Future<PagedResult<SupplierModel>> fetchPage(SupplierListFilter filter, int page, int pageSize) {
+    return ref.read(supplierRepositoryProvider).getSuppliersPaged(
+          page: page,
+          pageSize: pageSize,
+          search: filter.search,
+        );
+  }
+}

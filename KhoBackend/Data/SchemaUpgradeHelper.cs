@@ -94,6 +94,73 @@ namespace KhoBackend.Data
                     INCLUDE ([CostPrice]);
                 END
 
+                IF EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.Products') AND name = N'Sku' AND max_length = -1
+                )
+                BEGIN
+                    ALTER TABLE [Products] ALTER COLUMN [Sku] nvarchar(100) NOT NULL;
+                END
+
+                IF EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.Products') AND name = N'Name' AND max_length = -1
+                )
+                BEGIN
+                    ALTER TABLE [Products] ALTER COLUMN [Name] nvarchar(300) NOT NULL;
+                END
+
+                IF EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.InventoryVouchers') AND name = N'Type' AND max_length = -1
+                )
+                BEGIN
+                    ALTER TABLE [InventoryVouchers] ALTER COLUMN [Type] nvarchar(20) NOT NULL;
+                END
+
+                IF EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.InventoryTransactions') AND name = N'Type' AND max_length = -1
+                )
+                BEGIN
+                    ALTER TABLE [InventoryTransactions] ALTER COLUMN [Type] nvarchar(20) NOT NULL;
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Products_Sku' AND object_id = OBJECT_ID(N'dbo.Products'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Products_Sku] ON [Products] ([Sku]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Products_Name' AND object_id = OBJECT_ID(N'dbo.Products'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Products_Name] ON [Products] ([Name]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Products_CreatedAt' AND object_id = OBJECT_ID(N'dbo.Products'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_Products_CreatedAt] ON [Products] ([CreatedAt]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_InventoryVouchers_VoucherDate_Type' AND object_id = OBJECT_ID(N'dbo.InventoryVouchers'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_InventoryVouchers_VoucherDate_Type]
+                    ON [InventoryVouchers] ([VoucherDate], [Type])
+                    INCLUDE ([TotalAmount], [TotalQuantity], [VoucherNumber]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_InventoryTransactions_TransactionDate_Type' AND object_id = OBJECT_ID(N'dbo.InventoryTransactions'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_InventoryTransactions_TransactionDate_Type]
+                    ON [InventoryTransactions] ([TransactionDate], [Type]);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditLogs_CreatedAt' AND object_id = OBJECT_ID(N'dbo.AuditLogs'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX [IX_AuditLogs_CreatedAt]
+                    ON [AuditLogs] ([CreatedAt])
+                    INCLUDE ([Action], [ActorEmail]);
+                END
+
                 IF COL_LENGTH('Orders', 'PaidAmount') IS NULL
                     ALTER TABLE Orders ADD PaidAmount decimal(18,2) NOT NULL DEFAULT 0;
 

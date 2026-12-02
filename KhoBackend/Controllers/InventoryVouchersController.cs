@@ -32,6 +32,12 @@ namespace KhoBackend.Controllers
             return Ok(await _inventoryService.GetVouchersAsync(filter));
         }
 
+        [HttpGet("paged")]
+        public async Task<ActionResult<KhoBackend.DTOs.Common.PagedResultDto<InventoryVoucherDto>>> GetVouchersPaged([FromQuery] InventoryPagedQueryDto query)
+        {
+            return Ok(await _inventoryService.GetVouchersPagedAsync(query));
+        }
+
         [HttpGet("NextNumber")]
         public async Task<ActionResult<NextVoucherNumberDto>> GetNextVoucherNumber()
         {

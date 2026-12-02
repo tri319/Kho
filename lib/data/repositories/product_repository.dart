@@ -1,6 +1,7 @@
 import 'dart:convert';
 import '../../core/api/api_client.dart' as http;
 import '../../core/constants/api_constants.dart';
+import '../models/paged_result_model.dart';
 import '../models/product_model.dart';
 
 class ProductRepository {
@@ -38,6 +39,44 @@ class ProductRepository {
     } else {
       throw Exception('Failed to load products');
     }
+  }
+
+  Future<PagedResult<ProductModel>> getProductsPaged({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+    int? categoryId,
+    String? stockStatus,
+    int? expiryWithinDays,
+    int? stockAgeOverDays,
+    DateTime? expiryFrom,
+    DateTime? expiryTo,
+    DateTime? createdFrom,
+    DateTime? createdTo,
+    String? sortBy,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'pageSize': pageSize.toString(),
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (categoryId != null && categoryId > 0) 'categoryId': categoryId.toString(),
+      if (stockStatus != null && stockStatus.isNotEmpty) 'stockStatus': stockStatus,
+      if (expiryWithinDays != null) 'expiryWithinDays': expiryWithinDays.toString(),
+      if (stockAgeOverDays != null) 'stockAgeOverDays': stockAgeOverDays.toString(),
+      if (expiryFrom != null) 'expiryFrom': expiryFrom.toIso8601String().split('T').first,
+      if (expiryTo != null) 'expiryTo': expiryTo.toIso8601String().split('T').first,
+      if (createdFrom != null) 'createdFrom': createdFrom.toIso8601String().split('T').first,
+      if (createdTo != null) 'createdTo': createdTo.toIso8601String().split('T').first,
+      if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+    };
+
+    final uri = Uri.parse(ApiConstants.productsPagedUrl).replace(queryParameters: queryParams);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return PagedResult.fromMap(data, ProductModel.fromMap);
+    }
+    throw Exception(_extractError(response.body, 'Không thể tải danh sách sản phẩm phân trang'));
   }
 
   Future<List<ProductModel>> getProductsByCategory(int categoryId) async {

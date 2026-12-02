@@ -1,27 +1,120 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, debounce } from '../core/utils.js';
-import { showToast, openModal, closeModal } from '../core/ui.js';
+import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v22';
-import { loadProducts } from './products.js?v=20261202_v22';
+import { loadProducts } from './products.js?v=20261203_v26';
 import { loadDashboard } from './dashboard.js?v=20261202_v22';
 
 let txItemRowCounter = 0;
 let currentFilteredVouchers = [];
 let inventoryCopilotMounted = false;
+let voucherDropdownSuppliers = [];
+let voucherDropdownCustomers = [];
+let voucherDropdownProducts = [];
+let inventoryPageState = {
+  page: 1,
+  pageSize: 20,
+  totalCount: 0,
+  totalPages: 1,
+  hasPreviousPage: false,
+  hasNextPage: false,
+  summary: null
+};
 
-export async function loadTransactions(force = false) {
-  if (state.vouchers && state.vouchers.length && !force) {
-    renderTransactionsTable(state.vouchers);
+function readInventoryFilterParams(page) {
+  const activeBtn = document.querySelector('#filter-tx-type .btn.active');
+  const type = activeBtn ? activeBtn.getAttribute('data-type') : 'ALL';
+  const q = (document.getElementById('search-transaction')?.value || '').trim();
+  const dfStr = document.getElementById('inv-date-from')?.value || '';
+  const dtStr = document.getElementById('inv-date-to')?.value || '';
+
+  const params = new URLSearchParams({
+    page: String(Math.max(1, page || 1)),
+    pageSize: String(inventoryPageState.pageSize || 20),
+    type: type || 'ALL'
+  });
+  if (q) params.set('search', q);
+  if (dfStr) params.set('fromDate', `${dfStr}T00:00:00`);
+  if (dtStr) params.set('toDate', `${dtStr}T23:59:59`);
+
+  return params.toString();
+}
+
+async function resolveVoucherById(voucherId) {
+  const cached = currentFilteredVouchers.find(x => x.id === voucherId) || (state.vouchers || []).find(x => x.id === voucherId);
+  if (cached) return cached;
+  try {
+    return await api(`/api/InventoryVouchers/${voucherId}`);
+  } catch {
+    return null;
+  }
+}
+
+async function ensureInventoryModalOptions() {
+  try {
+    const [supRes, custRes, prodRes] = await Promise.all([
+      api('/api/Suppliers/paged?page=1&pageSize=100'),
+      api('/api/Customers/paged?page=1&pageSize=100'),
+      api('/api/Products/paged?page=1&pageSize=100')
+    ]);
+    voucherDropdownSuppliers = Array.isArray(supRes?.items) ? supRes.items : (state.suppliers || []);
+    voucherDropdownCustomers = Array.isArray(custRes?.items) ? custRes.items : (state.customers || []);
+    voucherDropdownProducts = Array.isArray(prodRes?.items) ? prodRes.items : (state.products || []);
+  } catch {
+    voucherDropdownSuppliers = state.suppliers || [];
+    voucherDropdownCustomers = state.customers || [];
+    voucherDropdownProducts = state.products || [];
+  }
+}
+
+export async function loadTransactions(force = false, pageOverride = null) {
+  const targetPage = pageOverride != null ? pageOverride : inventoryPageState.page;
+  if (pageOverride != null) inventoryPageState.page = pageOverride;
+
+  if (!force && pageOverride == null && currentFilteredVouchers.length > 0 && inventoryPageState.totalCount > 0) {
+    renderTransactionsTable(currentFilteredVouchers);
+    renderInventoryPagination();
     return;
   }
+
   try {
-    state.vouchers = await api('/api/InventoryVouchers');
-    state.transactions = state.vouchers;
-    renderTransactionsTable(state.vouchers);
+    const queryString = readInventoryFilterParams(targetPage);
+    const res = await api(`/api/InventoryVouchers/paged?${queryString}`);
+    const items = Array.isArray(res?.items) ? res.items : [];
+    currentFilteredVouchers = items;
+    state.vouchers = items;
+    state.transactions = items;
+
+    inventoryPageState = {
+      ...inventoryPageState,
+      page: res.page || targetPage,
+      pageSize: res.pageSize || inventoryPageState.pageSize,
+      totalCount: res.totalCount ?? items.length,
+      totalPages: res.totalPages || 1,
+      hasPreviousPage: Boolean(res.hasPreviousPage),
+      hasNextPage: Boolean(res.hasNextPage),
+      summary: res.summary || null
+    };
+
+    renderTransactionsTable(items);
+    renderInventoryPagination();
   } catch (err) {
     showToast(`Lỗi tải lịch sử phiếu kho: ${err.message}`, 'error');
   }
+}
+
+function renderInventoryPagination() {
+  renderPaginationBar(
+    'inventory-pagination',
+    inventoryPageState,
+    (nextPage) => loadTransactions(true, nextPage),
+    (nextSize) => {
+      inventoryPageState.pageSize = nextSize;
+      loadTransactions(true, 1);
+    },
+    { pageSizeOptions: [20, 50, 100], unitLabel: 'phiếu kho' }
+  );
 }
 
 export function renderTransactionsTable(vouchers) {
@@ -106,13 +199,15 @@ export async function openCreateTransactionModal() {
   document.getElementById('tx-keeper').value = state.user?.name || 'Nguyễn Văn Kho';
   document.getElementById('tx-manager').value = 'Trần Ngọc Trí';
 
+  await ensureInventoryModalOptions();
+
   const supSelect = document.getElementById('tx-supplier');
   supSelect.innerHTML = `<option value="">-- Chọn nhà cung cấp --</option>` +
-    state.suppliers.map(s => `<option value="${s.id}" data-name="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
+    voucherDropdownSuppliers.map(s => `<option value="${s.id}" data-name="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
 
   const custSelect = document.getElementById('tx-customer');
   custSelect.innerHTML = `<option value="">-- Chọn khách hàng / nơi nhận --</option>` +
-    state.customers.map(c => `<option value="${c.id}" data-name="${escapeHtml(c.name)}">${escapeHtml(c.name)} (${escapeHtml(c.phone)})</option>`).join('');
+    voucherDropdownCustomers.map(c => `<option value="${c.id}" data-name="${escapeHtml(c.name)}">${escapeHtml(c.name)} (${escapeHtml(c.phone || '')})</option>`).join('');
 
   document.getElementById('tx-items-container').innerHTML = '';
   addTxItemRow();
@@ -135,7 +230,8 @@ export function addTxItemRow() {
   const container = document.getElementById('tx-items-container');
   const type = document.getElementById('tx-type').value;
 
-  const prodOptions = state.products.map(p => {
+  const sourceProducts = voucherDropdownProducts.length ? voucherDropdownProducts : (state.products || []);
+  const prodOptions = sourceProducts.map(p => {
     const defaultPrice = type === 'IN' ? (p.costPrice > 0 ? p.costPrice : p.price) : p.price;
     return `<option value="${p.id}" data-price="${defaultPrice}" data-cost="${p.costPrice || p.price}" data-sell="${p.price}">${escapeHtml(p.sku)} - ${escapeHtml(p.name)} (Tồn: ${p.stockQuantity})</option>`;
   }).join('');
@@ -423,8 +519,8 @@ function buildVoucherTemplateHtml(v) {
   `;
 }
 
-export function viewVoucherDetail(voucherId) {
-  const v = state.vouchers.find(x => x.id === voucherId);
+export async function viewVoucherDetail(voucherId) {
+  const v = await resolveVoucherById(voucherId);
   if (!v) return;
   const vNum = v.voucherNumber || String(v.id).padStart(7, '0');
   const label = v.type === 'IN' ? 'Phiếu Nhập Kho' : (v.type === 'OUT' ? 'Phiếu Xuất Kho' : 'Phiếu Kiểm Kê');
@@ -434,8 +530,8 @@ export function viewVoucherDetail(voucherId) {
   openModal('modal-voucher-detail');
 }
 
-export function printInventoryVoucher(voucherId) {
-  const v = state.vouchers.find(x => x.id === voucherId);
+export async function printInventoryVoucher(voucherId) {
+  const v = await resolveVoucherById(voucherId);
   if (!v) return;
   const printArea = document.getElementById('print-invoice-area');
   printArea.innerHTML = buildVoucherTemplateHtml(v);
@@ -561,44 +657,10 @@ export function setupInventoryEvents() {
   });
 
   function applyVoucherFilters() {
-    const activeBtn = document.querySelector('#filter-tx-type .btn.active');
-    const type = activeBtn ? activeBtn.getAttribute('data-type') : 'ALL';
-    const q = (document.getElementById('search-transaction')?.value || '').toLowerCase().trim();
-    const dfStr = document.getElementById('inv-date-from')?.value || '';
-    const dtStr = document.getElementById('inv-date-to')?.value || '';
-    const df = dfStr ? new Date(`${dfStr}T00:00:00`) : null;
-    const dt = dtStr ? new Date(`${dtStr}T23:59:59`) : null;
-
-    const filtered = (state.vouchers || []).filter(v => {
-      const matchType = type === 'ALL' || v.type === type;
-      const itemsMatch = (v.items || []).some(it =>
-        (it.product && it.product.name.toLowerCase().includes(q)) ||
-        (it.product && it.product.sku && it.product.sku.toLowerCase().includes(q))
-      );
-      const matchQ = !q ||
-        (v.voucherNumber && v.voucherNumber.toLowerCase().includes(q)) ||
-        (v.partnerName && v.partnerName.toLowerCase().includes(q)) ||
-        (v.warehouseName && v.warehouseName.toLowerCase().includes(q)) ||
-        (v.note && v.note.toLowerCase().includes(q)) ||
-        (v.id.toString() === q) ||
-        itemsMatch;
-
-      let matchDate = true;
-      if (df || dt) {
-        const vd = v.voucherDate ? new Date(v.voucherDate) : null;
-        if (!vd) matchDate = false;
-        else {
-          if (df && vd < df) matchDate = false;
-          if (dt && vd > dt) matchDate = false;
-        }
-      }
-      return matchType && matchQ && matchDate;
-    });
-    currentFilteredVouchers = filtered;
-    renderTransactionsTable(filtered);
+    return loadTransactions(true, 1);
   }
 
-  document.getElementById('search-transaction')?.addEventListener('input', debounce(applyVoucherFilters, 150));
+  document.getElementById('search-transaction')?.addEventListener('input', debounce(applyVoucherFilters, 300));
   document.getElementById('inv-date-from')?.addEventListener('change', applyVoucherFilters);
   document.getElementById('inv-date-to')?.addEventListener('change', applyVoucherFilters);
 
@@ -631,11 +693,13 @@ export function setupInventoryEvents() {
         const dt = document.getElementById('inv-date-to')?.value || null;
         const activeType = document.querySelector('#filter-tx-type .btn.active')?.getAttribute('data-type') || 'ALL';
         const list = currentFilteredVouchers.length ? currentFilteredVouchers : (state.vouchers || []);
+        const totalMatched = inventoryPageState.totalCount || list.length;
         return {
           entityIds: list.map(v => v.id),
+          metricsBadgeText: `${totalMatched} phiếu • Trang ${inventoryPageState.page}/${inventoryPageState.totalPages}`,
           dateFrom: df ? `${df}T00:00:00` : null,
           dateTo: dt ? `${dt}T23:59:59` : null,
-          filterSummary: `Loại: ${activeType}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''}`
+          filterSummary: `Loại: ${activeType}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''} (${totalMatched} phiếu)`
         };
       },
       onQuickAction: (qa) => {

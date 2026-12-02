@@ -64,4 +64,17 @@ namespace KhoBackend.DTOs.Partners
         public string? Address { get; set; }
         public string? Email { get; set; }
     }
+
+    public class CustomerPagedQueryDto : KhoBackend.DTOs.Common.PaginationQueryDto
+    {
+        public string? Segment { get; set; }
+        public DateTime? FromDate { get; set; }
+        public DateTime? ToDate { get; set; }
+    }
+
+    public class SupplierPagedQueryDto : KhoBackend.DTOs.Common.PaginationQueryDto
+    {
+        public DateTime? FromDate { get; set; }
+        public DateTime? ToDate { get; set; }
+    }
 }

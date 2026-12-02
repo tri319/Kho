@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../data/models/customer_model.dart';
 import '../../../data/models/order_model.dart';
+import '../../../data/models/paged_result_model.dart';
 import '../../../data/repositories/customer_repository.dart';
 
 class CustomerSearchQueryNotifier extends Notifier<String> {
@@ -37,6 +39,7 @@ class CustomerListNotifier extends AsyncNotifier<List<CustomerModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.insert(customer);
+      ref.invalidate(pagedCustomerListProvider);
       final customers = await _loadCustomers();
       state = AsyncValue.data(customers);
     } catch (e, st) {
@@ -48,6 +51,7 @@ class CustomerListNotifier extends AsyncNotifier<List<CustomerModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.update(customer);
+      ref.invalidate(pagedCustomerListProvider);
       final customers = await _loadCustomers();
       state = AsyncValue.data(customers);
     } catch (e, st) {
@@ -59,6 +63,7 @@ class CustomerListNotifier extends AsyncNotifier<List<CustomerModel>> {
     state = const AsyncValue.loading();
     try {
       await _repository.delete(id);
+      ref.invalidate(pagedCustomerListProvider);
       final customers = await _loadCustomers();
       state = AsyncValue.data(customers);
     } catch (e, st) {
@@ -87,9 +92,40 @@ final filteredCustomersProvider = Provider<AsyncValue<List<CustomerModel>>>((ref
   });
 });
 
-// Provider để lấy danh sách đơn hàng của một khách hàng cụ thể
+// Provider để lấy danh sách đơn hàng của một khách hàng cụ thể (Server-side filter & paging)
 final customerOrdersProvider = FutureProvider.family<List<OrderModel>, int>((ref, customerId) async {
   final orderRepo = ref.read(orderRepositoryProvider);
-  final allOrders = await orderRepo.getAllOrders();
-  return allOrders.where((order) => order.customerId == customerId).toList();
+  final paged = await orderRepo.getOrdersPaged(customerId: customerId, page: 1, pageSize: 50);
+  return paged.items;
 });
+
+class CustomerListFilter {
+  final String search;
+  final String? segment;
+
+  const CustomerListFilter({this.search = '', this.segment});
+}
+
+final pagedCustomerListProvider =
+    AsyncNotifierProvider<PagedCustomerListNotifier, PaginatedListState<CustomerModel>>(
+  () => PagedCustomerListNotifier(),
+  retry: (_, _) => null,
+);
+
+class PagedCustomerListNotifier extends PaginatedNotifierBase<CustomerModel, CustomerListFilter> {
+  @override
+  CustomerListFilter createInitialFilter() => const CustomerListFilter();
+
+  @override
+  int? idOf(CustomerModel item) => item.id;
+
+  @override
+  Future<PagedResult<CustomerModel>> fetchPage(CustomerListFilter filter, int page, int pageSize) {
+    return ref.read(customerRepositoryProvider).getCustomersPaged(
+          page: page,
+          pageSize: pageSize,
+          search: filter.search,
+          segment: filter.segment,
+        );
+  }
+}

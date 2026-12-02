@@ -25,6 +25,12 @@ namespace KhoBackend.Controllers
             return Ok(await _orderService.GetOrdersAsync(page, pageSize));
         }
 
+        [HttpGet("paged")]
+        public async Task<ActionResult<KhoBackend.DTOs.Common.PagedResultDto<OrderDto>>> GetOrdersPaged([FromQuery] OrderPagedQueryDto query)
+        {
+            return Ok(await _orderService.GetOrdersPagedAsync(query));
+        }
+
         [HttpGet("{id}")]
         public async Task<IActionResult> GetOrder(int id)
         {

@@ -1,69 +1,133 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, debounce } from '../core/utils.js';
-import { showToast, openModal, closeModal } from '../core/ui.js';
+import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v23';
 
 let currentFilteredCustomers = [];
 let currentFilteredSuppliers = [];
 let customersCopilot = null;
 let suppliersCopilot = null;
+let customerPageState = {
+  page: 1,
+  pageSize: 20,
+  totalCount: 0,
+  totalPages: 1,
+  hasPreviousPage: false,
+  hasNextPage: false,
+  summary: null
+};
+let supplierPageState = {
+  page: 1,
+  pageSize: 20,
+  totalCount: 0,
+  totalPages: 1,
+  hasPreviousPage: false,
+  hasNextPage: false,
+  summary: null
+};
 
-export async function loadCustomers(force = false) {
-  if (state.customers && state.customers.length && !force) {
-    applyCustomerFilters();
+function readCustomerFilterParams(page) {
+  const q = (document.getElementById('search-customer')?.value || '').trim();
+  const behavior = document.getElementById('filter-customer-behavior')?.value || 'ALL';
+  const dfStr = document.getElementById('cust-date-from')?.value || '';
+  const dtStr = document.getElementById('cust-date-to')?.value || '';
+
+  const params = new URLSearchParams({
+    page: String(Math.max(1, page || 1)),
+    pageSize: String(customerPageState.pageSize || 20)
+  });
+  if (q) params.set('search', q);
+  if (behavior && behavior !== 'ALL') params.set('segment', behavior.toLowerCase());
+  if (dfStr) params.set('fromDate', `${dfStr}T00:00:00`);
+  if (dtStr) params.set('toDate', `${dtStr}T23:59:59`);
+  return params.toString();
+}
+
+function readSupplierFilterParams(page) {
+  const q = (document.getElementById('search-supplier')?.value || '').trim();
+  const dfStr = document.getElementById('sup-date-from')?.value || '';
+  const dtStr = document.getElementById('sup-date-to')?.value || '';
+
+  const params = new URLSearchParams({
+    page: String(Math.max(1, page || 1)),
+    pageSize: String(supplierPageState.pageSize || 20)
+  });
+  if (q) params.set('search', q);
+  if (dfStr) params.set('fromDate', `${dfStr}T00:00:00`);
+  if (dtStr) params.set('toDate', `${dtStr}T23:59:59`);
+  return params.toString();
+}
+
+async function resolveCustomerById(id) {
+  const cached = currentFilteredCustomers.find(c => c.id === id) || (state.customers || []).find(c => c.id === id);
+  if (cached) return cached;
+  try {
+    return await api(`/api/Customers/${id}`);
+  } catch {
+    return null;
+  }
+}
+
+async function resolveSupplierById(id) {
+  const cached = currentFilteredSuppliers.find(s => s.id === id) || (state.suppliers || []).find(s => s.id === id);
+  if (cached) return cached;
+  try {
+    return await api(`/api/Suppliers/${id}`);
+  } catch {
+    return null;
+  }
+}
+
+export async function loadCustomers(force = false, pageOverride = null) {
+  const targetPage = pageOverride != null ? pageOverride : customerPageState.page;
+  if (pageOverride != null) customerPageState.page = pageOverride;
+
+  if (!force && pageOverride == null && currentFilteredCustomers.length > 0 && customerPageState.totalCount > 0) {
+    renderCustomersTable(currentFilteredCustomers);
+    renderCustomersPagination();
     return;
   }
   try {
-    state.customers = await api('/api/Customers');
-    if (!state.orders || !state.orders.length) {
-      state.orders = await api('/api/Orders').catch(() => []);
-    }
-    applyCustomerFilters();
+    const queryString = readCustomerFilterParams(targetPage);
+    const res = await api(`/api/Customers/paged?${queryString}`);
+    const items = Array.isArray(res?.items) ? res.items : [];
+    currentFilteredCustomers = items;
+    state.customers = items;
+
+    customerPageState = {
+      ...customerPageState,
+      page: res.page || targetPage,
+      pageSize: res.pageSize || customerPageState.pageSize,
+      totalCount: res.totalCount ?? items.length,
+      totalPages: res.totalPages || 1,
+      hasPreviousPage: Boolean(res.hasPreviousPage),
+      hasNextPage: Boolean(res.hasNextPage),
+      summary: res.summary || null
+    };
+
+    renderCustomersTable(items);
+    renderCustomersPagination();
   } catch (err) {
     showToast(`Lỗi tải danh sách khách hàng: ${err.message}`, 'error');
   }
 }
 
+function renderCustomersPagination() {
+  renderPaginationBar(
+    'customers-pagination',
+    customerPageState,
+    (nextPage) => loadCustomers(true, nextPage),
+    (nextSize) => {
+      customerPageState.pageSize = nextSize;
+      loadCustomers(true, 1);
+    },
+    { pageSizeOptions: [20, 50, 100], unitLabel: 'khách hàng' }
+  );
+}
+
 export function applyCustomerFilters() {
-  const q = (document.getElementById('search-customer')?.value || '').toLowerCase().trim();
-  const behavior = document.getElementById('filter-customer-behavior')?.value || 'ALL';
-  const dfStr = document.getElementById('cust-date-from')?.value || '';
-  const dtStr = document.getElementById('cust-date-to')?.value || '';
-  const df = dfStr ? new Date(`${dfStr}T00:00:00`) : null;
-  const dt = dtStr ? new Date(`${dtStr}T23:59:59`) : null;
-  const now = new Date();
-
-  const orders = state.orders || [];
-  const filtered = (state.customers || []).filter(c => {
-    const matchQ = !q ||
-      (c.name && c.name.toLowerCase().includes(q)) ||
-      (c.phone && c.phone.toLowerCase().includes(q)) ||
-      (c.email && c.email.toLowerCase().includes(q));
-    if (!matchQ) return false;
-
-    const cOrders = orders.filter(o => o.customerId === c.id && o.status !== 'CANCELLED');
-    if (behavior === 'NO_ORDERS' && cOrders.length > 0) return false;
-    if (behavior === 'ACTIVE_30D' || behavior === 'DORMANT_30D') {
-      if (!cOrders.length) return false;
-      const latestMs = Math.max(...cOrders.map(o => new Date(o.orderDate).getTime()));
-      const daysAgo = (now.getTime() - latestMs) / (1000 * 60 * 60 * 24);
-      if (behavior === 'ACTIVE_30D' && daysAgo > 30) return false;
-      if (behavior === 'DORMANT_30D' && daysAgo <= 30) return false;
-    }
-
-    if (df || dt) {
-      const hasInRange = cOrders.some(o => {
-        const od = new Date(o.orderDate);
-        return (!df || od >= df) && (!dt || od <= dt);
-      });
-      if (!hasInRange) return false;
-    }
-    return true;
-  });
-
-  currentFilteredCustomers = filtered;
-  renderCustomersTable(filtered);
+  return loadCustomers(true, 1);
 }
 
 export function askCustomerCrmPitch(customerId) {
@@ -109,21 +173,32 @@ function renderCustomersTable(customers) {
 }
 
 export async function openCustomerHistory(customerId) {
-  const cust = state.customers.find(c => c.id === customerId);
+  const cust = await resolveCustomerById(customerId);
   if (!cust) return;
 
-  if (!state.orders || state.orders.length === 0) {
-    state.orders = await api('/api/Orders');
+  let custOrders = [];
+  let summary = null;
+  try {
+    const res = await api(`/api/Orders/paged?customerId=${customerId}&page=1&pageSize=100`);
+    custOrders = Array.isArray(res?.items) ? res.items : [];
+    summary = res?.summary || null;
+  } catch (err) {
+    showToast(`Lỗi tải lịch sử đơn hàng khách: ${err.message}`, 'error');
   }
 
-  const custOrders = state.orders.filter(o => o.customerId === customerId);
   const validOrders = custOrders.filter(o => o.status !== 'CANCELLED');
-  const totalPurchased = validOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-  const totalPaid = validOrders.reduce((sum, o) => {
-    const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
-    return sum + paid;
-  }, 0);
-  const totalDebt = Math.max(0, totalPurchased - totalPaid);
+  const totalPurchased = summary?.totalRevenue != null
+    ? summary.totalRevenue
+    : validOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  const totalPaid = summary?.totalPaidAmount != null
+    ? summary.totalPaidAmount
+    : validOrders.reduce((sum, o) => {
+        const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
+        return sum + paid;
+      }, 0);
+  const totalDebt = summary?.totalDebtAmount != null
+    ? summary.totalDebtAmount
+    : Math.max(0, totalPurchased - totalPaid);
 
   document.getElementById('cust-history-name').textContent = `Lịch Sử Giao Dịch: ${cust.name}`;
   document.getElementById('cust-history-phone-email').textContent = `${cust.phone || ''} ${cust.email ? '• ' + cust.email : ''} ${cust.address ? '• ' + cust.address : ''}`;
@@ -172,8 +247,8 @@ export function openAddCustomerModal() {
   openModal('modal-customer');
 }
 
-export function openEditCustomerModal(id) {
-  const cust = state.customers.find(c => c.id === id);
+export async function openEditCustomerModal(id) {
+  const cust = await resolveCustomerById(id);
   if (!cust) return;
 
   document.getElementById('modal-customer-title').textContent = 'Chỉnh Sửa Khách Hàng';
@@ -196,47 +271,55 @@ export async function deleteCustomer(id) {
   }
 }
 
-export async function loadSuppliers(force = false) {
-  if (state.suppliers && state.suppliers.length && !force) {
-    applySupplierFilters();
+export async function loadSuppliers(force = false, pageOverride = null) {
+  const targetPage = pageOverride != null ? pageOverride : supplierPageState.page;
+  if (pageOverride != null) supplierPageState.page = pageOverride;
+
+  if (!force && pageOverride == null && currentFilteredSuppliers.length > 0 && supplierPageState.totalCount > 0) {
+    renderSuppliersTable(currentFilteredSuppliers);
+    renderSuppliersPagination();
     return;
   }
   try {
-    state.suppliers = await api('/api/Suppliers');
-    applySupplierFilters();
+    const queryString = readSupplierFilterParams(targetPage);
+    const res = await api(`/api/Suppliers/paged?${queryString}`);
+    const items = Array.isArray(res?.items) ? res.items : [];
+    currentFilteredSuppliers = items;
+    state.suppliers = items;
+
+    supplierPageState = {
+      ...supplierPageState,
+      page: res.page || targetPage,
+      pageSize: res.pageSize || supplierPageState.pageSize,
+      totalCount: res.totalCount ?? items.length,
+      totalPages: res.totalPages || 1,
+      hasPreviousPage: Boolean(res.hasPreviousPage),
+      hasNextPage: Boolean(res.hasNextPage),
+      summary: res.summary || null
+    };
+
+    renderSuppliersTable(items);
+    renderSuppliersPagination();
   } catch (err) {
     showToast(`Lỗi tải nhà cung cấp: ${err.message}`, 'error');
   }
 }
 
+function renderSuppliersPagination() {
+  renderPaginationBar(
+    'suppliers-pagination',
+    supplierPageState,
+    (nextPage) => loadSuppliers(true, nextPage),
+    (nextSize) => {
+      supplierPageState.pageSize = nextSize;
+      loadSuppliers(true, 1);
+    },
+    { pageSizeOptions: [20, 50, 100], unitLabel: 'nhà cung cấp' }
+  );
+}
+
 export function applySupplierFilters() {
-  const q = (document.getElementById('search-supplier')?.value || '').toLowerCase().trim();
-  const dfStr = document.getElementById('sup-date-from')?.value || '';
-  const dtStr = document.getElementById('sup-date-to')?.value || '';
-  const df = dfStr ? new Date(`${dfStr}T00:00:00`) : null;
-  const dt = dtStr ? new Date(`${dtStr}T23:59:59`) : null;
-
-  const vouchers = state.vouchers || [];
-  const filtered = (state.suppliers || []).filter(s => {
-    const matchQ = !q ||
-      (s.name && s.name.toLowerCase().includes(q)) ||
-      (s.phone && s.phone.toLowerCase().includes(q)) ||
-      (s.email && s.email.toLowerCase().includes(q));
-    if (!matchQ) return false;
-
-    if (df || dt) {
-      const hasInRange = vouchers.some(v => {
-        if (v.type !== 'IN' || v.supplierId !== s.id) return false;
-        const vd = new Date(v.voucherDate);
-        return (!df || vd >= df) && (!dt || vd <= dt);
-      });
-      if (!hasInRange) return false;
-    }
-    return true;
-  });
-
-  currentFilteredSuppliers = filtered;
-  renderSuppliersTable(filtered);
+  return loadSuppliers(true, 1);
 }
 
 export function draftSupplierPurchaseOrder(supplierId) {
@@ -284,8 +367,8 @@ export function openAddSupplierModal() {
   openModal('modal-supplier');
 }
 
-export function openEditSupplierModal(id) {
-  const sup = state.suppliers.find(s => s.id === id);
+export async function openEditSupplierModal(id) {
+  const sup = await resolveSupplierById(id);
   if (!sup) return;
 
   document.getElementById('modal-supplier-title').textContent = 'Chỉnh Sửa Nhà Cung Cấp';
@@ -361,12 +444,12 @@ export function setupPartnerEvents() {
     }
   });
 
-  document.getElementById('search-customer')?.addEventListener('input', debounce(applyCustomerFilters, 150));
+  document.getElementById('search-customer')?.addEventListener('input', debounce(applyCustomerFilters, 300));
   document.getElementById('filter-customer-behavior')?.addEventListener('change', applyCustomerFilters);
   document.getElementById('cust-date-from')?.addEventListener('change', applyCustomerFilters);
   document.getElementById('cust-date-to')?.addEventListener('change', applyCustomerFilters);
 
-  document.getElementById('search-supplier')?.addEventListener('input', debounce(applySupplierFilters, 150));
+  document.getElementById('search-supplier')?.addEventListener('input', debounce(applySupplierFilters, 300));
   document.getElementById('sup-date-from')?.addEventListener('change', applySupplierFilters);
   document.getElementById('sup-date-to')?.addEventListener('change', applySupplierFilters);
 
@@ -385,11 +468,13 @@ export function setupPartnerEvents() {
         const dt = document.getElementById('cust-date-to')?.value || null;
         const behavior = document.getElementById('filter-customer-behavior')?.value || 'ALL';
         const list = currentFilteredCustomers.length ? currentFilteredCustomers : (state.customers || []);
+        const totalMatched = customerPageState.totalCount || list.length;
         return {
           entityIds: list.map(c => c.id),
+          metricsBadgeText: `${totalMatched} khách • Trang ${customerPageState.page}/${customerPageState.totalPages}`,
           dateFrom: df ? `${df}T00:00:00` : null,
           dateTo: dt ? `${dt}T23:59:59` : null,
-          filterSummary: `Nhóm: ${behavior}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''}`
+          filterSummary: `Nhóm: ${behavior}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''} (${totalMatched} KH)`
         };
       }
     });
@@ -410,11 +495,13 @@ export function setupPartnerEvents() {
         const df = document.getElementById('sup-date-from')?.value || null;
         const dt = document.getElementById('sup-date-to')?.value || null;
         const list = currentFilteredSuppliers.length ? currentFilteredSuppliers : (state.suppliers || []);
+        const totalMatched = supplierPageState.totalCount || list.length;
         return {
           entityIds: list.map(s => s.id),
+          metricsBadgeText: `${totalMatched} NCC • Trang ${supplierPageState.page}/${supplierPageState.totalPages}`,
           dateFrom: df ? `${df}T00:00:00` : null,
           dateTo: dt ? `${dt}T23:59:59` : null,
-          filterSummary: `${list.length} NCC${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''}`
+          filterSummary: `${totalMatched} NCC${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''}`
         };
       }
     });

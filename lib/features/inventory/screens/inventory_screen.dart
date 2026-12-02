@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../core/widgets/paginated_list_footer.dart';
 import '../../../data/models/copilot_model.dart';
 import '../providers/inventory_provider.dart';
 import '../widgets/inventory_action_sheet.dart';
@@ -20,13 +23,44 @@ class InventoryScreen extends ConsumerStatefulWidget {
 
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  Timer? _searchDebounce;
   String _selectedFilter = 'ALL';
   DateTimeRange? _dateRange;
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(() {
+      handleInfiniteScrollNotification(
+        _scrollController,
+        () => ref.read(pagedVoucherListProvider.notifier).loadMore(),
+      );
+    });
+  }
+
+  @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _applyServerFilters() {
+    ref.read(pagedVoucherListProvider.notifier).applyFilter(
+          VoucherListFilter(
+            search: _searchController.text.trim(),
+            type: _selectedFilter,
+            dateRange: _dateRange,
+          ),
+        );
+  }
+
+  void _onSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), _applyServerFilters);
+    setState(() {});
   }
 
   Future<void> _pickDateRange() async {
@@ -38,12 +72,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     );
     if (picked != null && mounted) {
       setState(() => _dateRange = picked);
+      _applyServerFilters();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final asyncVouchers = ref.watch(filteredVouchersProvider);
+    final asyncPagedVouchers = ref.watch(pagedVoucherListProvider);
     final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
     final currencyFmt = NumberFormat('#,###', 'vi_VN');
 
@@ -64,21 +99,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 GlassSearchBar(
                   controller: _searchController,
                   hintText: 'Tìm số phiếu, sản phẩm, đối tác, kho...',
-                  onChanged: (value) {
-                    ref.read(inventorySearchQueryProvider.notifier).updateQuery(value);
-                    setState(() {});
-                  },
+                  onChanged: _onSearchChanged,
                   onClear: () {
+                    _searchDebounce?.cancel();
                     _searchController.clear();
-                    ref.read(inventorySearchQueryProvider.notifier).updateQuery('');
                     setState(() {});
+                    _applyServerFilters();
                   },
                 ),
                 const SizedBox(height: 10),
                 GlassPillTabs<String>(
                   wrapInTrack: true,
                   selectedValue: _selectedFilter,
-                  onSelected: (val) => setState(() => _selectedFilter = val),
+                  onSelected: (val) {
+                    setState(() => _selectedFilter = val);
+                    _applyServerFilters();
+                  },
                   items: const [
                     GlassTabItem(value: 'ALL', label: 'Tất cả'),
                     GlassTabItem(value: 'IN', label: 'Nhập kho', dotColor: AppTheme.success),
@@ -108,7 +144,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       IconButton(
                         tooltip: 'Xóa lọc ngày',
                         icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () => setState(() => _dateRange = null),
+                        onPressed: () {
+                          setState(() => _dateRange = null);
+                          _applyServerFilters();
+                        },
                       ),
                   ],
                 ),
@@ -135,8 +174,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       );
                     } else if (qa.actionType == 'filter_vouchers_in') {
                       setState(() => _selectedFilter = 'IN');
+                      _applyServerFilters();
                     } else if (qa.actionType == 'filter_vouchers_out') {
                       setState(() => _selectedFilter = 'OUT');
+                      _applyServerFilters();
                     }
                   },
                 ),
@@ -144,24 +185,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ),
           ),
           Expanded(
-            child: asyncVouchers.when(
+            child: asyncPagedVouchers.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, _) => CommonErrorWidget(
                 error: err,
-                onRetry: () => ref.invalidate(voucherListProvider),
+                onRetry: () => ref.invalidate(pagedVoucherListProvider),
               ),
-              data: (allVouchers) {
-                final vouchers = allVouchers.where((v) {
-                  if (_selectedFilter != 'ALL' && v.type != _selectedFilter) return false;
-                  if (_dateRange != null) {
-                    final dt = DateTime.tryParse(v.voucherDate);
-                    if (dt == null) return false;
-                    final start = DateTime(_dateRange!.start.year, _dateRange!.start.month, _dateRange!.start.day);
-                    final end = DateTime(_dateRange!.end.year, _dateRange!.end.month, _dateRange!.end.day, 23, 59, 59);
-                    if (dt.isBefore(start) || dt.isAfter(end)) return false;
-                  }
-                  return true;
-                }).toList();
+              data: (pagedState) {
+                final vouchers = pagedState.items;
 
                 if (vouchers.isEmpty) {
                   return Center(
@@ -199,18 +230,30 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 return RefreshIndicator(
                   color: AppTheme.obsidian,
                   backgroundColor: AppTheme.warmSurface,
-                  onRefresh: () async {
-                    ref.read(voucherListProvider.notifier).refresh();
-                  },
+                  onRefresh: () => ref.read(pagedVoucherListProvider.notifier).refreshList(),
                   child: ListView.separated(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
-                    itemCount: vouchers.length,
+                    itemCount: vouchers.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, index) => InventoryVoucherCard(
-                      voucher: vouchers[index],
-                      dateFormat: dateFormat,
-                      currencyFormat: currencyFmt,
-                    ),
+                    itemBuilder: (_, index) {
+                      if (index == vouchers.length) {
+                        return PaginatedListFooter(
+                          isLoadingMore: pagedState.isLoadingMore,
+                          hasNextPage: pagedState.hasNextPage,
+                          loadedCount: vouchers.length,
+                          totalCount: pagedState.totalCount,
+                          errorMessage: pagedState.loadMoreError,
+                          onRetry: () => ref.read(pagedVoucherListProvider.notifier).loadMore(),
+                        );
+                      }
+                      return InventoryVoucherCard(
+                        voucher: vouchers[index],
+                        dateFormat: dateFormat,
+                        currencyFormat: currencyFmt,
+                      );
+                    },
                   ),
                 );
               },

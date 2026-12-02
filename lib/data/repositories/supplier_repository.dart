@@ -1,6 +1,7 @@
 import 'dart:convert';
 import '../../core/api/api_client.dart' as http;
 import '../../core/constants/api_constants.dart';
+import '../models/paged_result_model.dart';
 import '../models/supplier_model.dart';
 
 class SupplierRepository {
@@ -28,6 +29,28 @@ class SupplierRepository {
     } else {
       throw Exception('Failed to load suppliers');
     }
+  }
+
+  Future<PagedResult<SupplierModel>> getSuppliersPaged({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+    String? sortBy,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'pageSize': pageSize.toString(),
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+    };
+
+    final uri = Uri.parse(ApiConstants.suppliersPagedUrl).replace(queryParameters: queryParams);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return PagedResult.fromMap(data, SupplierModel.fromMap);
+    }
+    throw Exception('Không thể tải danh sách nhà cung cấp phân trang (${response.statusCode})');
   }
 
   Future<int> update(SupplierModel supplier) async {

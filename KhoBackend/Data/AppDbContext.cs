@@ -26,10 +26,15 @@ namespace KhoBackend.Data
 
             modelBuilder.Entity<Product>(e =>
             {
+                e.Property(p => p.Sku).HasMaxLength(100);
+                e.Property(p => p.Name).HasMaxLength(300);
                 e.Property(p => p.Price).HasColumnType("decimal(18,2)");
                 e.Property(p => p.CostPrice).HasColumnType("decimal(18,2)");
                 e.Property(p => p.RowVersion).IsRowVersion();
                 e.ToTable(t => t.HasCheckConstraint("CK_Products_Stock_NonNegative", "[StockQuantity] >= 0"));
+                e.HasIndex(p => p.Sku).HasDatabaseName("IX_Products_Sku");
+                e.HasIndex(p => p.Name).HasDatabaseName("IX_Products_Name");
+                e.HasIndex(p => p.CreatedAt).HasDatabaseName("IX_Products_CreatedAt");
                 e.HasIndex(p => new { p.StockQuantity, p.MinStockLevel })
                     .HasDatabaseName("IX_Products_StockQuantity_MinStockLevel")
                     .IncludeProperties(p => new { p.Price, p.CostPrice, p.ExpiryDate });
@@ -68,14 +73,28 @@ namespace KhoBackend.Data
 
             modelBuilder.Entity<InventoryTransaction>(e =>
             {
+                e.Property(t => t.Type).HasMaxLength(20);
                 e.Property(t => t.UnitPrice).HasColumnType("decimal(18,2)");
                 e.Property(t => t.LineTotal).HasColumnType("decimal(18,2)");
                 e.ToTable(t => t.HasCheckConstraint("CK_InventoryTransactions_Quantity_Valid", "([Type] = N'ADJUST' AND [Quantity] <> 0) OR ([Type] <> N'ADJUST' AND [Quantity] > 0)"));
+                e.HasIndex(t => new { t.TransactionDate, t.Type })
+                    .HasDatabaseName("IX_InventoryTransactions_TransactionDate_Type");
             });
 
             modelBuilder.Entity<InventoryVoucher>(e =>
             {
+                e.Property(v => v.Type).HasMaxLength(20);
                 e.Property(v => v.TotalAmount).HasColumnType("decimal(18,2)");
+                e.HasIndex(v => new { v.VoucherDate, v.Type })
+                    .HasDatabaseName("IX_InventoryVouchers_VoucherDate_Type")
+                    .IncludeProperties(v => new { v.TotalAmount, v.TotalQuantity, v.VoucherNumber });
+            });
+
+            modelBuilder.Entity<AuditLog>(e =>
+            {
+                e.HasIndex(l => l.CreatedAt)
+                    .HasDatabaseName("IX_AuditLogs_CreatedAt")
+                    .IncludeProperties(l => new { l.Action, l.ActorEmail });
             });
         }
     }

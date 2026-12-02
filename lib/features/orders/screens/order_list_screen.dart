@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../core/widgets/paginated_list_footer.dart';
 import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/order_provider.dart';
@@ -20,17 +23,47 @@ class OrderListScreen extends ConsumerStatefulWidget {
 
 class _OrderListScreenState extends ConsumerState<OrderListScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  Timer? _searchDebounce;
   String _selectedStatus = 'ALL'; // 'ALL', 'DEBT', 'PENDING', 'COMPLETED', 'CANCELLED'
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(() {
+      handleInfiniteScrollNotification(
+        _scrollController,
+        () => ref.read(pagedOrderListProvider.notifier).loadMore(),
+      );
+    });
+  }
+
+  @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
+  void _applyServerFilters() {
+    ref.read(pagedOrderListProvider.notifier).applyFilter(
+          OrderListFilter(
+            search: _searchController.text.trim(),
+            status: _selectedStatus,
+          ),
+        );
+  }
+
+  void _onSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), _applyServerFilters);
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
-    final asyncOrders = ref.watch(filteredOrdersProvider);
+    final asyncPagedOrders = ref.watch(pagedOrderListProvider);
     final isAdmin = ref.watch(authProvider).isAdmin;
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
     final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
@@ -57,22 +90,23 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
               children: [
                 GlassSearchBar(
                   controller: _searchController,
-                  hintText: 'Tìm theo mã đơn hoặc tên khách hàng...',
-                  onChanged: (value) {
-                    ref.read(orderSearchQueryProvider.notifier).updateQuery(value);
-                    setState(() {});
-                  },
+                  hintText: 'Tìm theo mã đơn, tên hoặc SĐT khách hàng...',
+                  onChanged: _onSearchChanged,
                   onClear: () {
+                    _searchDebounce?.cancel();
                     _searchController.clear();
-                    ref.read(orderSearchQueryProvider.notifier).updateQuery('');
                     setState(() {});
+                    _applyServerFilters();
                   },
                 ),
                 const SizedBox(height: 10),
                 GlassPillTabs<String>(
                   wrapInTrack: true,
                   selectedValue: _selectedStatus,
-                  onSelected: (val) => setState(() => _selectedStatus = val),
+                  onSelected: (val) {
+                    setState(() => _selectedStatus = val);
+                    _applyServerFilters();
+                  },
                   items: const [
                     GlassTabItem(value: 'ALL', label: 'Tất cả'),
                     GlassTabItem(
@@ -121,8 +155,10 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                   onQuickAction: (qa) {
                     if (qa.actionType == 'filter_pending_orders') {
                       setState(() => _selectedStatus = 'PENDING');
+                      _applyServerFilters();
                     } else if (qa.actionType == 'filter_debt_orders') {
                       setState(() => _selectedStatus = 'DEBT');
+                      _applyServerFilters();
                     }
                   },
                 ),
@@ -130,22 +166,18 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
             ),
           ),
 
-          // 2. PIPELINE DEAL STYLE ORDER CARDS (Matches bottom row of frame_2800.png!)
+          // 2. PIPELINE DEAL STYLE ORDER CARDS (SERVER-SIDE PAGINATED & INFINITE SCROLL)
           Expanded(
-            child: asyncOrders.when(
+            child: asyncPagedOrders.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, _) => CommonErrorWidget(
                 error: err,
-                onRetry: () => ref.invalidate(orderListProvider),
+                onRetry: () => ref.invalidate(pagedOrderListProvider),
               ),
-              data: (orders) {
-                final filtered = _selectedStatus == 'ALL'
-                    ? orders
-                    : (_selectedStatus == 'DEBT'
-                        ? orders.where((o) => o.debtAmount > 0).toList()
-                        : orders.where((o) => o.status == _selectedStatus).toList());
+              data: (pagedState) {
+                final sortedOrders = pagedState.items;
 
-                if (filtered.isEmpty) {
+                if (sortedOrders.isEmpty) {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24.0),
@@ -189,18 +221,27 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                   );
                 }
 
-                final sortedOrders = List.of(filtered)
-                  ..sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
-
                 return RefreshIndicator(
                   color: AppTheme.obsidian,
                   backgroundColor: AppTheme.warmSurface,
-                  onRefresh: () async => ref.invalidate(orderListProvider),
+                  onRefresh: () => ref.read(pagedOrderListProvider.notifier).refreshList(),
                   child: ListView.separated(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
-                    itemCount: sortedOrders.length,
+                    itemCount: sortedOrders.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
+                      if (index == sortedOrders.length) {
+                        return PaginatedListFooter(
+                          isLoadingMore: pagedState.isLoadingMore,
+                          hasNextPage: pagedState.hasNextPage,
+                          loadedCount: sortedOrders.length,
+                          totalCount: pagedState.totalCount,
+                          errorMessage: pagedState.loadMoreError,
+                          onRetry: () => ref.read(pagedOrderListProvider.notifier).loadMore(),
+                        );
+                      }
                       final order = sortedOrders[index];
 
                       GlassPillTone statusTone;
@@ -471,7 +512,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               try {
-                await ref.read(orderListProvider.notifier).deleteOrder(orderId);
+                await ref.read(pagedOrderListProvider.notifier).deleteOrderAndReload(orderId);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(

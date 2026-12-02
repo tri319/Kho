@@ -130,3 +130,107 @@ export function switchView(viewName) {
     loader();
   }
 }
+
+function buildPaginationPages(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  const left = Math.max(2, currentPage - 1);
+  const right = Math.min(totalPages - 1, currentPage + 1);
+  if (left > 2) pages.push('...');
+  for (let p = left; p <= right; p += 1) pages.push(p);
+  if (right < totalPages - 1) pages.push('...');
+  pages.push(totalPages);
+  return pages;
+}
+
+/**
+ * Renders a shared Glassmorphism pagination bar into `containerId`.
+ */
+export function renderPaginationBar(
+  containerId,
+  pagedMeta,
+  onPageChange,
+  onPageSizeChange,
+  options = {}
+) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
+  const page = Math.max(1, Number(pagedMeta?.page) || 1);
+  const pageSize = Math.max(1, Number(pagedMeta?.pageSize) || 20);
+  const totalCount = Math.max(0, Number(pagedMeta?.totalCount) || 0);
+  const totalPages = Math.max(1, Number(pagedMeta?.totalPages) || 1);
+  const hasPrev = Boolean(pagedMeta?.hasPreviousPage ?? (page > 1));
+  const hasNext = Boolean(pagedMeta?.hasNextPage ?? (page < totalPages && totalCount > 0));
+  const sizeOptions = Array.isArray(options.pageSizeOptions) && options.pageSizeOptions.length
+    ? options.pageSizeOptions
+    : [12, 24, 48];
+  const unitLabel = escapeHtml(options.unitLabel || 'mục');
+
+  if (totalCount === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, totalCount);
+  const tokens = buildPaginationPages(page, totalPages);
+
+  const pageButtonsHtml = tokens.map(token => {
+    if (token === '...') {
+      return '<span class="khoxr-pg-ellipsis" aria-hidden="true">…</span>';
+    }
+    const activeClass = token === page ? ' active' : '';
+    const ariaCurrent = token === page ? ' aria-current="page"' : '';
+    return `<button type="button" class="khoxr-pg-btn${activeClass}" data-pg="${token}"${ariaCurrent}>${token}</button>`;
+  }).join('');
+
+  const selectHtml = typeof onPageSizeChange === 'function'
+    ? `
+      <label class="khoxr-pg-size-wrap">
+        <span>Hiển thị</span>
+        <select class="khoxr-pg-size-select" aria-label="Số mục mỗi trang">
+          ${sizeOptions.map(size => `<option value="${Number(size)}"${Number(size) === pageSize ? ' selected' : ''}>${Number(size)} / trang</option>`).join('')}
+        </select>
+      </label>
+    `
+    : '';
+
+  container.innerHTML = `
+    <div class="khoxr-pagination-bar" role="navigation" aria-label="Phân trang dữ liệu">
+      <div class="khoxr-pg-info">
+        Hiển thị <strong>${start}–${end}</strong> trong tổng số <strong>${totalCount}</strong> ${unitLabel}
+      </div>
+      <div class="khoxr-pg-controls">
+        ${selectHtml}
+        <div class="khoxr-pg-buttons">
+          <button type="button" class="khoxr-pg-btn khoxr-pg-nav" data-pg="${page - 1}" ${hasPrev ? '' : 'disabled'}>‹ Trước</button>
+          ${pageButtonsHtml}
+          <button type="button" class="khoxr-pg-btn khoxr-pg-nav" data-pg="${page + 1}" ${hasNext ? '' : 'disabled'}>Sau ›</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  container.querySelectorAll('.khoxr-pg-btn[data-pg]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      const targetPage = Number(btn.getAttribute('data-pg'));
+      if (Number.isFinite(targetPage) && targetPage >= 1 && targetPage <= totalPages && targetPage !== page) {
+        onPageChange?.(targetPage);
+      }
+    });
+  });
+
+  const sizeSelect = container.querySelector('.khoxr-pg-size-select');
+  if (sizeSelect && typeof onPageSizeChange === 'function') {
+    sizeSelect.addEventListener('change', (e) => {
+      const nextSize = Number(e.target.value);
+      if (Number.isFinite(nextSize) && nextSize >= 1) {
+        onPageSizeChange(nextSize);
+      }
+    });
+  }
+}

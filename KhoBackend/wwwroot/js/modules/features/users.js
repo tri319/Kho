@@ -1,10 +1,18 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatDate, escapeHtml } from '../core/utils.js';
-import { showToast, openModal, closeModal } from '../core/ui.js';
+import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v24';
 
 let securityCopilot = null;
+let auditLogPageState = {
+  page: 1,
+  pageSize: 20,
+  totalCount: 0,
+  totalPages: 1,
+  hasPreviousPage: false,
+  hasNextPage: false
+};
 
 function initSecurityAuditCopilot() {
   const isAdmin = String(state.user?.role || '').toLowerCase() === 'admin';
@@ -29,9 +37,10 @@ function initSecurityAuditCopilot() {
         const df = document.getElementById('audit-date-from')?.value || null;
         const dt = document.getElementById('audit-date-to')?.value || null;
         return {
+          metricsBadgeText: `${auditLogPageState.totalCount || 0} nhật ký • Trang ${auditLogPageState.page}/${auditLogPageState.totalPages}`,
           dateFrom: df ? `${df}T00:00:00` : null,
           dateTo: dt ? `${dt}T23:59:59` : null,
-          filterSummary: (df || dt) ? `Nhật ký kỳ: ${df || '...'} → ${dt || '...'}` : '120 nhật ký gần nhất'
+          filterSummary: (df || dt) ? `Nhật ký kỳ: ${df || '...'} → ${dt || '...'}` : `${auditLogPageState.totalCount || 0} nhật ký hệ thống`
         };
       }
     });
@@ -121,31 +130,61 @@ export async function deleteUserAccount(userId, email) {
   }
 }
 
-export async function loadAuditLogs() {
+export async function loadAuditLogs(pageOverride = null) {
   const tbody = document.getElementById('table-audit-logs-body');
   if (!tbody) return;
+  const targetPage = typeof pageOverride === 'number' ? pageOverride : auditLogPageState.page;
+  if (typeof pageOverride === 'number') auditLogPageState.page = pageOverride;
+
   try {
     const df = document.getElementById('audit-date-from')?.value || '';
     const dt = document.getElementById('audit-date-to')?.value || '';
-    const qs = new URLSearchParams({ limit: '50' });
-    if (df) qs.set('fromDate', df);
-    if (dt) qs.set('toDate', dt);
-    const logs = await api(`/api/AuditLogs?${qs.toString()}`);
-    if (!logs || !logs.length) {
+    const qs = new URLSearchParams({
+      page: String(Math.max(1, targetPage)),
+      pageSize: String(auditLogPageState.pageSize || 20)
+    });
+    if (df) qs.set('fromDate', `${df}T00:00:00`);
+    if (dt) qs.set('toDate', `${dt}T23:59:59`);
+    const res = await api(`/api/AuditLogs/paged?${qs.toString()}`);
+    const logs = Array.isArray(res?.items) ? res.items : [];
+
+    auditLogPageState = {
+      ...auditLogPageState,
+      page: res.page || targetPage,
+      pageSize: res.pageSize || auditLogPageState.pageSize,
+      totalCount: res.totalCount ?? logs.length,
+      totalPages: res.totalPages || 1,
+      hasPreviousPage: Boolean(res.hasPreviousPage),
+      hasNextPage: Boolean(res.hasNextPage)
+    };
+
+    if (!logs.length) {
       tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding: 24px; color: var(--text-muted);">Chưa có nhật ký thao tác nào.</td></tr>`;
-      return;
+    } else {
+      tbody.innerHTML = logs.map(l => `
+        <tr>
+          <td style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">${formatDate(l.createdAt)}</td>
+          <td style="font-weight: 600;">${escapeHtml(l.actorName || l.actorEmail || 'Hệ thống')}</td>
+          <td><span class="badge badge-secondary">${escapeHtml(l.action)}</span></td>
+          <td style="font-family: monospace; font-size: 12px;">${escapeHtml(l.entityType)}${l.entityId ? ` #${l.entityId}` : ''}</td>
+          <td style="font-size: 12.5px;">${escapeHtml(l.details)}</td>
+        </tr>
+      `).join('');
     }
-    tbody.innerHTML = logs.map(l => `
-      <tr>
-        <td style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">${formatDate(l.createdAt)}</td>
-        <td style="font-weight: 600;">${escapeHtml(l.actorName || l.actorEmail || 'Hệ thống')}</td>
-        <td><span class="badge badge-secondary">${escapeHtml(l.action)}</span></td>
-        <td style="font-family: monospace; font-size: 12px;">${escapeHtml(l.entityType)}${l.entityId ? ` #${l.entityId}` : ''}</td>
-        <td style="font-size: 12.5px;">${escapeHtml(l.details)}</td>
-      </tr>
-    `).join('');
+
+    renderPaginationBar(
+      'audit-logs-pagination',
+      auditLogPageState,
+      (nextPage) => loadAuditLogs(nextPage),
+      (nextSize) => {
+        auditLogPageState.pageSize = nextSize;
+        loadAuditLogs(1);
+      },
+      { pageSizeOptions: [20, 50, 100], unitLabel: 'nhật ký' }
+    );
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding: 20px; color: var(--text-muted);">Chỉ tài khoản Admin mới xem được nhật ký hệ thống.</td></tr>`;
+    renderPaginationBar('audit-logs-pagination', { page: 1, pageSize: 20, totalCount: 0, totalPages: 1 }, () => {});
   }
 }
 
@@ -174,7 +213,7 @@ export function setupUserEvents() {
     openModal('modal-user');
   });
 
-  document.getElementById('btn-refresh-audit-logs')?.addEventListener('click', loadAuditLogs);
-  document.getElementById('audit-date-from')?.addEventListener('change', loadAuditLogs);
-  document.getElementById('audit-date-to')?.addEventListener('change', loadAuditLogs);
+  document.getElementById('btn-refresh-audit-logs')?.addEventListener('click', () => loadAuditLogs());
+  document.getElementById('audit-date-from')?.addEventListener('change', () => loadAuditLogs(1));
+  document.getElementById('audit-date-to')?.addEventListener('change', () => loadAuditLogs(1));
 }

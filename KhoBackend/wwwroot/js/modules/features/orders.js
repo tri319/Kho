@@ -1,16 +1,75 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, getProductImageUrl, downloadCsvFile, debounce } from '../core/utils.js';
-import { showToast, openModal, closeModal } from '../core/ui.js';
+import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v22';
-import { loadProducts } from './products.js?v=20261202_v22';
-import { loadTransactions } from './inventory.js?v=20261202_v22';
-import { loadCustomers } from './partners.js';
+import { loadProducts } from './products.js?v=20261203_v26';
+import { loadTransactions } from './inventory.js?v=20261203_v26';
+import { loadCustomers } from './partners.js?v=20261203_v26';
 import { loadDashboard } from './dashboard.js?v=20261202_v22';
 import { loadReports } from './reports.js';
 
 let currentFilteredOrders = [];
 let ordersCopilotMounted = false;
+let orderDropdownCustomers = [];
+let orderDropdownProducts = [];
+let orderPageState = {
+  page: 1,
+  pageSize: 20,
+  totalCount: 0,
+  totalPages: 1,
+  hasPreviousPage: false,
+  hasNextPage: false,
+  summary: null
+};
+
+function readOrderFilterParams(page) {
+  const status = document.getElementById('filter-order-status')?.value || 'ALL';
+  const debtFilter = document.getElementById('filter-order-debt')?.value || 'ALL';
+  const q = (document.getElementById('search-orders')?.value || '').trim();
+  const dfStr = document.getElementById('ord-date-from')?.value || '';
+  const dtStr = document.getElementById('ord-date-to')?.value || '';
+
+  const effectiveStatus = status === 'ALL' && debtFilter === 'DEBT' ? 'DEBT' : status;
+  const params = new URLSearchParams({
+    page: String(Math.max(1, page || 1)),
+    pageSize: String(orderPageState.pageSize || 20),
+    status: effectiveStatus
+  });
+  if (q) params.set('search', q);
+  if (dfStr) params.set('fromDate', `${dfStr}T00:00:00`);
+  if (dtStr) params.set('toDate', `${dtStr}T23:59:59`);
+
+  return {
+    queryString: params.toString(),
+    debtFilter,
+    status
+  };
+}
+
+async function resolveOrderById(orderId) {
+  const cached = currentFilteredOrders.find(o => o.id === orderId) || (state.orders || []).find(o => o.id === orderId);
+  if (cached) return cached;
+  try {
+    return await api(`/api/Orders/${orderId}`);
+  } catch {
+    return null;
+  }
+}
+
+async function ensureOrderModalOptions() {
+  try {
+    const [custRes, prodRes] = await Promise.all([
+      api('/api/Customers/paged?page=1&pageSize=100'),
+      api('/api/Products/paged?page=1&pageSize=100')
+    ]);
+    orderDropdownCustomers = Array.isArray(custRes?.items) ? custRes.items : (state.customers || []);
+    orderDropdownProducts = Array.isArray(prodRes?.items) ? prodRes.items : (state.products || []);
+  } catch {
+    orderDropdownCustomers = state.customers || [];
+    orderDropdownProducts = state.products || [];
+  }
+}
 
 export const triggerOrderUpsellRefresh = debounce(() => refreshOrderUpsell(), 300);
 
@@ -77,17 +136,65 @@ export function addUpsellProductToOrder(productId) {
   }
 }
 
-export async function loadOrders(force = false) {
-  if (state.orders && state.orders.length && !force) {
-    renderOrdersTable(state.orders);
+export async function loadOrders(force = false, pageOverride = null) {
+  const targetPage = pageOverride != null ? pageOverride : orderPageState.page;
+  if (pageOverride != null) orderPageState.page = pageOverride;
+
+  if (!force && pageOverride == null && currentFilteredOrders.length > 0 && orderPageState.totalCount > 0) {
+    renderOrdersTable(currentFilteredOrders);
+    renderOrdersPagination();
     return;
   }
+
+  const { queryString, debtFilter, status } = readOrderFilterParams(targetPage);
+
   try {
-    state.orders = await api('/api/Orders');
-    renderOrdersTable(state.orders);
+    const res = await api(`/api/Orders/paged?${queryString}`);
+    let items = Array.isArray(res?.items) ? res.items : [];
+
+    // Preserve extra local debt filter combinations (PAID / UNPAID / status + DEBT) within the returned page
+    if (debtFilter !== 'ALL' && !(status === 'ALL' && debtFilter === 'DEBT')) {
+      items = items.filter(o => {
+        const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
+        const debt = Math.max(0, (o.totalAmount || 0) - paid);
+        if (debtFilter === 'DEBT') return debt > 0.01;
+        if (debtFilter === 'PAID') return debt <= 0.01;
+        if (debtFilter === 'UNPAID') return paid <= 0.01;
+        return true;
+      });
+    }
+
+    currentFilteredOrders = items;
+    state.orders = items;
+    orderPageState = {
+      ...orderPageState,
+      page: res.page || targetPage,
+      pageSize: res.pageSize || orderPageState.pageSize,
+      totalCount: res.totalCount ?? items.length,
+      totalPages: res.totalPages || 1,
+      hasPreviousPage: Boolean(res.hasPreviousPage),
+      hasNextPage: Boolean(res.hasNextPage),
+      summary: res.summary || null
+    };
+
+    renderOrdersTable(items);
+    renderOrdersPagination();
   } catch (err) {
     showToast(`Lỗi tải danh sách đơn hàng: ${err.message}`, 'error');
   }
+}
+
+function renderOrdersPagination() {
+  renderPaginationBar(
+    'orders-pagination',
+    orderPageState,
+    (nextPage) => loadOrders(true, nextPage),
+    (nextSize) => {
+      orderPageState.pageSize = nextSize;
+      loadOrders(true, 1);
+    },
+    { pageSizeOptions: [20, 50, 100], unitLabel: 'đơn hàng' }
+  );
 }
 
 export function renderOrdersTable(orders) {
@@ -134,10 +241,10 @@ export function renderOrdersTable(orders) {
     return `
       <tr>
         <td style="font-family: monospace; font-weight: 700;">#${o.id}</td>
-        <td style="font-weight: 600;">${custName}</td>
+        <td style="font-weight: 600;">${escapeHtml(custName)}</td>
         <td style="font-size: 13px; color: var(--text-muted);">${formatDate(o.orderDate)}</td>
         <td style="font-size: 13px; color: var(--text-secondary);">
-          <i class="fa-solid fa-user-tie" style="margin-right: 4px;"></i>${o.createdByName || 'Hệ thống'}
+          <i class="fa-solid fa-user-tie" style="margin-right: 4px;"></i>${escapeHtml(o.createdByName || 'Hệ thống')}
         </td>
         <td><span class="badge badge-secondary">${itemCount} sản phẩm</span></td>
         <td style="font-weight: 700; color: var(--obsidian); font-size: 15px;">${formatCurrency(o.totalAmount)}</td>
@@ -153,12 +260,13 @@ export function renderOrdersTable(orders) {
   }).join('');
 }
 
-export function openCreateOrderModal() {
+export async function openCreateOrderModal() {
   document.getElementById('form-create-order').reset();
+  await ensureOrderModalOptions();
 
   const custSelect = document.getElementById('order-customer');
   custSelect.innerHTML = `<option value="">-- Chọn Khách Hàng --</option>` +
-    state.customers.map(c => `<option value="${c.id}">${c.name} (${c.phone})</option>`).join('');
+    orderDropdownCustomers.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.phone || '')})</option>`).join('');
 
   const payFullChk = document.getElementById('order-pay-full');
   const paidInput = document.getElementById('order-paid-amount');
@@ -178,7 +286,8 @@ export function openCreateOrderModal() {
 
 export function onOrderCustomerChange() {
   const custId = document.getElementById('order-customer').value;
-  const cust = state.customers.find(c => c.id == custId);
+  const cust = orderDropdownCustomers.find(c => String(c.id) === String(custId))
+    || (state.customers || []).find(c => String(c.id) === String(custId));
   if (cust) {
     document.getElementById('order-shipping-address').value = cust.address || '';
   }
@@ -193,9 +302,10 @@ export function addOrderItemRow() {
   row.className = 'order-item-row';
   row.id = rowId;
 
-  const productOptions = state.products.map(p =>
+  const sourceProducts = orderDropdownProducts.length ? orderDropdownProducts : (state.products || []);
+  const productOptions = sourceProducts.map(p =>
     `<option value="${p.id}" data-price="${p.price}" data-stock="${p.stockQuantity}">
-      ${p.sku} - ${p.name} (Tồn: ${p.stockQuantity} | ${formatCurrency(p.price)})
+      ${escapeHtml(p.sku)} - ${escapeHtml(p.name)} (Tồn: ${p.stockQuantity} | ${formatCurrency(p.price)})
     </option>`
   ).join('');
 
@@ -259,7 +369,7 @@ export function recalculateOrderTotal() {
 }
 
 export async function viewOrderDetail(orderId) {
-  const order = state.orders.find(o => o.id === orderId);
+  const order = await resolveOrderById(orderId);
   if (!order) return;
 
   document.getElementById('order-detail-title').textContent = `Chi Tiết Đơn Hàng #${order.id}`;
@@ -279,8 +389,8 @@ export async function viewOrderDetail(orderId) {
       <tr>
         <td>${idx + 1}</td>
         <td>
-          <strong>${pName}</strong><br>
-          <small style="color: var(--text-light); font-family: monospace;">${pSku}</small>
+          <strong>${escapeHtml(pName)}</strong><br>
+          <small style="color: var(--text-light); font-family: monospace;">${escapeHtml(pSku)}</small>
         </td>
         <td>${it.quantity}</td>
         <td>${formatCurrency(it.price)}</td>
@@ -306,13 +416,13 @@ export async function viewOrderDetail(orderId) {
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; padding: 12px; background: #F8FAFC; border-radius: 8px;">
         <div>
           <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Khách Hàng:</span>
-          <div style="font-weight: 700;">${custName}</div>
-          <div style="font-size: 13px;">${custPhone} • ${custEmail}</div>
+          <div style="font-weight: 700;">${escapeHtml(custName)}</div>
+          <div style="font-size: 13px;">${escapeHtml(custPhone)} • ${escapeHtml(custEmail)}</div>
         </div>
         <div>
           <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Địa Chỉ & Người Lập:</span>
-          <div style="font-size: 13px;"><strong>Giao hàng:</strong> ${order.shippingAddress || 'Nhận tại kho'}</div>
-          <div style="font-size: 13px;"><strong>Người lập đơn:</strong> ${order.createdByName || 'Quản trị viên'}</div>
+          <div style="font-size: 13px;"><strong>Giao hàng:</strong> ${escapeHtml(order.shippingAddress || 'Nhận tại kho')}</div>
+          <div style="font-size: 13px;"><strong>Người lập đơn:</strong> ${escapeHtml(order.createdByName || 'Quản trị viên')}</div>
         </div>
       </div>
 
@@ -431,8 +541,8 @@ export async function updateOrderPayment(orderId) {
   }
 }
 
-function printOrderInvoice(orderId) {
-  const order = state.orders.find(o => o.id === orderId);
+async function printOrderInvoice(orderId) {
+  const order = await resolveOrderById(orderId);
   if (!order) return;
 
   const custName = order.customer ? order.customer.name : `Khách #${order.customerId}`;
@@ -552,28 +662,33 @@ function printOrderInvoice(orderId) {
   }, 1000);
 }
 
-export function exportOrdersCsvWeb() {
-  if (!state.orders || !state.orders.length) {
-    showToast('Chưa có đơn hàng nào để xuất CSV!', 'warning');
-    return;
+export async function exportOrdersCsvWeb() {
+  try {
+    const allOrders = await api('/api/Orders');
+    if (!allOrders || !allOrders.length) {
+      showToast('Chưa có đơn hàng nào để xuất CSV!', 'warning');
+      return;
+    }
+    const rows = [['Mã đơn', 'Khách hàng', 'Ngày đặt', 'Nhân viên', 'Trạng thái', 'Tổng tiền', 'Đã thanh toán', 'Còn nợ']];
+    allOrders.forEach(o => {
+      const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
+      const debt = Math.max(0, (o.totalAmount || 0) - paid);
+      rows.push([
+        `#${o.id}`,
+        o.customer ? o.customer.name : `Khách #${o.customerId}`,
+        formatDate(o.orderDate),
+        o.createdByName || 'Hệ thống',
+        o.status,
+        o.totalAmount || 0,
+        paid,
+        debt
+      ]);
+    });
+    downloadCsvFile(`KhoXR_DonHang_${Date.now()}.csv`, rows);
+    showToast(`Đã xuất ${allOrders.length} đơn hàng ra file CSV.`, 'success');
+  } catch (err) {
+    showToast(`Lỗi xuất CSV đơn hàng: ${err.message}`, 'error');
   }
-  const rows = [['Mã đơn', 'Khách hàng', 'Ngày đặt', 'Nhân viên', 'Trạng thái', 'Tổng tiền', 'Đã thanh toán', 'Còn nợ']];
-  state.orders.forEach(o => {
-    const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
-    const debt = Math.max(0, (o.totalAmount || 0) - paid);
-    rows.push([
-      `#${o.id}`,
-      o.customer ? o.customer.name : `Khách #${o.customerId}`,
-      formatDate(o.orderDate),
-      o.createdByName || 'Hệ thống',
-      o.status,
-      o.totalAmount || 0,
-      paid,
-      debt
-    ]);
-  });
-  downloadCsvFile(`KhoXR_DonHang_${Date.now()}.csv`, rows);
-  showToast(`Đã xuất ${state.orders.length} đơn hàng ra file CSV.`, 'success');
 }
 
 export function setupOrderEvents() {
@@ -632,50 +747,10 @@ export function setupOrderEvents() {
   });
 
   function applyOrderFilters() {
-    const status = document.getElementById('filter-order-status').value;
-    const debtFilter = document.getElementById('filter-order-debt')?.value || 'ALL';
-    const q = document.getElementById('search-orders').value.toLowerCase().trim();
-    const dfStr = document.getElementById('ord-date-from')?.value || '';
-    const dtStr = document.getElementById('ord-date-to')?.value || '';
-    const df = dfStr ? new Date(`${dfStr}T00:00:00`) : null;
-    const dt = dtStr ? new Date(`${dtStr}T23:59:59`) : null;
-
-    const filtered = state.orders.filter(o => {
-      const matchStatus = status === 'ALL' || o.status === status;
-      const custName = o.customer ? o.customer.name.toLowerCase() : '';
-      const creatorName = o.createdByName ? o.createdByName.toLowerCase() : '';
-      const matchQ = !q || o.id.toString().includes(q) || custName.includes(q) || creatorName.includes(q);
-
-      const paid = o.paidAmount != null ? o.paidAmount : (o.status === 'COMPLETED' ? o.totalAmount : 0);
-      const debt = Math.max(0, o.totalAmount - paid);
-
-      let matchDebt = true;
-      if (debtFilter === 'DEBT') {
-        matchDebt = debt > 0.01;
-      } else if (debtFilter === 'PAID') {
-        matchDebt = debt <= 0.01;
-      } else if (debtFilter === 'UNPAID') {
-        matchDebt = paid <= 0.01;
-      }
-
-      let matchDate = true;
-      if (df || dt) {
-        const od = o.orderDate ? new Date(o.orderDate) : null;
-        if (!od) matchDate = false;
-        else {
-          if (df && od < df) matchDate = false;
-          if (dt && od > dt) matchDate = false;
-        }
-      }
-
-      return matchStatus && matchQ && matchDebt && matchDate;
-    });
-
-    currentFilteredOrders = filtered;
-    renderOrdersTable(filtered);
+    return loadOrders(true, 1);
   }
 
-  document.getElementById('search-orders')?.addEventListener('input', debounce(applyOrderFilters, 150));
+  document.getElementById('search-orders')?.addEventListener('input', debounce(applyOrderFilters, 300));
   document.getElementById('filter-order-status')?.addEventListener('change', applyOrderFilters);
   document.getElementById('filter-order-debt')?.addEventListener('change', applyOrderFilters);
   document.getElementById('ord-date-from')?.addEventListener('change', applyOrderFilters);
@@ -703,11 +778,13 @@ export function setupOrderEvents() {
         const df = document.getElementById('ord-date-from')?.value || null;
         const dt = document.getElementById('ord-date-to')?.value || null;
         const list = currentFilteredOrders.length ? currentFilteredOrders : (state.orders || []);
+        const totalMatched = orderPageState.totalCount || list.length;
         return {
           entityIds: list.map(o => o.id),
+          metricsBadgeText: `${totalMatched} đơn • Trang ${orderPageState.page}/${orderPageState.totalPages}`,
           dateFrom: df ? `${df}T00:00:00` : null,
           dateTo: dt ? `${dt}T23:59:59` : null,
-          filterSummary: `Trạng thái: ${status}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''}`
+          filterSummary: `Trạng thái: ${status}${(df || dt) ? ` • ${df || '...'} → ${dt || '...'}` : ''} (${totalMatched} đơn)`
         };
       },
       onQuickAction: (qa) => {

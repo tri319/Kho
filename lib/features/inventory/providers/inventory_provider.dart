@@ -1,7 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../data/models/inventory_transaction_model.dart';
 import '../../../data/models/inventory_voucher_model.dart';
+import '../../../data/models/paged_result_model.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
 import '../../products/providers/product_provider.dart';
 
@@ -39,6 +42,8 @@ class InventoryListNotifier extends AsyncNotifier<List<InventoryTransactionModel
       ref.invalidate(productListProvider);
       ref.invalidate(voucherListProvider);
       ref.invalidate(dashboardSummaryProvider);
+      ref.invalidate(pagedVoucherListProvider);
+      ref.invalidate(pagedProductListProvider);
 
       final transactions = await _loadTransactions();
       state = AsyncValue.data(transactions);
@@ -76,6 +81,8 @@ class VoucherListNotifier extends AsyncNotifier<List<InventoryVoucherModel>> {
     ref.invalidate(productListProvider);
     ref.invalidate(inventoryListProvider);
     ref.invalidate(dashboardSummaryProvider);
+    ref.invalidate(pagedVoucherListProvider);
+    ref.invalidate(pagedProductListProvider);
 
     final vouchers = await _loadVouchers();
     state = AsyncValue.data(vouchers);
@@ -126,3 +133,41 @@ final filteredVouchersProvider = Provider<AsyncValue<List<InventoryVoucherModel>
     }).toList();
   });
 });
+
+class VoucherListFilter {
+  final String search;
+  final String type;
+  final DateTimeRange? dateRange;
+
+  const VoucherListFilter({
+    this.search = '',
+    this.type = 'ALL',
+    this.dateRange,
+  });
+}
+
+final pagedVoucherListProvider =
+    AsyncNotifierProvider<PagedVoucherListNotifier, PaginatedListState<InventoryVoucherModel>>(
+  () => PagedVoucherListNotifier(),
+  retry: (_, _) => null,
+);
+
+class PagedVoucherListNotifier extends PaginatedNotifierBase<InventoryVoucherModel, VoucherListFilter> {
+  @override
+  VoucherListFilter createInitialFilter() => const VoucherListFilter();
+
+  @override
+  int? idOf(InventoryVoucherModel item) => item.id;
+
+  @override
+  Future<PagedResult<InventoryVoucherModel>> fetchPage(VoucherListFilter filter, int page, int pageSize) {
+    return ref.read(inventoryRepositoryProvider).getVouchersPaged(
+          page: page,
+          pageSize: pageSize,
+          search: filter.search,
+          type: filter.type,
+          fromDate: filter.dateRange?.start,
+          toDate: filter.dateRange?.end,
+        );
+  }
+}

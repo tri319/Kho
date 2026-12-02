@@ -22,5 +22,11 @@ namespace KhoBackend.Controllers
             var logs = await _auditLogService.GetLogsAsync(limit, fromDate, toDate);
             return Ok(logs);
         }
+
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetAuditLogsPaged([FromQuery] KhoBackend.DTOs.Common.AuditLogPagedQueryDto query)
+        {
+            return Ok(await _auditLogService.GetLogsPagedAsync(query));
+        }
     }
 }

@@ -22,6 +22,99 @@ namespace KhoBackend.Services.Implementations
             return customers.Select(DtoMapper.ToCustomerDto).ToList();
         }
 
+        public async Task<PagedResultDto<CustomerDto>> GetPagedAsync(CustomerPagedQueryDto query)
+        {
+            var safePage = Math.Max(1, query.Page);
+            var safePageSize = Math.Clamp(query.PageSize, 1, 100);
+
+            var baseQuery = _context.Customers.AsNoTracking().AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var q = query.Search.Trim().ToLower();
+                baseQuery = baseQuery.Where(c =>
+                    c.Name.ToLower().Contains(q) ||
+                    c.Phone.ToLower().Contains(q) ||
+                    (c.Email != null && c.Email.ToLower().Contains(q)) ||
+                    (c.Address != null && c.Address.ToLower().Contains(q)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(query.Segment))
+            {
+                var seg = query.Segment.Trim().ToLowerInvariant();
+                var cutoff30d = DateTime.UtcNow.AddDays(-30);
+                baseQuery = seg switch
+                {
+                    "vip" => baseQuery.Where(c => c.TotalPurchased >= 5000000m),
+                    "regular" => baseQuery.Where(c => c.TotalPurchased > 0m && c.TotalPurchased < 5000000m),
+                    "new" => baseQuery.Where(c => c.TotalPurchased <= 0m),
+                    "active_30d" => baseQuery.Where(c =>
+                        _context.Orders.Any(o => o.CustomerId == c.Id && o.Status != "CANCELLED" && o.OrderDate >= cutoff30d)),
+                    "dormant_30d" => baseQuery.Where(c =>
+                        _context.Orders.Any(o => o.CustomerId == c.Id && o.Status != "CANCELLED") &&
+                        !_context.Orders.Any(o => o.CustomerId == c.Id && o.Status != "CANCELLED" && o.OrderDate >= cutoff30d)),
+                    "no_orders" => baseQuery.Where(c =>
+                        !_context.Orders.Any(o => o.CustomerId == c.Id && o.Status != "CANCELLED")),
+                    _ => baseQuery
+                };
+            }
+
+            if (query.FromDate.HasValue || query.ToDate.HasValue)
+            {
+                var fromDate = query.FromDate;
+                var toDate = query.ToDate;
+                baseQuery = baseQuery.Where(c => _context.Orders.Any(o =>
+                    o.CustomerId == c.Id &&
+                    o.Status != "CANCELLED" &&
+                    (!fromDate.HasValue || o.OrderDate >= fromDate.Value) &&
+                    (!toDate.HasValue || o.OrderDate <= toDate.Value)));
+            }
+
+            var agg = await baseQuery
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    TotalCount = g.Count(),
+                    TotalRevenue = g.Sum(c => (decimal?)c.TotalPurchased) ?? 0m
+                })
+                .FirstOrDefaultAsync();
+
+            var totalCount = agg?.TotalCount ?? 0;
+            var sortBy = (query.SortBy ?? "default").Trim().ToLowerInvariant();
+            var orderedQuery = sortBy switch
+            {
+                "spent_desc" => baseQuery.OrderByDescending(c => c.TotalPurchased).ThenByDescending(c => c.Id),
+                "name_asc" => baseQuery.OrderBy(c => c.Name).ThenBy(c => c.Id),
+                _ => baseQuery.OrderByDescending(c => c.Id)
+            };
+
+            var items = totalCount == 0
+                ? new List<CustomerDto>()
+                : await orderedQuery
+                    .Skip((safePage - 1) * safePageSize)
+                    .Take(safePageSize)
+                    .Select(c => new CustomerDto
+                    {
+                        Id = c.Id,
+                        Name = c.Name,
+                        Phone = c.Phone,
+                        Address = c.Address,
+                        Email = c.Email,
+                        TotalPurchased = c.TotalPurchased
+                    })
+                    .ToListAsync();
+
+            return PagedResultDto<CustomerDto>.Create(
+                items,
+                safePage,
+                safePageSize,
+                totalCount,
+                new PagedSummaryDto
+                {
+                    TotalRevenue = agg?.TotalRevenue ?? 0m
+                });
+        }
+
         public async Task<ServiceResult<CustomerDto>> GetByIdAsync(int id)
         {
             var customer = await _context.Customers.FindAsync(id);
@@ -106,6 +199,60 @@ namespace KhoBackend.Services.Implementations
         {
             var suppliers = await _context.Suppliers.AsNoTracking().ToListAsync();
             return suppliers.Select(DtoMapper.ToSupplierDto).ToList();
+        }
+
+        public async Task<PagedResultDto<SupplierDto>> GetPagedAsync(SupplierPagedQueryDto query)
+        {
+            var safePage = Math.Max(1, query.Page);
+            var safePageSize = Math.Clamp(query.PageSize, 1, 100);
+
+            var baseQuery = _context.Suppliers.AsNoTracking().AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var q = query.Search.Trim().ToLower();
+                baseQuery = baseQuery.Where(s =>
+                    s.Name.ToLower().Contains(q) ||
+                    s.Phone.ToLower().Contains(q) ||
+                    (s.Email != null && s.Email.ToLower().Contains(q)) ||
+                    (s.Address != null && s.Address.ToLower().Contains(q)));
+            }
+
+            if (query.FromDate.HasValue || query.ToDate.HasValue)
+            {
+                var fromDate = query.FromDate;
+                var toDate = query.ToDate;
+                baseQuery = baseQuery.Where(s => _context.InventoryVouchers.Any(v =>
+                    v.SupplierId == s.Id &&
+                    v.Type == "IN" &&
+                    (!fromDate.HasValue || v.VoucherDate >= fromDate.Value) &&
+                    (!toDate.HasValue || v.VoucherDate <= toDate.Value)));
+            }
+
+            var totalCount = await baseQuery.CountAsync();
+            var sortBy = (query.SortBy ?? "default").Trim().ToLowerInvariant();
+            var orderedQuery = sortBy switch
+            {
+                "name_asc" => baseQuery.OrderBy(s => s.Name).ThenBy(s => s.Id),
+                _ => baseQuery.OrderByDescending(s => s.Id)
+            };
+
+            var items = totalCount == 0
+                ? new List<SupplierDto>()
+                : await orderedQuery
+                    .Skip((safePage - 1) * safePageSize)
+                    .Take(safePageSize)
+                    .Select(s => new SupplierDto
+                    {
+                        Id = s.Id,
+                        Name = s.Name,
+                        Phone = s.Phone,
+                        Address = s.Address,
+                        Email = s.Email
+                    })
+                    .ToListAsync();
+
+            return PagedResultDto<SupplierDto>.Create(items, safePage, safePageSize, totalCount);
         }
 
         public async Task<ServiceResult<SupplierDto>> GetByIdAsync(int id)

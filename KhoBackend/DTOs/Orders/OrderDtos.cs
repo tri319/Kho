@@ -63,4 +63,12 @@ namespace KhoBackend.DTOs.Orders
         public double? DeliveryAccuracyMeters { get; set; }
         public string? DeliveryAddressNote { get; set; }
     }
+
+    public class OrderPagedQueryDto : KhoBackend.DTOs.Common.PaginationQueryDto
+    {
+        public string? Status { get; set; }
+        public int? CustomerId { get; set; }
+        public DateTime? FromDate { get; set; }
+        public DateTime? ToDate { get; set; }
+    }
 }

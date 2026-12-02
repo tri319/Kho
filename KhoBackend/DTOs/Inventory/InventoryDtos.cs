@@ -10,6 +10,15 @@ namespace KhoBackend.DTOs.Inventory
         public string? Type { get; set; }
     }
 
+    public class InventoryPagedQueryDto : KhoBackend.DTOs.Common.PaginationQueryDto
+    {
+        public string? Type { get; set; }
+        public int? ProductId { get; set; }
+        public int? SupplierId { get; set; }
+        public DateTime? FromDate { get; set; }
+        public DateTime? ToDate { get; set; }
+    }
+
     public class InventoryTransactionDto
     {
         public int Id { get; set; }

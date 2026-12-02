@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/barcode_scanner_screen.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../core/widgets/paginated_list_footer.dart';
 import '../../../data/models/product_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/product_provider.dart';
@@ -21,6 +24,8 @@ class ProductListScreen extends ConsumerStatefulWidget {
 
 class _ProductListScreenState extends ConsumerState<ProductListScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  Timer? _searchDebounce;
   String _filterType = 'ALL'; // 'ALL', 'LOW_STOCK', 'EXPIRING', 'OLD_STOCK'
   int? _customExpiryDays;
   int? _customAgeDays;
@@ -29,7 +34,20 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
   String _sortBy = 'default';
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(() {
+      handleInfiniteScrollNotification(
+        _scrollController,
+        () => ref.read(pagedProductListProvider.notifier).loadMore(),
+      );
+    });
+  }
+
+  @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -40,6 +58,37 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
       _dateRange != null ||
       _sortBy != 'default';
 
+  ProductListFilter _buildBackendFilter() {
+    final mappedStatus = switch (_filterType) {
+      'LOW_STOCK' => 'low_stock_all',
+      'EXPIRING' => 'expiring',
+      'OLD_STOCK' => 'old_stock',
+      _ => 'all',
+    };
+
+    return ProductListFilter(
+      search: _searchController.text.trim(),
+      stockStatus: mappedStatus,
+      expiryWithinDays: _customExpiryDays,
+      stockAgeOverDays: _customAgeDays,
+      expiryFrom: _dateField == 'expiry' ? _dateRange?.start : null,
+      expiryTo: _dateField == 'expiry' ? _dateRange?.end : null,
+      createdFrom: _dateField == 'created' ? _dateRange?.start : null,
+      createdTo: _dateField == 'created' ? _dateRange?.end : null,
+      sortBy: _sortBy,
+    );
+  }
+
+  void _applyServerFilters() {
+    ref.read(pagedProductListProvider.notifier).applyFilter(_buildBackendFilter());
+  }
+
+  void _onSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), _applyServerFilters);
+    setState(() {});
+  }
+
   void _resetAllFilters() {
     setState(() {
       _filterType = 'ALL';
@@ -49,83 +98,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
       _dateField = 'expiry';
       _sortBy = 'default';
     });
-  }
-
-  List<ProductModel> _applyFilters(List<ProductModel> allProducts) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    var filtered = allProducts.where((p) {
-      if (_filterType == 'LOW_STOCK' && p.stockQuantity > p.minStockLevel) {
-        return false;
-      }
-      if (_filterType == 'EXPIRING' && !p.isExpired && !p.isExpiringSoon) {
-        return false;
-      }
-      if (_filterType == 'OLD_STOCK' && !p.isOldStock) {
-        return false;
-      }
-
-      if (_customExpiryDays != null) {
-        if (!p.hasExpiry) return false;
-        final exp = DateTime.tryParse(p.expiryDate!);
-        if (exp == null) return false;
-        final expDay = DateTime(exp.year, exp.month, exp.day);
-        final diff = expDay.difference(today).inDays;
-        if (diff < 0 || diff > _customExpiryDays!) return false;
-      }
-
-      if (_customAgeDays != null) {
-        if (p.hasExpiry) return false;
-        final created = DateTime.tryParse(p.createdAt);
-        if (created == null) return false;
-        final age = now.difference(created).inDays;
-        if (age <= _customAgeDays!) return false;
-      }
-
-      if (_dateRange != null) {
-        final targetStr = _dateField == 'expiry' ? p.expiryDate : p.createdAt;
-        if (targetStr == null || targetStr.isEmpty) return false;
-        final target = DateTime.tryParse(targetStr);
-        if (target == null) return false;
-        final start = DateTime(
-          _dateRange!.start.year,
-          _dateRange!.start.month,
-          _dateRange!.start.day,
-        );
-        final end = DateTime(
-          _dateRange!.end.year,
-          _dateRange!.end.month,
-          _dateRange!.end.day,
-          23,
-          59,
-          59,
-        );
-        if (target.isBefore(start) || target.isAfter(end)) return false;
-      }
-
-      return true;
-    }).toList();
-
-    if (_sortBy == 'fefo_asc') {
-      filtered.sort((a, b) {
-        final ea = a.hasExpiry ? DateTime.tryParse(a.expiryDate!) : null;
-        final eb = b.hasExpiry ? DateTime.tryParse(b.expiryDate!) : null;
-        if (ea == null && eb == null) return 0;
-        if (ea == null) return 1;
-        if (eb == null) return -1;
-        return ea.compareTo(eb);
-      });
-    } else if (_sortBy == 'aging_desc') {
-      filtered.sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    } else if (_sortBy == 'stock_value_desc') {
-      filtered.sort(
-        (a, b) => (b.costPrice * b.stockQuantity)
-            .compareTo(a.costPrice * a.stockQuantity),
-      );
-    }
-
-    return filtered;
+    _applyServerFilters();
   }
 
   String _buildFilterSummaryText() {
@@ -351,6 +324,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                         _sortBy = tempSortBy;
                       });
                       Navigator.pop(ctx);
+                      _applyServerFilters();
                     },
                     child: const Text(
                       'Áp dụng bộ lọc',
@@ -387,7 +361,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
             onPressed: () {
               Navigator.pop(ctx);
               if (product.id != null) {
-                ref.read(productListProvider.notifier).deleteProduct(product.id!);
+                ref.read(pagedProductListProvider.notifier).deleteProductAndReload(product.id!);
               }
             },
             child: const Text('Xóa vĩnh viễn'),
@@ -412,7 +386,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final productsState = ref.watch(filteredProductsProvider);
+    final pagedProductsState = ref.watch(pagedProductListProvider);
     final isAdmin = ref.watch(authProvider).isAdmin;
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
 
@@ -441,14 +415,12 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                 GlassSearchBar(
                   controller: _searchController,
                   hintText: 'Tìm theo tên sản phẩm hoặc mã SKU...',
-                  onChanged: (value) {
-                    ref.read(productSearchQueryProvider.notifier).updateQuery(value);
-                    setState(() {});
-                  },
+                  onChanged: _onSearchChanged,
                   onClear: () {
+                    _searchDebounce?.cancel();
                     _searchController.clear();
-                    ref.read(productSearchQueryProvider.notifier).updateQuery('');
                     setState(() {});
+                    _applyServerFilters();
                   },
                   onScanTap: () async {
                     final scannedCode = await Navigator.push<String>(
@@ -460,9 +432,10 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                       ),
                     );
                     if (scannedCode != null && scannedCode.isNotEmpty) {
+                      _searchDebounce?.cancel();
                       _searchController.text = scannedCode;
-                      ref.read(productSearchQueryProvider.notifier).updateQuery(scannedCode);
                       setState(() {});
+                      _applyServerFilters();
                     }
                   },
                 ),
@@ -470,7 +443,10 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                 GlassPillTabs<String>(
                   wrapInTrack: false,
                   selectedValue: _filterType,
-                  onSelected: (val) => setState(() => _filterType = val),
+                  onSelected: (val) {
+                    setState(() => _filterType = val);
+                    _applyServerFilters();
+                  },
                   items: const [
                     GlassTabItem(value: 'ALL', label: 'Tất cả'),
                     GlassTabItem(
@@ -493,10 +469,9 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                 const SizedBox(height: 8),
                 Builder(
                   builder: (context) {
-                    final currentList = productsState.maybeWhen(
-                      data: (all) => _applyFilters(all),
-                      orElse: () => <ProductModel>[],
-                    );
+                    final currentState = pagedProductsState.value;
+                    final currentList = currentState?.items ?? const <ProductModel>[];
+                    final totalMatched = currentState?.totalCount ?? currentList.length;
                     return Row(
                       children: [
                         OutlinedButton.icon(
@@ -558,7 +533,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                                 },
                           icon: const Icon(Icons.auto_awesome_rounded, size: 16),
                           label: Text(
-                            'AI (${currentList.length} SP)',
+                            'AI ($totalMatched SP)',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -573,16 +548,16 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
             ),
           ),
 
-          // 2. PRODUCT GLASS CARDS LIST
+          // 2. PRODUCT GLASS CARDS LIST (SERVER-SIDE PAGINATED & INFINITE SCROLL)
           Expanded(
-            child: productsState.when(
+            child: pagedProductsState.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, _) => CommonErrorWidget(
                 error: err,
-                onRetry: () => ref.invalidate(productListProvider),
+                onRetry: () => ref.invalidate(pagedProductListProvider),
               ),
-              data: (allProducts) {
-                final products = _applyFilters(allProducts);
+              data: (pagedState) {
+                final products = pagedState.items;
 
                 if (products.isEmpty) {
                   return Center(
@@ -631,12 +606,24 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                 return RefreshIndicator(
                   color: AppTheme.obsidian,
                   backgroundColor: AppTheme.warmSurface,
-                  onRefresh: () async => ref.invalidate(productListProvider),
+                  onRefresh: () => ref.read(pagedProductListProvider.notifier).refreshList(),
                   child: ListView.separated(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
-                    itemCount: products.length,
+                    itemCount: products.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
+                      if (index == products.length) {
+                        return PaginatedListFooter(
+                          isLoadingMore: pagedState.isLoadingMore,
+                          hasNextPage: pagedState.hasNextPage,
+                          loadedCount: products.length,
+                          totalCount: pagedState.totalCount,
+                          errorMessage: pagedState.loadMoreError,
+                          onRetry: () => ref.read(pagedProductListProvider.notifier).loadMore(),
+                        );
+                      }
                       final product = products[index];
                       return ProductCard(
                         product: product,

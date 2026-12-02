@@ -113,6 +113,73 @@ namespace KhoBackend.Services.Implementations
 
         public async Task<List<ProductDto>> GetAllAsync(ProductFilterQueryDto? filter)
         {
+            var query = BuildFilteredQuery(filter, applyDefaultOrdering: false);
+            var products = await query.ToListAsync();
+            return products.Select(DtoMapper.ToProductDto).ToList();
+        }
+
+        public async Task<PagedResultDto<ProductDto>> GetPagedAsync(ProductPagedQueryDto query)
+        {
+            var safePage = Math.Max(1, query.Page);
+            var safePageSize = Math.Clamp(query.PageSize, 1, 100);
+            var todayUtc = DateTime.UtcNow.Date;
+            var expiry30Limit = todayUtc.AddDays(31);
+
+            var filteredQuery = BuildFilteredQuery(query, applyDefaultOrdering: true);
+
+            var agg = await filteredQuery
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    TotalCount = g.Count(),
+                    TotalStockUnits = g.Sum(p => (int?)p.StockQuantity) ?? 0,
+                    TotalStockValue = g.Sum(p => (decimal?)(p.CostPrice * p.StockQuantity)) ?? 0m,
+                    TotalStockRetailValue = g.Sum(p => (decimal?)(p.Price * p.StockQuantity)) ?? 0m,
+                    LowStockCount = g.Count(p => p.StockQuantity <= p.MinStockLevel),
+                    ExpiringCount = g.Count(p => p.ExpiryDate != null && p.ExpiryDate < expiry30Limit)
+                })
+                .FirstOrDefaultAsync();
+
+            var totalCount = agg?.TotalCount ?? 0;
+            var items = totalCount == 0
+                ? new List<ProductDto>()
+                : await filteredQuery
+                    .Skip((safePage - 1) * safePageSize)
+                    .Take(safePageSize)
+                    .Select(p => new ProductDto
+                    {
+                        Id = p.Id,
+                        Sku = p.Sku,
+                        Name = p.Name,
+                        CategoryId = p.CategoryId,
+                        Price = p.Price,
+                        CostPrice = p.CostPrice,
+                        ImageUrl = p.ImageUrl,
+                        StockQuantity = p.StockQuantity,
+                        MinStockLevel = p.MinStockLevel,
+                        ExpiryDate = p.ExpiryDate,
+                        ManufacturingDate = p.ManufacturingDate,
+                        CreatedAt = p.CreatedAt
+                    })
+                    .ToListAsync();
+
+            return PagedResultDto<ProductDto>.Create(
+                items,
+                safePage,
+                safePageSize,
+                totalCount,
+                new PagedSummaryDto
+                {
+                    TotalStockUnits = agg?.TotalStockUnits ?? 0,
+                    TotalStockValue = agg?.TotalStockValue ?? 0m,
+                    TotalStockRetailValue = agg?.TotalStockRetailValue ?? 0m,
+                    LowStockCount = agg?.LowStockCount ?? 0,
+                    ExpiringCount = agg?.ExpiringCount ?? 0
+                });
+        }
+
+        private IQueryable<Product> BuildFilteredQuery(ProductFilterQueryDto? filter, bool applyDefaultOrdering)
+        {
             var query = _context.Products.AsNoTracking().AsQueryable();
 
             if (filter != null)
@@ -174,8 +241,12 @@ namespace KhoBackend.Services.Implementations
                 {
                     "in_stock" => query.Where(p => p.StockQuantity > p.MinStockLevel),
                     "low_stock" => query.Where(p => p.StockQuantity > 0 && p.StockQuantity <= p.MinStockLevel),
+                    "low_stock_all" => query.Where(p => p.StockQuantity <= p.MinStockLevel),
                     "out_of_stock" => query.Where(p => p.StockQuantity <= 0),
+                    "sellable" => query.Where(p => p.StockQuantity > 0),
                     "expired" => query.Where(p => p.ExpiryDate != null && p.ExpiryDate < todayUtc),
+                    "expiring" => query.Where(p => p.ExpiryDate != null && p.ExpiryDate < todayUtc.AddDays(31)),
+                    "old_stock" => query.Where(p => p.ExpiryDate == null && p.CreatedAt < nowUtc.AddDays(-60)),
                     _ => query
                 };
 
@@ -187,12 +258,17 @@ namespace KhoBackend.Services.Implementations
                     "stock_value_desc" => query.OrderByDescending(p => p.CostPrice * p.StockQuantity).ThenBy(p => p.Id),
                     "price_asc" => query.OrderBy(p => p.Price).ThenBy(p => p.Id),
                     "price_desc" => query.OrderByDescending(p => p.Price).ThenBy(p => p.Id),
-                    _ => query
+                    "stock_asc" => query.OrderBy(p => p.StockQuantity).ThenBy(p => p.Id),
+                    "name_asc" => query.OrderBy(p => p.Name).ThenBy(p => p.Id),
+                    _ => applyDefaultOrdering ? query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id) : query
                 };
             }
+            else if (applyDefaultOrdering)
+            {
+                query = query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id);
+            }
 
-            var products = await query.ToListAsync();
-            return products.Select(DtoMapper.ToProductDto).ToList();
+            return query;
         }
 
         public async Task<ServiceResult<ProductDto>> GetByIdAsync(int id)

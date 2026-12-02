@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { formatCurrency, formatCompactVnd, escapeHtml } from '../core/utils.js';
 import { showToast, syncDrawerBadges, switchView } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v21';
-import { applyProductFilters } from './products.js?v=20261203_v25';
+import { applyProductFilters } from './products.js?v=20261203_v26';
 
 let dashboardCopilotMounted = false;
 let dashboardDateBound = false;

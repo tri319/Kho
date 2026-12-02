@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/paginated_list_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../core/widgets/paginated_list_footer.dart';
 import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/customer_provider.dart';
@@ -20,11 +23,38 @@ class CustomerListScreen extends ConsumerStatefulWidget {
 
 class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  Timer? _searchDebounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(() {
+      handleInfiniteScrollNotification(
+        _scrollController,
+        () => ref.read(pagedCustomerListProvider.notifier).loadMore(),
+      );
+    });
+  }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _applyServerSearch() {
+    ref.read(pagedCustomerListProvider.notifier).applyFilter(
+          CustomerListFilter(search: _searchController.text.trim()),
+        );
+  }
+
+  void _onSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), _applyServerSearch);
+    setState(() {});
   }
 
   String _getInitials(String name) {
@@ -36,7 +66,7 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredCustomersAsync = ref.watch(filteredCustomersProvider);
+    final pagedCustomersAsync = ref.watch(pagedCustomerListProvider);
     final isAdmin = ref.watch(authProvider).isAdmin;
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
 
@@ -61,15 +91,13 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
               children: [
                 GlassSearchBar(
                   controller: _searchController,
-                  hintText: 'Tìm theo tên khách hàng hoặc số điện thoại...',
-                  onChanged: (value) {
-                    ref.read(customerSearchQueryProvider.notifier).updateQuery(value);
-                    setState(() {});
-                  },
+                  hintText: 'Tìm theo tên, số điện thoại hoặc email khách hàng...',
+                  onChanged: _onSearchChanged,
                   onClear: () {
+                    _searchDebounce?.cancel();
                     _searchController.clear();
-                    ref.read(customerSearchQueryProvider.notifier).updateQuery('');
                     setState(() {});
+                    _applyServerSearch();
                   },
                 ),
                 const SizedBox(height: 8),
@@ -87,15 +115,16 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
             ),
           ),
 
-          // 2. CUSTOMER PROFILE GLASS CARDS (Matches bottom rep cards in frame_4800.png!)
+          // 2. CUSTOMER PROFILE GLASS CARDS (SERVER-SIDE PAGINATED & INFINITE SCROLL)
           Expanded(
-            child: filteredCustomersAsync.when(
+            child: pagedCustomersAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, _) => CommonErrorWidget(
                 error: err,
-                onRetry: () => ref.invalidate(customerListProvider),
+                onRetry: () => ref.invalidate(pagedCustomerListProvider),
               ),
-              data: (customers) {
+              data: (pagedState) {
+                final customers = pagedState.items;
                 if (customers.isEmpty) {
                   return Center(
                     child: Padding(
@@ -143,12 +172,24 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                 return RefreshIndicator(
                   color: AppTheme.obsidian,
                   backgroundColor: AppTheme.warmSurface,
-                  onRefresh: () async => ref.read(customerListProvider.notifier).refresh(),
+                  onRefresh: () => ref.read(pagedCustomerListProvider.notifier).refreshList(),
                   child: ListView.separated(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
-                    itemCount: customers.length,
+                    itemCount: customers.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
+                      if (index == customers.length) {
+                        return PaginatedListFooter(
+                          isLoadingMore: pagedState.isLoadingMore,
+                          hasNextPage: pagedState.hasNextPage,
+                          loadedCount: customers.length,
+                          totalCount: pagedState.totalCount,
+                          errorMessage: pagedState.loadMoreError,
+                          onRetry: () => ref.read(pagedCustomerListProvider.notifier).loadMore(),
+                        );
+                      }
                       final customer = customers[index];
                       final isVip = customer.totalPurchased >= 10000000;
 

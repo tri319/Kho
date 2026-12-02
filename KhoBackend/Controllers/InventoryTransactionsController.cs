@@ -23,6 +23,12 @@ namespace KhoBackend.Controllers
             return Ok(await _inventoryService.GetTransactionsAsync());
         }
 
+        [HttpGet("paged")]
+        public async Task<ActionResult<KhoBackend.DTOs.Common.PagedResultDto<InventoryTransactionDto>>> GetInventoryTransactionsPaged([FromQuery] InventoryPagedQueryDto query)
+        {
+            return Ok(await _inventoryService.GetTransactionsPagedAsync(query));
+        }
+
         [HttpGet("{id}")]
         public async Task<IActionResult> GetInventoryTransaction(int id)
         {

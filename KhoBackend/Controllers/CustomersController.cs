@@ -23,6 +23,12 @@ namespace KhoBackend.Controllers
             return Ok(await _customerService.GetAllAsync());
         }
 
+        [HttpGet("paged")]
+        public async Task<ActionResult<KhoBackend.DTOs.Common.PagedResultDto<CustomerDto>>> GetCustomersPaged([FromQuery] CustomerPagedQueryDto query)
+        {
+            return Ok(await _customerService.GetPagedAsync(query));
+        }
+
         [HttpGet("{id}")]
         public async Task<IActionResult> GetCustomer(int id)
         {
