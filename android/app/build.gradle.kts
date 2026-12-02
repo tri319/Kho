@@ -1,3 +1,4 @@
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -25,7 +26,7 @@ val releaseKeyPassword = System.getenv("KHO_KEY_PASSWORD")
 val releaseStoreFile = releaseStoreFilePath
     ?.takeIf { it.isNotBlank() }
     ?.let { path ->
-        val f = java.io.File(path)
+        val f = File(path)
         if (f.isAbsolute) f else rootProject.file(path)
     }
 
