@@ -21,8 +21,10 @@ namespace KhoBackend.Models
         public string? DeliveryAddressNote { get; set; }
         public DateTime? DeliveredAt { get; set; }
         public string? DeliveredByName { get; set; }
-        
+        public DateTime? HoldExpiresAt { get; set; }
+
         public List<OrderItem> OrderItems { get; set; } = new();
+        public List<OrderPayment> Payments { get; set; } = new();
     }
 
     public class OrderItem

@@ -32,7 +32,29 @@ namespace KhoBackend.DTOs.Orders
         public string? DeliveryAddressNote { get; set; }
         public DateTime? DeliveredAt { get; set; }
         public string? DeliveredByName { get; set; }
+        public DateTime? HoldExpiresAt { get; set; }
         public List<OrderItemDto> OrderItems { get; set; } = new();
+    }
+
+    public class OrderPaymentDto
+    {
+        public int Id { get; set; }
+        public int OrderId { get; set; }
+        public decimal Amount { get; set; }
+        public string PaymentMethod { get; set; } = "Cash";
+        public string? ReferenceCode { get; set; }
+        public string? Note { get; set; }
+        public int? CollectedByUserId { get; set; }
+        public string CollectedByUsername { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class CreateOrderPaymentDto
+    {
+        public decimal Amount { get; set; }
+        public string? PaymentMethod { get; set; } = "Cash";
+        public string? ReferenceCode { get; set; }
+        public string? Note { get; set; }
     }
 
     public class CreateOrderItemDto
@@ -48,6 +70,9 @@ namespace KhoBackend.DTOs.Orders
         public string? Status { get; set; }
         public decimal TotalAmount { get; set; }
         public decimal PaidAmount { get; set; }
+        public decimal? InitialPaidAmount { get; set; }
+        public string? PaymentMethod { get; set; }
+        public string? PaymentReferenceCode { get; set; }
         public string? ShippingAddress { get; set; }
         public string? CreatedByName { get; set; }
         public List<CreateOrderItemDto> OrderItems { get; set; } = new();
@@ -55,7 +80,7 @@ namespace KhoBackend.DTOs.Orders
 
     public class UpdateOrderPaymentDto
     {
-        public decimal PaidAmount { get; set; }
+        public decimal? PaidAmount { get; set; }
         public string? Status { get; set; }
         public string? DeliveryProofImageUrl { get; set; }
         public double? DeliveryLatitude { get; set; }

@@ -69,14 +69,15 @@ function renderUsersTable(users) {
   }
 
   const currentUserId = state.user ? state.user.id : null;
-  const primaryAdminEmail = 'trin99832@gmail.com';
+  const activeAdminCount = users.filter(x => String(x.role || '').toLowerCase() === 'admin' && x.isActive !== false).length;
 
   tbody.innerHTML = users.map(u => {
     const isAdmin = String(u.role || '').toLowerCase() === 'admin';
-    const isPrimary = String(u.email || '').toLowerCase() === primaryAdminEmail;
+    const isActive = u.isActive !== false;
+    const isLastActiveAdmin = isAdmin && isActive && activeAdminCount <= 1;
     const isSelf = u.id === currentUserId;
     const nextRole = isAdmin ? 'Employee' : 'Admin';
-    const disabledAttr = (isPrimary || isSelf) ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : '';
+    const disabledAttr = (isLastActiveAdmin || isSelf) ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : '';
 
     return `
       <tr>
@@ -93,7 +94,7 @@ function renderUsersTable(users) {
           <div style="display: flex; gap: 6px;">
             <button type="button" class="btn btn-secondary btn-sm" ${disabledAttr}
               onclick="toggleUserRole(${u.id}, '${nextRole}', '${escapeHtml(u.email)}')"
-              title="${isPrimary ? 'Không thể hạ quyền Admin gốc' : (isSelf ? 'Không thể tự đổi quyền mình' : `Đổi sang ${nextRole}`)}">
+              title="${isSelf ? 'Không thể tự đổi quyền mình' : (isLastActiveAdmin ? 'Không thể hạ quyền Quản trị viên cuối cùng' : `Đổi sang ${nextRole}`)}">
               <i class="fa-solid fa-user-gear"></i> ${isAdmin ? 'Hạ Nhân viên' : 'Lên Admin'}
             </button>
             <button type="button" class="icon-btn danger" ${disabledAttr}

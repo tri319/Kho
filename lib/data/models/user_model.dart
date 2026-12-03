@@ -4,6 +4,7 @@ class UserModel {
   final String name;
   final String role;
   final String? pictureUrl;
+  final bool isActive;
   final DateTime? createdAt;
 
   UserModel({
@@ -12,6 +13,7 @@ class UserModel {
     required this.name,
     required this.role,
     this.pictureUrl,
+    this.isActive = true,
     this.createdAt,
   });
 
@@ -24,6 +26,7 @@ class UserModel {
       name: map['name'] as String? ?? '',
       role: map['role'] as String? ?? 'Employee',
       pictureUrl: map['pictureUrl'] as String?,
+      isActive: map['isActive'] as bool? ?? true,
       createdAt: map['createdAt'] != null ? DateTime.tryParse(map['createdAt']) : null,
     );
   }
@@ -35,6 +38,7 @@ class UserModel {
       'name': name,
       'role': role,
       'pictureUrl': pictureUrl,
+      'isActive': isActive,
       'createdAt': createdAt?.toIso8601String(),
     };
   }

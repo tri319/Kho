@@ -5,6 +5,7 @@ namespace KhoBackend.Helpers
         public bool Exists { get; init; }
         public bool IsActive { get; init; }
         public string Role { get; init; } = string.Empty;
+        public int TokenVersion { get; init; } = 1;
     }
 
     public static class UserAuthCacheHelper

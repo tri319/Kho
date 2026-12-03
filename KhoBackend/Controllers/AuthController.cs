@@ -13,10 +13,12 @@ namespace KhoBackend.Controllers
     {
         private const string AuthCookieName = "kho_jwt";
         private readonly IAuthService _authService;
+        private readonly IConfiguration _config;
 
-        public AuthController(IAuthService authService)
+        public AuthController(IAuthService authService, IConfiguration config)
         {
             _authService = authService;
+            _config = config;
         }
 
         [HttpPost("Login")]
@@ -66,14 +68,36 @@ namespace KhoBackend.Controllers
             return Ok(new ApiMessageDto { Message = "Đã đăng xuất thành công." });
         }
 
+        [HttpPost("logout-all")]
+        [Authorize]
+        public async Task<IActionResult> LogoutAll()
+        {
+            var userId = GetCurrentUserId();
+            if (!userId.HasValue)
+            {
+                return Unauthorized(new ApiMessageDto { Message = "Không xác định được tài khoản." });
+            }
+
+            var result = await _authService.LogoutAllAsync(userId.Value);
+            Response.Cookies.Delete(AuthCookieName, new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = true,
+                SameSite = SameSiteMode.Strict,
+                Secure = Request.IsHttps
+            });
+            return FromServiceResult(result);
+        }
+
         private void AppendAuthCookie(string token)
         {
+            var expiryHours = Math.Clamp(_config.GetValue<int?>("Jwt:ExpiryHours") ?? 12, 1, 168);
             Response.Cookies.Append(AuthCookieName, token, new CookieOptions
             {
                 HttpOnly = true,
                 SameSite = SameSiteMode.Strict,
                 Secure = Request.IsHttps,
-                Expires = DateTimeOffset.UtcNow.AddDays(7),
+                Expires = DateTimeOffset.UtcNow.AddHours(expiryHours),
                 Path = "/"
             });
         }

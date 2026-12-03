@@ -40,19 +40,39 @@ namespace KhoBackend.Controllers
         [HttpPost]
         public async Task<IActionResult> PostOrder(CreateOrderDto request)
         {
-            var result = await _orderService.CreateOrderAsync(request, GetActorEmail(), GetActorName());
+            var result = await _orderService.CreateOrderAsync(request, GetActorEmail(), GetActorName(), GetCurrentUserId());
             return FromServiceResult(result, nameof(GetOrder), o => new { id = o.Id });
         }
 
         [HttpPut("{id}/Payment")]
         public async Task<IActionResult> UpdateOrderPayment(int id, [FromBody] UpdateOrderPaymentDto request)
         {
-            var result = await _orderService.UpdateOrderPaymentAsync(id, request, GetActorEmail(), GetActorName());
+            var result = await _orderService.UpdateOrderPaymentAsync(id, request, GetActorEmail(), GetActorName(), GetActorRole());
             return FromServiceResult(result);
         }
 
+        [HttpGet("{id}/payments")]
+        public async Task<IActionResult> GetOrderPayments(int id)
+        {
+            return FromServiceResult(await _orderService.GetOrderPaymentsAsync(id));
+        }
+
+        [HttpPost("{id}/payments")]
+        public async Task<IActionResult> AddOrderPayment(int id, [FromBody] CreateOrderPaymentDto request)
+        {
+            if (!ModelState.IsValid) return ModelStateBadRequest();
+            var result = await _orderService.AddOrderPaymentAsync(
+                id,
+                request,
+                GetCurrentUserId(),
+                GetActorEmail(),
+                GetActorName(),
+                GetActorRole());
+            return FromServiceResult(result, nameof(GetOrderPayments), p => new { id = p.OrderId });
+        }
+
         [HttpDelete("{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,Manager")]
         public async Task<IActionResult> DeleteOrder(int id)
         {
             var result = await _orderService.DeleteOrderAsync(id, GetActorEmail(), GetActorName("Admin"));

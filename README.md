@@ -9,7 +9,7 @@
 - **Quản lý Sản phẩm & Danh mục**: Theo dõi giá bán, giá vốn, biên lợi nhuận, ngưỡng tồn kho tối thiểu, ngày sản xuất / hạn sử dụng (cảnh báo cận date, hết hạn, hàng tồn lâu >60 ngày) và in tem mã vạch PDF.
 - **Xuất – Nhập – Tồn & Phiếu Kho**: Lập phiếu nhập/xuất/kiểm kê nhiều mặt hàng với chữ ký số 5 bên, tự động cập nhật tồn kho trong **Database Transaction** an toàn đồng thời.
 - **Chống Overselling & Kiểm soát Khóa Đồng thời trên SQL Server**: Kết hợp **4 lớp bảo vệ** (`StockLockHelper` sử dụng khóa dòng chủ động `WITH (UPDLOCK, ROWLOCK)` dưới `IsolationLevel.ReadCommitted` theo thứ tự khóa xác định `Order -> Customer -> Product.Id ASC` chống deadlock AB-BA; cộng dồn sản phẩm trùng dòng và trừ tồn cứng ngay cả với đơn `PENDING`; Concurrency Token `Product.RowVersion`; và `CHECK CONSTRAINT` `CK_Products_Stock_NonNegative` đảm bảo `[StockQuantity] >= 0` tuyệt đối trong SQL Server).
-- **Quản lý Đơn hàng & Giao nhận (POD)**: Tạo đơn hàng, kiểm tra tồn kho tự động, ghi nhận thanh toán từng phần / công nợ, chụp ảnh bàn giao kèm tọa độ GPS và xuất **Hóa đơn PDF tiếng Việt** (font Roboto OFL).
+- **Quản lý Đơn hàng, Sổ cái Thanh toán (`OrderPayments`) & Giao nhận (POD)**: Tạo đơn hàng, kiểm tra tồn kho tự động, ghi nhận thanh toán nhiều đợt vào Sổ cái bất biến (`GET/POST /api/Orders/{id}/payments`), máy trạng thái đơn hàng chặt chẽ (`OrderStateMachine`), tự động nhả tồn đơn `PENDING` quá hạn (`HoldExpiresAt` + `ExpiredOrderHoldReleaseWorker`, `ReferenceType = "EXPIRED_HOLD"`), chụp ảnh bàn giao kèm tọa độ GPS và xuất **Hóa đơn PDF tiếng Việt** (font Roboto OFL).
 - **Đối tác (Khách hàng & Nhà cung cấp)**: Quản lý thông tin liên hệ, tổng doanh số tích lũy và lịch sử giao dịch.
 - **Báo cáo & Tổng quan Hiệu năng cao (`GET /api/dashboard/summary`)**: Tích hợp API tổng hợp trực tiếp trên Microsoft SQL Server (~3–5 KB mỗi lần gọi), hiển thị ngay doanh thu, công nợ, đơn chờ, giá trị vốn kho, biểu đồ 7 ngày và Top 8 cảnh báo (cận hạn/tồn thấp/đơn nợ) mà không tải toàn bộ dữ liệu thô.
 - **Phân trang, Lọc & Tìm kiếm Server-side (`/api/.../paged` + Infinite Scroll)**: Tất cả 7 màn hình danh sách (`Products`, `Orders`, `InventoryVouchers`, `InventoryTransactions`, `Customers`, `Suppliers`, `AuditLogs`) hỗ trợ truy vấn SQL Server `OFFSET ... FETCH` với giới hạn `[1..100]` bản ghi/trang, non-clustered indexes, Web Pagination Bar (`renderPaginationBar` + debounce 300ms) và Flutter Infinite Scroll ở ngưỡng 85% (`PaginatedNotifierBase` + debounce 350ms), đồng thời giữ nguyên 100% endpoint mảng JSON cũ.
@@ -57,15 +57,16 @@ flowchart LR
 - **Dashboard Summary Aggregation (`GET /api/dashboard/summary`)**: `DashboardService` tính KPI tài chính bằng `decimal(18,2)` với `.AsNoTracking()` trực tiếp trên SQL Server (`fromDate`/`toDate`), trả về đúng 1 JSON nhỏ gọn kèm Top 8 mặt hàng cần chú ý, giúp Dashboard trên cả Web và Flutter tải tức thì ngay cả với 50.000+ sản phẩm & 100.000+ đơn hàng.
 - **Server-side Pagination & Indexing (`/api/.../paged`)**: Toàn bộ truy vấn phân trang kẹp `PageSize` trong `[1..100]`, tính `Summary` tổng hợp tại SQL Server trước khi `.Skip((page - 1) * pageSize).Take(pageSize)` với thứ tự sắp xếp xác định (tie-breaker theo `Id`), được tăng tốc bởi các non-clustered indexes (`IX_Products_Sku`, `IX_Products_Name`, `IX_Products_CreatedAt`, `IX_InventoryVouchers_VoucherDate_Type`, `IX_InventoryTransactions_TransactionDate_Type`, `IX_AuditLogs_CreatedAt`). Web Portal dùng `renderPaginationBar` + debounce `300ms`; Flutter Mobile dùng `PaginatedNotifierBase` (Riverpod `AsyncNotifier`, chống gọi trùng trang, khử trùng theo `Id`, tự động tải ở mức cuộn `85%`) + debounce `350ms`.
 
----
-
-## Cấu trúc thư mục
+### Kiến trúc Sổ cái Thanh toán, Máy Trạng thái & Bảo mật Triển khai
+- **Sổ cái Thanh toán Bất biến (`OrderPayments`) & Máy Trạng thái (`OrderStateMachine`)**: `Order.PaidAmount` luôn được tính từ tổng các bút toán `OrderPayments`; mọi phiếu thu bổ sung đi qua `POST /api/Orders/{id}/payments` với khóa dòng SQL Server `UPDLOCK, ROWLOCK` (chặn thu lố tổng đơn, hoàn tiền âm chỉ cho `Admin`/`Manager`). `OrderStateMachine` khóa mọi chiều chuyển trạng thái lùi hoặc sửa đổi trên `COMPLETED`/`CANCELLED`; `ExpiredOrderHoldReleaseWorker` tự động hủy đơn `PENDING` quá hạn giữ hàng chưa thanh toán (`HoldExpiresAt`) và hoàn tồn với `ReferenceType = "EXPIRED_HOLD"`.
+- **Bảo mật Xác thực, Upload & Mạng Proxy**: Google Login bắt buộc `EmailVerified == true` và tài khoản đã tồn tại & đang hoạt động trong `Users`; khóa tài khoản 15 phút sau 5 lần sai mật khẩu (`429`); thu hồi JWT tức thì bằng `TokenVersion` (`POST /api/Auth/logout-all`) & đổi quyền/khóa user; xác thực Magic Bytes ảnh upload tối đa 5MB (`FileUploadService`); cấu hình `Networking:TrustedProxies` / `TrustedNetworks` (`ForwardLimit = 1`) chống giả mạo `X-Forwarded-For`; che PII (`PiiMasker` qua `AiSecurity:AnonymizePiiBeforeExternalCall`) trước khi gọi LLM ngoài; và phân quyền RBAC chi tiết (`Admin`, `Manager`, `WarehouseStaff`, `SalesStaff`, `Employee`).
+- **Tối ưu Truy vấn & Khởi động Fail-Fast**: Loại bỏ hoàn toàn `.ToLower()`/`.ToUpper()` trong EF LINQ để tận dụng Index Seek SQL Server; tách gọn service theo module (`Services/Implementations/Orders/`, `Inventory/`, `Chat/`, `Copilot/Modules/`); `Program.cs` fail-fast khi lỗi Migration/Seed và `GET /health/ready` kiểm tra pending migrations (`503` nếu DB chưa đồng bộ).
 
 ```text
 kho/
 ├── KhoBackend/                  # Backend ASP.NET Core 8 & Web Admin
 │   ├── Controllers/             # Thin API Controllers
-│   ├── Services/                # Interfaces/ & Implementations/ (nghiệp vụ + transaction)
+│   ├── Services/                # Interfaces/ & Implementations/ (Orders/, Inventory/, Chat/, Copilot/Modules/)
 │   ├── DTOs/                    # Auth, Catalog, Inventory, Orders, Partners, Reports, Chat, Common
 │   ├── Data/
 │   │   ├── AppDbContext.cs
@@ -105,7 +106,7 @@ kho/
 5. Web Portal sử dụng `HttpOnly; SameSite=Strict` Cookie (`kho_jwt`) và `escapeHtml` chống XSS; Flutter Mobile lưu JWT bằng `flutter_secure_storage` và chặn HTTP không mã hóa ở bản Release.
 
 ### 2. Migration & Seed Data (Microsoft SQL Server)
-- Đảm bảo **Microsoft SQL Server** (ví dụ `KKKK\SQLEXPRESS`) đang chạy. Có thể cập nhật database thủ công qua EF Core CLI:
+- Đảm bảo **Microsoft SQL Server** (ví dụ `localhost\SQLEXPRESS`) đang chạy. Có thể cập nhật database thủ công qua EF Core CLI:
   ```bash
   dotnet ef database update --project KhoBackend/KhoBackend.csproj
   ```
@@ -184,6 +185,7 @@ flutter run
 
 ### Backend (.NET xUnit + SQL Server Isolated Test DB)
 Bộ test tự động tạo database tạm `KhoDb_Test_<Guid>`, chạy toàn bộ Migration SQL Server và xóa sạch sau khi chạy xong (có thể ghi đè chuỗi kết nối bằng biến môi trường `KHO_TEST_SQLSERVER`):
+- Sau khi chỉnh sửa Backend/Flutter hoặc push PR, GitHub Actions CI (`.github/workflows/ci.yml`) tự động chạy test SQL Server + Flutter kèm thu thập **Code Coverage** (`XPlat Code Coverage` và `flutter test --coverage`).
 ```bash
 dotnet build KhoBackend/KhoBackend.sln
 dotnet test KhoBackend/KhoBackend.sln
@@ -191,6 +193,6 @@ dotnet test KhoBackend/KhoBackend.sln
 
 ### Flutter (Unit Tests, Repository Mock Tests & Widget Tests)
 ```bash
-flutter analyze
-flutter test
+flutter analyze --no-fatal-infos
+flutter test --coverage
 ```

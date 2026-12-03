@@ -11,6 +11,7 @@ namespace KhoBackend.Services.Interfaces
         Task<ServiceResult<CurrentUserResponseDto>> GetCurrentUserAsync(int userId);
         Task<ServiceResult<LoginResponseDto>> UpdateProfileAsync(int userId, UpdateProfileDto request);
         Task<ServiceResult<UserActionResponseDto>> UpdatePasswordAsync(int userId, ChangePasswordDto request);
+        Task<ServiceResult<ApiMessageDto>> LogoutAllAsync(int userId);
     }
 
     public interface IUserService

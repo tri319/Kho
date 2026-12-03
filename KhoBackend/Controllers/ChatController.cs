@@ -55,7 +55,8 @@ namespace KhoBackend.Controllers
         {
             var actorEmail = GetActorEmail();
             var actorLabel = string.IsNullOrEmpty(actorEmail) ? GetActorName("Admin") : actorEmail;
-            return FromServiceResult(await _aiChatService.AskAsync(request, actorLabel, User.IsInRole("Admin")));
+            bool isPrivileged = User.IsInRole("Admin") || User.IsInRole("Manager");
+            return FromServiceResult(await _aiChatService.AskAsync(request, actorLabel, isPrivileged));
         }
 
         [EnableRateLimiting("ai_quota")]
@@ -64,7 +65,8 @@ namespace KhoBackend.Controllers
         {
             var actorEmail = GetActorEmail();
             var actorLabel = string.IsNullOrEmpty(actorEmail) ? GetActorName("Nhân viên") : actorEmail;
-            return FromServiceResult(await _aiChatService.AdviseProductsAsync(request, actorLabel, User.IsInRole("Admin")));
+            bool isPrivileged = User.IsInRole("Admin") || User.IsInRole("Manager");
+            return FromServiceResult(await _aiChatService.AdviseProductsAsync(request, actorLabel, isPrivileged));
         }
 
         [EnableRateLimiting("ai_quota")]

@@ -12,8 +12,6 @@ import '../providers/user_management_provider.dart';
 class UserManagementScreen extends ConsumerWidget {
   const UserManagementScreen({super.key});
 
-  static const String primaryAdminEmail = 'trin99832@gmail.com';
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final usersAsync = ref.watch(userManagementProvider);
@@ -69,6 +67,8 @@ class UserManagementScreen extends ConsumerWidget {
             return const Center(child: Text('Không có người dùng nào.'));
           }
 
+          final activeAdminCount = users.where((u) => u.isAdmin && u.isActive).length;
+
           return RefreshIndicator(
             color: AppTheme.obsidian,
             backgroundColor: AppTheme.warmSurface,
@@ -79,9 +79,9 @@ class UserManagementScreen extends ConsumerWidget {
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final user = users[index];
-                final isPrimaryAdmin = user.email.toLowerCase() == primaryAdminEmail;
                 final isSelf = user.id == currentUserId;
                 final isAdmin = user.isAdmin;
+                final isLastActiveAdmin = isAdmin && user.isActive && activeAdminCount <= 1;
 
                 return GlassCard(
                   padding: const EdgeInsets.all(15),
@@ -149,19 +149,7 @@ class UserManagementScreen extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            if (isPrimaryAdmin)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 4),
-                                child: Text(
-                                  'Quản trị viên chính thức',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.warning,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              )
-                            else if (isSelf)
+                            if (isSelf)
                               const Padding(
                                 padding: EdgeInsets.only(top: 4),
                                 child: Text(
@@ -172,11 +160,23 @@ class UserManagementScreen extends ConsumerWidget {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
+                              )
+                            else if (isLastActiveAdmin)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'Quản trị viên hoạt động cuối cùng',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.warning,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                               ),
                           ],
                         ),
                       ),
-                      if (!isPrimaryAdmin && !isSelf)
+                      if (!isLastActiveAdmin && !isSelf)
                         PopupMenuButton<String>(
                           tooltip: 'Tùy chọn',
                           icon: const Icon(Icons.more_vert_rounded, color: AppTheme.obsidian),

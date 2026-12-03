@@ -265,7 +265,7 @@ namespace KhoBackend.Tests
                     var createRes = await setupService.CreateOrderAsync(new CreateOrderDto
                     {
                         CustomerId = customer.Id,
-                        Status = "COMPLETED",
+                        Status = "PROCESSING",
                         PaidAmount = 500000m,
                         OrderItems = new List<CreateOrderItemDto>
                         {

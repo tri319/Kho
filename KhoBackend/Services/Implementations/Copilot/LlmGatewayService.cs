@@ -34,6 +34,7 @@ namespace KhoBackend.Services.Implementations.Copilot
         private readonly IConfiguration _config;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IDataProtectionProvider? _dataProtectionProvider;
+        private readonly ILogger<LlmGatewayService>? _logger;
 
         private static readonly string[] FallbackGeminiFlashModels =
         {
@@ -51,12 +52,14 @@ namespace KhoBackend.Services.Implementations.Copilot
             AppDbContext context,
             IConfiguration config,
             IHttpClientFactory httpClientFactory,
-            IDataProtectionProvider? dataProtectionProvider = null)
+            IDataProtectionProvider? dataProtectionProvider = null,
+            ILogger<LlmGatewayService>? logger = null)
         {
             _context = context;
             _config = config;
             _httpClientFactory = httpClientFactory;
             _dataProtectionProvider = dataProtectionProvider;
+            _logger = logger;
         }
 
         public async Task<AiApiConfig> GetOrCreateConfigAsync()
@@ -106,6 +109,13 @@ namespace KhoBackend.Services.Implementations.Copilot
 
             var provider = (cfg.ProviderName ?? "Gemini").Trim().ToLowerInvariant();
             var model = (cfg.ModelName ?? "gemini-3.5-flash").Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase);
+
+            var anonymizePii = _config.GetValue<bool?>("AiSecurity:AnonymizePiiBeforeExternalCall") ?? true;
+            if (anonymizePii)
+            {
+                systemInstruction = PiiMasker.MaskPiiInText(systemInstruction);
+                userPrompt = PiiMasker.MaskPiiInText(userPrompt);
+            }
 
             return provider switch
             {
@@ -217,11 +227,12 @@ namespace KhoBackend.Services.Implementations.Copilot
             }
             catch (Exception ex)
             {
+                _logger?.LogWarning(ex, "LLM Gateway call failed for model {Model}", model);
                 return new LlmGatewayResult
                 {
                     Success = false,
                     ModelUsed = model,
-                    ErrorMessage = ex.Message
+                    ErrorMessage = "Không thể kết nối tới dịch vụ AI."
                 };
             }
         }
@@ -310,7 +321,8 @@ namespace KhoBackend.Services.Implementations.Copilot
                     }
                     catch (Exception ex)
                     {
-                        lastError = $"[{model}] {ex.Message}";
+                        _logger?.LogWarning(ex, "Gemini Gateway fallback call failed for model {Model}", model);
+                        lastError = $"[{model}] Không thể kết nối tới dịch vụ AI.";
                         break;
                     }
                 }

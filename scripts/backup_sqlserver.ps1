@@ -2,7 +2,7 @@
 .SYNOPSIS
     Sao lưu tự động Microsoft SQL Server (KhoAppDB), kiểm tra RESTORE VERIFYONLY và dọn bản cũ.
 .EXAMPLE
-    .\scripts\backup_sqlserver.ps1 -ServerInstance "KKKK\SQLEXPRESS" -DatabaseName "KhoAppDB" -BackupDir "D:\Backups\KhoXR" -RetentionDays 14
+    .\scripts\backup_sqlserver.ps1 -ServerInstance "localhost\SQLEXPRESS" -DatabaseName "KhoAppDB" -BackupDir "D:\Backups\KhoXR" -RetentionDays 14
 #>
 param(
     [string]$ServerInstance = $(if ($env:SQL_SERVER) { $env:SQL_SERVER } else { "localhost\SQLEXPRESS" }),

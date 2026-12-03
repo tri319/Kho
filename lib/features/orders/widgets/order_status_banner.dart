@@ -8,6 +8,7 @@ import '../../../data/models/order_model.dart';
 class OrderStatusBanner extends StatelessWidget {
   final OrderModel order;
   final DateFormat dateFormat;
+  final VoidCallback? onMarkProcessing;
   final VoidCallback onMarkShipped;
   final VoidCallback onOpenPodSheet;
 
@@ -15,6 +16,7 @@ class OrderStatusBanner extends StatelessWidget {
     super.key,
     required this.order,
     required this.dateFormat,
+    this.onMarkProcessing,
     required this.onMarkShipped,
     required this.onOpenPodSheet,
   });
@@ -75,6 +77,17 @@ class OrderStatusBanner extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
+                if (order.status == 'PENDING' && onMarkProcessing != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: onMarkProcessing,
+                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                    label: const Text(
+                      'Xác nhận & Soạn hàng (PROCESSING)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (order.status == 'PENDING' || order.status == 'PROCESSING') ...[
                   OutlinedButton.icon(
                     onPressed: onMarkShipped,
@@ -92,6 +105,33 @@ class OrderStatusBanner extends StatelessWidget {
                   label: const Text(
                     'Xác nhận đã giao (Chụp ảnh + GPS)',
                     style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ] else ...[
+          GlassCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  order.status == 'COMPLETED' ? Icons.verified_rounded : Icons.lock_outline_rounded,
+                  size: 18,
+                  color: order.status == 'COMPLETED' ? AppTheme.success : AppTheme.error,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    order.status == 'COMPLETED'
+                        ? 'Đơn hàng đã hoàn thành (COMPLETED) — Trạng thái kết thúc, khóa chuyển lùi.'
+                        : 'Đơn hàng đã hủy (CANCELLED) — Trạng thái kết thúc.',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ),
               ],

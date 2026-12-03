@@ -72,6 +72,7 @@ namespace KhoBackend.Services.Implementations
             Quantity = t.Quantity,
             TransactionDate = t.TransactionDate,
             ReferenceId = t.ReferenceId,
+            ReferenceType = t.ReferenceType,
             SupplierId = t.SupplierId,
             Supplier = t.Supplier != null ? ToSupplierDto(t.Supplier) : null,
             Note = t.Note,
@@ -143,7 +144,21 @@ namespace KhoBackend.Services.Implementations
             DeliveryAddressNote = o.DeliveryAddressNote,
             DeliveredAt = o.DeliveredAt,
             DeliveredByName = o.DeliveredByName,
+            HoldExpiresAt = o.HoldExpiresAt,
             OrderItems = o.OrderItems.Select(ToOrderItemDto).ToList()
+        };
+
+        public static OrderPaymentDto ToOrderPaymentDto(OrderPayment p) => new()
+        {
+            Id = p.Id,
+            OrderId = p.OrderId,
+            Amount = p.Amount,
+            PaymentMethod = p.PaymentMethod,
+            ReferenceCode = p.ReferenceCode,
+            Note = p.Note,
+            CollectedByUserId = p.CollectedByUserId,
+            CollectedByUsername = p.CollectedByUsername,
+            CreatedAt = p.CreatedAt
         };
     }
 }

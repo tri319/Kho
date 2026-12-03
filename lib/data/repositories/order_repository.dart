@@ -120,10 +120,61 @@ class OrderRepository {
     }
   }
 
-  /// Cập nhật thanh toán / Thu nợ / Trạng thái & Xác thực giao hàng (POD)
+  /// Lấy lịch sử sổ cái thanh toán (OrderPayments) của đơn hàng
+  Future<List<OrderPaymentModel>> getOrderPayments(int orderId) async {
+    final response = await http.get(Uri.parse('$baseUrl/$orderId/payments'));
+    if (response.statusCode == 200) {
+      final list = jsonDecode(response.body) as Iterable;
+      return List<OrderPaymentModel>.from(
+        list.map((item) => OrderPaymentModel.fromMap(item as Map<String, dynamic>)),
+      );
+    } else {
+      throw Exception('Không thể tải lịch sử thanh toán (${response.statusCode})');
+    }
+  }
+
+  /// Ghi nhận phiếu thu tiền mới vào sổ cái thanh toán (POST /api/Orders/{id}/payments)
+  Future<OrderPaymentModel> addOrderPayment(
+    int orderId, {
+    required double amount,
+    required String paymentMethod,
+    String? referenceCode,
+    String? note,
+  }) async {
+    final payload = <String, dynamic>{
+      'amount': amount,
+      'paymentMethod': paymentMethod,
+      if (referenceCode != null && referenceCode.trim().isNotEmpty)
+        'referenceCode': referenceCode.trim(),
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    };
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/$orderId/payments'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return OrderPaymentModel.fromMap(data);
+    } else {
+      try {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Không thể ghi nhận thu tiền');
+      } catch (e) {
+        if (e is Exception && !e.toString().contains('FormatException')) {
+          rethrow;
+        }
+        throw Exception('Lỗi ghi nhận thu tiền (Mã lỗi: ${response.statusCode})');
+      }
+    }
+  }
+
+  /// Cập nhật trạng thái đơn hàng & Xác thực giao hàng (POD)
   Future<OrderModel> updateOrderPayment(
     int orderId,
-    double paidAmount, {
+    double? paidAmount, {
     String? status,
     String? deliveryProofImageUrl,
     double? deliveryLatitude,
@@ -132,7 +183,7 @@ class OrderRepository {
     String? deliveryAddressNote,
   }) async {
     final payload = <String, dynamic>{
-      'paidAmount': paidAmount,
+      'paidAmount': ?paidAmount,
       'status': ?status,
       if (deliveryProofImageUrl != null && deliveryProofImageUrl.isNotEmpty)
         'deliveryProofImageUrl': deliveryProofImageUrl,

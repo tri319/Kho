@@ -368,8 +368,45 @@ export function recalculateOrderTotal() {
   }
 }
 
+const ORDER_STATUS_LABELS = {
+  PENDING: 'Chờ Xử Lý (PENDING)',
+  PROCESSING: 'Đang Chuẩn Bị (PROCESSING)',
+  SHIPPED: 'Đang Giao Hàng (SHIPPED)',
+  COMPLETED: 'Hoàn Thành (COMPLETED)',
+  CANCELLED: 'Đã Hủy (CANCELLED)'
+};
+
+const PAYMENT_METHOD_LABELS = {
+  Cash: 'Tiền mặt',
+  BankTransfer: 'Chuyển khoản',
+  Card: 'Thẻ',
+  Other: 'Khác'
+};
+
+function getAllowedOrderTransitions(currentStatus, actorRole) {
+  const from = (currentStatus || 'PENDING').toUpperCase();
+  const isPrivileged = actorRole === 'Admin' || actorRole === 'Manager';
+  if (from === 'PENDING') return ['PENDING', 'PROCESSING', 'SHIPPED', 'COMPLETED', 'CANCELLED'];
+  if (from === 'PROCESSING') return ['PROCESSING', 'SHIPPED', 'COMPLETED', 'CANCELLED'];
+  if (from === 'SHIPPED') return isPrivileged ? ['SHIPPED', 'COMPLETED', 'CANCELLED'] : ['SHIPPED', 'COMPLETED'];
+  if (from === 'COMPLETED') return ['COMPLETED'];
+  if (from === 'CANCELLED') return ['CANCELLED'];
+  return [from];
+}
+
 export async function viewOrderDetail(orderId) {
-  const order = await resolveOrderById(orderId);
+  let order = null;
+  let payments = [];
+  try {
+    const [freshOrder, ledger] = await Promise.all([
+      api(`/api/Orders/${orderId}`),
+      api(`/api/Orders/${orderId}/payments`).catch(() => [])
+    ]);
+    order = freshOrder;
+    payments = Array.isArray(ledger) ? ledger : [];
+  } catch {
+    order = await resolveOrderById(orderId);
+  }
   if (!order) return;
 
   document.getElementById('order-detail-title').textContent = `Chi Tiết Đơn Hàng #${order.id}`;
@@ -378,7 +415,44 @@ export async function viewOrderDetail(orderId) {
   const custPhone = order.customer ? order.customer.phone : '--';
   const custEmail = order.customer ? order.customer.email : '--';
   const paid = order.paidAmount != null ? order.paidAmount : (order.status === 'COMPLETED' ? order.totalAmount : 0);
-  const debt = Math.max(0, order.totalAmount - paid);
+  const debt = order.status === 'CANCELLED' ? 0 : Math.max(0, order.totalAmount - paid);
+
+  const normalizedStatus = (order.status || 'PENDING').toUpperCase();
+  const isTerminal = normalizedStatus === 'COMPLETED' || normalizedStatus === 'CANCELLED';
+  const isCancelled = normalizedStatus === 'CANCELLED';
+  const allowedStatuses = getAllowedOrderTransitions(normalizedStatus, state.user?.role);
+  const statusOptionsHtml = allowedStatuses.map(st =>
+    `<option value="${st}" ${st === normalizedStatus ? 'selected' : ''}>${escapeHtml(ORDER_STATUS_LABELS[st] || st)}</option>`
+  ).join('');
+
+  let holdBadgeHtml = '';
+  if (normalizedStatus === 'PENDING' && order.holdExpiresAt) {
+    const expired = new Date(order.holdExpiresAt) < new Date();
+    holdBadgeHtml = `
+      <div style="margin-top: 6px;">
+        <span class="badge ${expired ? 'badge-danger' : 'badge-warning'}" style="font-size: 11px;">
+          <i class="fa-regular fa-clock"></i> ${expired ? 'Quá hạn giữ hàng:' : 'Giữ tồn đến:'} ${formatDate(order.holdExpiresAt)}
+        </span>
+      </div>
+    `;
+  }
+
+  const paymentsRowsHtml = payments.length
+    ? payments.map(p => {
+        const isRefund = Number(p.amount) < 0;
+        const methodText = PAYMENT_METHOD_LABELS[p.paymentMethod] || p.paymentMethod || '--';
+        const refNote = [p.referenceCode ? `Mã: ${p.referenceCode}` : '', p.note || ''].filter(Boolean).join(' • ') || '--';
+        return `
+          <tr>
+            <td style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">${formatDate(p.createdAt)}</td>
+            <td style="font-weight: 700; font-variant-numeric: tabular-nums; color: ${isRefund ? 'var(--danger)' : 'var(--success)'}; white-space: nowrap;">${isRefund ? '' : '+'}${formatCurrency(p.amount)}</td>
+            <td style="font-size: 12.5px;"><span class="badge badge-info">${escapeHtml(methodText)}</span></td>
+            <td style="font-size: 12.5px;">${escapeHtml(refNote)}</td>
+            <td style="font-size: 12.5px; font-weight: 600;">${escapeHtml(p.collectedByUsername || '--')}</td>
+          </tr>
+        `;
+      }).join('')
+    : `<tr><td colspan="5" class="text-center" style="padding: 14px; color: var(--text-muted); font-size: 12.5px;">Chưa có bút toán thu tiền nào trong sổ cái.</td></tr>`;
 
   const itemsHtml = (order.orderItems || []).map((it, idx) => {
     const pName = it.product ? it.product.name : `Sản phẩm #${it.productId}`;
@@ -409,7 +483,8 @@ export async function viewOrderDetail(orderId) {
         <div style="text-align: right;">
           <h3 style="font-size: 16px; margin: 0 0 4px 0;">ĐƠN HÀNG #${order.id}</h3>
           <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 6px 0;">${formatDate(order.orderDate)}</p>
-          <span class="badge ${order.status === 'COMPLETED' ? 'badge-success' : (order.status === 'CANCELLED' ? 'badge-danger' : 'badge-warning')}">${order.status}</span>
+          <span class="badge ${order.status === 'COMPLETED' ? 'badge-success' : (order.status === 'CANCELLED' ? 'badge-danger' : 'badge-warning')}">${escapeHtml(order.status)}</span>
+          ${holdBadgeHtml}
         </div>
       </div>
 
@@ -444,16 +519,83 @@ export async function viewOrderDetail(orderId) {
       <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; background: #FAF7F2; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--warm-divider);">
         <div>
           <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Tổng Tiền Đơn:</span>
-          <div style="font-size: 16px; font-weight: 800; color: var(--obsidian); margin-top: 2px;">${formatCurrency(order.totalAmount)}</div>
+          <div style="font-size: 16px; font-weight: 800; color: var(--obsidian); font-variant-numeric: tabular-nums; margin-top: 2px;">${formatCurrency(order.totalAmount)}</div>
         </div>
         <div>
-          <span style="font-size: 11px; font-weight: 700; color: var(--success); text-transform: uppercase;">Đã Thu:</span>
-          <div style="font-size: 16px; font-weight: 800; color: var(--success); margin-top: 2px;">${formatCurrency(paid)}</div>
+          <span style="font-size: 11px; font-weight: 700; color: var(--success); text-transform: uppercase;">Đã Thu (Sổ cái):</span>
+          <div style="font-size: 16px; font-weight: 800; color: var(--success); font-variant-numeric: tabular-nums; margin-top: 2px;">${formatCurrency(paid)}</div>
         </div>
         <div>
           <span style="font-size: 11px; font-weight: 700; color: var(--warning); text-transform: uppercase;">Công Nợ Còn Lại:</span>
-          <div style="font-size: 16px; font-weight: 800; color: ${debt > 0 ? 'var(--danger)' : 'var(--success)'}; margin-top: 2px;">${formatCurrency(debt)}</div>
+          <div style="font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: ${debt > 0 ? 'var(--danger)' : 'var(--success)'}; margin-top: 2px;">${formatCurrency(debt)}</div>
         </div>
+      </div>
+
+      <div style="padding: 14px; background: rgba(255, 255, 255, 0.72); border: 1px solid var(--warm-divider); border-radius: 12px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
+          <div style="font-size: 13px; font-weight: 800; color: var(--obsidian); display: flex; align-items: center; gap: 7px;">
+            <i class="fa-solid fa-receipt" style="color: var(--solar-gold-deep);"></i>
+            Lịch Sử Thu Tiền (OrderPayments • Bất Biến)
+          </div>
+          <span class="mono-tag" style="font-size: 11px;">${payments.length} bút toán</span>
+        </div>
+        <div style="overflow-x: auto;">
+          <table class="data-table" style="margin-bottom: 0; font-size: 12.5px;">
+            <thead>
+              <tr>
+                <th>Thời Gian</th>
+                <th>Số Tiền</th>
+                <th>Phương Thức</th>
+                <th>Mã Tham Chiếu / Ghi Chú</th>
+                <th>Người Thu</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${paymentsRowsHtml}
+            </tbody>
+          </table>
+        </div>
+
+        ${isCancelled ? `
+          <div style="margin-top: 10px; font-size: 12px; color: var(--danger); font-weight: 600;">
+            <i class="fa-solid fa-ban"></i> Đơn hàng đã hủy — không thể ghi nhận thu tiền mới.
+          </div>
+        ` : (debt > 0.01 ? `
+          <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--warm-divider);">
+            <div style="font-size: 12.5px; font-weight: 700; color: var(--obsidian); margin-bottom: 8px;">
+              <i class="fa-solid fa-plus-circle" style="color: var(--success);"></i> + Ghi nhận Thu tiền mới (Còn nợ ${formatCurrency(debt)})
+            </div>
+            <div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div>
+                <label style="font-size: 11px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">Số tiền thu (VNĐ) *</label>
+                <input type="number" id="detail-new-payment-amount" class="form-control" value="${Math.round(debt)}" min="1" max="${Math.round(debt)}" style="font-weight: 700; font-variant-numeric: tabular-nums;">
+              </div>
+              <div>
+                <label style="font-size: 11px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">Phương thức *</label>
+                <select id="detail-new-payment-method" class="form-control">
+                  <option value="Cash">Tiền mặt</option>
+                  <option value="BankTransfer">Chuyển khoản</option>
+                  <option value="Card">Thẻ</option>
+                  <option value="Other">Khác</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size: 11px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">Mã tham chiếu NH</label>
+                <input type="text" id="detail-new-payment-ref" class="form-control" placeholder="VD: FT26337...">
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input type="text" id="detail-new-payment-note" class="form-control" placeholder="Ghi chú phiếu thu (tùy chọn)..." style="flex: 1;">
+              <button type="button" id="btn-submit-order-payment" class="btn btn-primary" onclick="submitNewOrderPayment(${order.id})" style="white-space: nowrap;">
+                <i class="fa-solid fa-plus"></i> Ghi nhận Thu tiền
+              </button>
+            </div>
+          </div>
+        ` : `
+          <div style="margin-top: 10px; font-size: 12px; color: var(--success); font-weight: 700;">
+            <i class="fa-solid fa-circle-check"></i> Đơn hàng đã được thu đủ 100% theo Sổ cái Thanh toán.
+          </div>
+        `)}
       </div>
 
       ${(() => {
@@ -485,28 +627,22 @@ export async function viewOrderDetail(orderId) {
       })()}
 
       <div style="padding: 16px; background: rgba(42, 32, 21, 0.04); border: 1px solid var(--warm-divider); border-radius: 12px;">
-        <div style="font-size: 13px; font-weight: 700; color: var(--obsidian); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-          <i class="fa-solid fa-hand-holding-dollar" style="color: var(--solar-gold-deep);"></i>
-          Thu Nợ & Cập Nhật Trạng Thái Giao Dịch
+        <div style="font-size: 13px; font-weight: 700; color: var(--obsidian); margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+          <span><i class="fa-solid fa-route" style="color: var(--solar-gold-deep);"></i> Cập Nhật Trạng Thái Đơn Hàng</span>
+          ${isTerminal ? `<span class="badge badge-danger" style="font-size: 11px;"><i class="fa-solid fa-lock"></i> Trạng thái kết thúc (Khóa chuyển lùi)</span>` : ''}
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: flex-end;">
+        <div style="display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: flex-end;">
           <div>
-            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Tiền Đã Thu (VNĐ):</label>
-            <input type="number" id="detail-paid-amount" class="form-control" value="${paid}" min="0" max="${order.totalAmount}" style="font-weight: 700;">
-          </div>
-          <div>
-            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Trạng Thái:</label>
-            <select id="detail-order-status" class="form-control" style="font-weight: 600;">
-              <option value="PENDING" ${order.status === 'PENDING' ? 'selected' : ''}>Chờ Xử Lý (PENDING)</option>
-              <option value="PROCESSING" ${order.status === 'PROCESSING' ? 'selected' : ''}>Đang Chuẩn Bị (PROCESSING)</option>
-              <option value="SHIPPED" ${order.status === 'SHIPPED' ? 'selected' : ''}>Đang Giao Hàng (SHIPPED)</option>
-              <option value="COMPLETED" ${order.status === 'COMPLETED' ? 'selected' : ''}>Hoàn Thành (COMPLETED)</option>
-              <option value="CANCELLED" ${order.status === 'CANCELLED' ? 'selected' : ''}>Đã Hủy (CANCELLED)</option>
+            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Trạng Thái Tiếp Theo Hợp Lệ:</label>
+            <select id="detail-order-status" class="form-control" style="font-weight: 600;" ${isTerminal ? 'disabled' : ''}>
+              ${statusOptionsHtml}
             </select>
           </div>
-          <button type="button" class="btn btn-primary" onclick="updateOrderPayment(${order.id})" style="height: 40px;">
-            <i class="fa-solid fa-floppy-disk"></i> Lưu Thay Đổi
-          </button>
+          ${isTerminal ? '' : `
+            <button type="button" class="btn btn-primary" onclick="updateOrderPayment(${order.id})" style="height: 40px;">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái
+            </button>
+          `}
         </div>
       </div>
     </div>
@@ -520,15 +656,51 @@ export async function viewOrderDetail(orderId) {
   openModal('modal-order-detail');
 }
 
+export async function submitNewOrderPayment(orderId) {
+  const amountEl = document.getElementById('detail-new-payment-amount');
+  const methodEl = document.getElementById('detail-new-payment-method');
+  const refEl = document.getElementById('detail-new-payment-ref');
+  const noteEl = document.getElementById('detail-new-payment-note');
+  const btn = document.getElementById('btn-submit-order-payment');
+
+  const amount = parseFloat(amountEl?.value);
+  const paymentMethod = methodEl?.value || 'Cash';
+  const referenceCode = (refEl?.value || '').trim();
+  const note = (noteEl?.value || '').trim();
+
+  if (!Number.isFinite(amount) || amount === 0) {
+    showToast('Vui lòng nhập số tiền thu hợp lệ khác 0.', 'error');
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    await api(`/api/Orders/${orderId}/payments`, 'POST', {
+      amount,
+      paymentMethod,
+      referenceCode: referenceCode || null,
+      note: note || null
+    });
+    showToast('Đã ghi nhận phiếu thu tiền vào sổ cái!', 'success');
+    await viewOrderDetail(orderId);
+    await loadOrders(true);
+    loadCustomers(true);
+    if (state.currentView === 'reports') loadReports(true);
+    if (state.currentView === 'dashboard') loadDashboard(true);
+  } catch (err) {
+    showToast(`Lỗi ghi nhận thu tiền: ${err.message}`, 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
 export async function updateOrderPayment(orderId) {
-  const paidVal = parseFloat(document.getElementById('detail-paid-amount').value) || 0;
-  const statusVal = document.getElementById('detail-order-status').value;
+  const statusVal = document.getElementById('detail-order-status')?.value;
+  if (!statusVal) return;
   try {
     await api(`/api/Orders/${orderId}/Payment`, 'PUT', {
-      paidAmount: paidVal,
       status: statusVal
     });
-    showToast('Cập nhật thanh toán & trạng thái đơn hàng thành công!', 'success');
+    showToast('Cập nhật trạng thái đơn hàng thành công!', 'success');
     closeModal('modal-order-detail');
     await loadOrders(true);
     loadProducts(true);

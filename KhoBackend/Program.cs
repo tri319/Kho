@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -29,7 +30,6 @@ namespace KhoBackend
         public static async Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
-            builder.WebHost.UseUrls("http://0.0.0.0:5187");
 
             // Configure rolling daily file logs + persistent DataProtection key ring via final DI IConfiguration
             builder.Services.AddSingleton<ILoggerProvider>(sp =>
@@ -63,9 +63,38 @@ namespace KhoBackend
             builder.Services.Configure<ForwardedHeadersOptions>(options =>
             {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-                options.ForwardLimit = 2;
-                options.KnownNetworks.Clear();
-                options.KnownProxies.Clear();
+                options.ForwardLimit = 1;
+
+                var trustedProxies = builder.Configuration.GetSection("Networking:TrustedProxies").Get<string[]>();
+                if (trustedProxies != null)
+                {
+                    foreach (var proxyRaw in trustedProxies)
+                    {
+                        if (IPAddress.TryParse(proxyRaw?.Trim(), out var proxyIp))
+                        {
+                            options.KnownProxies.Add(proxyIp);
+                        }
+                    }
+                }
+
+                var trustedNetworks = builder.Configuration.GetSection("Networking:TrustedNetworks").Get<string[]>();
+                if (trustedNetworks != null)
+                {
+                    foreach (var cidrRaw in trustedNetworks)
+                    {
+                        var parts = cidrRaw?.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries);
+                        if (parts is { Length: 2 } &&
+                            IPAddress.TryParse(parts[0].Trim(), out var prefixIp) &&
+                            int.TryParse(parts[1].Trim(), out var prefixLength))
+                        {
+                            var maxPrefix = prefixIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+                            if (prefixLength >= 0 && prefixLength <= maxPrefix)
+                            {
+                                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefixIp, prefixLength));
+                            }
+                        }
+                    }
+                }
             });
 
             // Add services to the container.
@@ -73,13 +102,37 @@ namespace KhoBackend
                 options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
             // Configure CORS
+            var allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+                .Select(o => o?.Trim().TrimEnd('/'))
+                .Where(o => !string.IsNullOrWhiteSpace(o))
+                .Cast<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
             builder.Services.AddCors(options =>
             {
-                options.AddPolicy("AllowAll", policy =>
+                options.AddPolicy("DefaultCorsPolicy", policy =>
                 {
-                    policy.AllowAnyOrigin()
-                          .AllowAnyMethod()
-                          .AllowAnyHeader();
+                    if (allowedOrigins.Length > 0)
+                    {
+                        policy.WithOrigins(allowedOrigins)
+                              .AllowAnyMethod()
+                              .AllowAnyHeader()
+                              .AllowCredentials();
+                    }
+                    else if (builder.Environment.IsDevelopment())
+                    {
+                        policy.SetIsOriginAllowed(origin =>
+                                Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                                (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
+                              .AllowAnyMethod()
+                              .AllowAnyHeader()
+                              .AllowCredentials();
+                    }
+                    else
+                    {
+                        policy.WithOrigins(Array.Empty<string>());
+                    }
                 });
             });
 
@@ -130,12 +183,18 @@ namespace KhoBackend
                             var row = await db.Users
                                 .AsNoTracking()
                                 .Where(u => u.Id == userId)
-                                .Select(u => new { u.IsActive, u.Role })
+                                .Select(u => new { u.IsActive, u.Role, u.TokenVersion })
                                 .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
                             return row == null
                                 ? new CachedUserAuthState { Exists = false, IsActive = false }
-                                : new CachedUserAuthState { Exists = true, IsActive = row.IsActive, Role = row.Role };
+                                : new CachedUserAuthState
+                                {
+                                    Exists = true,
+                                    IsActive = row.IsActive,
+                                    Role = row.Role,
+                                    TokenVersion = row.TokenVersion
+                                };
                         });
 
                         if (authState == null || !authState.Exists || !authState.IsActive)
@@ -149,6 +208,17 @@ namespace KhoBackend
                             !string.Equals(tokenRole, authState.Role, StringComparison.OrdinalIgnoreCase))
                         {
                             context.Fail("Quyền truy cập của tài khoản đã thay đổi. Vui lòng đăng nhập lại.");
+                            return;
+                        }
+
+                        var tokenVersionRaw = context.Principal?.FindFirstValue("tv");
+                        if (!string.IsNullOrWhiteSpace(tokenVersionRaw))
+                        {
+                            if (!int.TryParse(tokenVersionRaw, out var tokenVersion) || tokenVersion != authState.TokenVersion)
+                            {
+                                context.Fail("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.");
+                                return;
+                            }
                         }
                     }
                 };
@@ -249,6 +319,7 @@ namespace KhoBackend
             builder.Services.AddScoped<ILlmGatewayService, LlmGatewayService>();
             builder.Services.AddScoped<IAiCopilotService, AiCopilotService>();
             builder.Services.AddScoped<IFileUploadService, FileUploadService>();
+            builder.Services.AddHostedService<ExpiredOrderHoldReleaseWorker>();
 
             builder.Services.AddControllers()
                 .AddJsonOptions(options =>
@@ -306,7 +377,8 @@ namespace KhoBackend
                 catch (Exception ex)
                 {
                     var logger = services.GetRequiredService<ILogger<Program>>();
-                    logger.LogError(ex, "An error occurred while seeding the database.");
+                    logger.LogCritical(ex, "Database migration/initialization failed critically. Application cannot start safely.");
+                    throw;
                 }
             }
 
@@ -349,22 +421,31 @@ namespace KhoBackend
                     var exception = exceptionFeature?.Error;
                     var corrId = CorrelationContext.CorrelationId ?? context.TraceIdentifier;
                     var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
+
+                    context.Response.ContentType = "application/json; charset=utf-8";
+                    context.Response.Headers["X-Correlation-ID"] = corrId;
+
+                    if (exception is AppException appEx)
+                    {
+                        logger.LogWarning(appEx, "Handled AppException ({StatusCode}) on {Method} {Path}", appEx.StatusCode, context.Request.Method, context.Request.Path);
+                        context.Response.StatusCode = appEx.StatusCode;
+                        await context.Response.WriteAsJsonAsync(new
+                        {
+                            message = appEx.PublicMessage,
+                            correlationId = corrId
+                        });
+                        return;
+                    }
+
                     if (exception != null)
                     {
                         logger.LogError(exception, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
                     }
 
                     context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                    context.Response.ContentType = "application/json; charset=utf-8";
-                    context.Response.Headers["X-Correlation-ID"] = corrId;
-
-                    var errorMessage = app.Environment.IsProduction()
-                        ? "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau."
-                        : (exception?.Message ?? "Lỗi máy chủ nội bộ.");
-
                     await context.Response.WriteAsJsonAsync(new
                     {
-                        message = errorMessage,
+                        message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.",
                         correlationId = corrId
                     });
                 });
@@ -376,7 +457,7 @@ namespace KhoBackend
                 app.UseSwaggerUI();
             }
 
-            app.UseCors("AllowAll");
+            app.UseCors("DefaultCorsPolicy");
             app.UseResponseCompression();
 
             // Chỉ chuyển hướng HTTPS nếu không phải Development (giúp client mobile/emulator kết nối qua HTTP suôn sẻ)
@@ -429,27 +510,50 @@ namespace KhoBackend
                 try
                 {
                     var canConnect = await db.Database.CanConnectAsync(cancellationToken);
-                    if (canConnect)
+                    if (!canConnect)
                     {
-                        return Results.Ok(new
+                        return Results.Json(new
                         {
-                            status = "Ready",
-                            database = "Connected",
+                            status = "Unready",
+                            database = "Disconnected",
                             timestampUtc = DateTime.UtcNow
-                        });
+                        }, statusCode: StatusCodes.Status503ServiceUnavailable);
                     }
+
+                    var pendingMigrations = (await db.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+                    if (pendingMigrations.Count > 0)
+                    {
+                        return Results.Json(new
+                        {
+                            status = "Unready",
+                            database = "PendingMigrations",
+                            pendingMigrationsCount = pendingMigrations.Count,
+                            timestampUtc = DateTime.UtcNow
+                        }, statusCode: StatusCodes.Status503ServiceUnavailable);
+                    }
+
+                    _ = await db.Users
+                        .AsNoTracking()
+                        .Select(u => new { u.Id, u.IsActive, u.TokenVersion })
+                        .Take(1)
+                        .ToListAsync(cancellationToken);
+
+                    return Results.Ok(new
+                    {
+                        status = "Ready",
+                        database = "Connected",
+                        timestampUtc = DateTime.UtcNow
+                    });
                 }
                 catch
                 {
-                    // Fall through to 503
+                    return Results.Json(new
+                    {
+                        status = "Unready",
+                        database = "SchemaOrConnectionError",
+                        timestampUtc = DateTime.UtcNow
+                    }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 }
-
-                return Results.Json(new
-                {
-                    status = "Unready",
-                    database = "Disconnected",
-                    timestampUtc = DateTime.UtcNow
-                }, statusCode: StatusCodes.Status503ServiceUnavailable);
             })
             .AllowAnonymous()
             .DisableRateLimiting();

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace KhoBackend.Controllers
 {
-    [Authorize]
+    [Authorize(Roles = "Admin,Manager")]
     [Route("api/[controller]")]
     [ApiController]
     public class ReportsController : BaseApiController

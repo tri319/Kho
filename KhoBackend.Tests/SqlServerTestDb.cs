@@ -294,7 +294,7 @@ END;";
                 dir = dir.Parent;
             }
 
-            return "Server=KKKK\\SQLEXPRESS;Database=KhoAppDB;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;";
+            return "Server=localhost;Database=KhoAppDB;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;";
         }
 
         private static string? TryReadConnStr(string path)

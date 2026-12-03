@@ -16,6 +16,7 @@ namespace KhoBackend.Data
         public DbSet<Customer> Customers { get; set; }
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
+        public DbSet<OrderPayment> OrderPayments { get; set; }
         public DbSet<User> Users { get; set; }
         public DbSet<AiApiConfig> AiApiConfigs { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
@@ -71,9 +72,22 @@ namespace KhoBackend.Data
                 e.ToTable(t => t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "[Quantity] > 0"));
             });
 
+            modelBuilder.Entity<OrderPayment>(e =>
+            {
+                e.Property(p => p.Amount).HasColumnType("decimal(18,2)");
+                e.Property(p => p.PaymentMethod).HasMaxLength(32);
+                e.Property(p => p.ReferenceCode).HasMaxLength(100);
+                e.Property(p => p.Note).HasMaxLength(500);
+                e.Property(p => p.CollectedByUsername).HasMaxLength(150);
+                e.ToTable(t => t.HasCheckConstraint("CK_OrderPayments_Amount_NonZero", "[Amount] <> 0"));
+                e.HasIndex(p => new { p.OrderId, p.CreatedAt })
+                    .HasDatabaseName("IX_OrderPayments_OrderId_CreatedAt");
+            });
+
             modelBuilder.Entity<InventoryTransaction>(e =>
             {
                 e.Property(t => t.Type).HasMaxLength(20);
+                e.Property(t => t.ReferenceType).HasMaxLength(32);
                 e.Property(t => t.UnitPrice).HasColumnType("decimal(18,2)");
                 e.Property(t => t.LineTotal).HasColumnType("decimal(18,2)");
                 e.ToTable(t => t.HasCheckConstraint("CK_InventoryTransactions_Quantity_Valid", "([Type] = N'ADJUST' AND [Quantity] <> 0) OR ([Type] <> N'ADJUST' AND [Quantity] > 0)"));
@@ -95,6 +109,12 @@ namespace KhoBackend.Data
                 e.HasIndex(l => l.CreatedAt)
                     .HasDatabaseName("IX_AuditLogs_CreatedAt")
                     .IncludeProperties(l => new { l.Action, l.ActorEmail });
+            });
+
+            modelBuilder.Entity<User>(e =>
+            {
+                e.Property(u => u.FailedLoginCount).HasDefaultValue(0);
+                e.Property(u => u.TokenVersion).HasDefaultValue(1);
             });
         }
     }

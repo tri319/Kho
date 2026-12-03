@@ -31,7 +31,7 @@ namespace KhoBackend.DTOs.Auth
         [MinLength(6, ErrorMessage = "Mật khẩu phải có ít nhất 6 ký tự")]
         public string Password { get; set; } = string.Empty;
 
-        [RegularExpression("^(Admin|Employee)$", ErrorMessage = "Role phải là 'Admin' hoặc 'Employee'")]
+        [RegularExpression("^(Admin|Manager|WarehouseStaff|SalesStaff|Employee)$", ErrorMessage = "Role phải là Admin, Manager, WarehouseStaff, SalesStaff hoặc Employee")]
         public string Role { get; set; } = "Employee";
     }
 
@@ -55,7 +55,7 @@ namespace KhoBackend.DTOs.Auth
     public class UpdateUserRoleDto
     {
         [Required]
-        [RegularExpression("^(Admin|Employee)$", ErrorMessage = "Role phải là 'Admin' hoặc 'Employee'")]
+        [RegularExpression("^(Admin|Manager|WarehouseStaff|SalesStaff|Employee)$", ErrorMessage = "Role phải là Admin, Manager, WarehouseStaff, SalesStaff hoặc Employee")]
         public string Role { get; set; } = string.Empty;
     }
 

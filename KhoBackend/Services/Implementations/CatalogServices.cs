@@ -196,8 +196,8 @@ namespace KhoBackend.Services.Implementations
 
                 if (!string.IsNullOrWhiteSpace(filter.Search))
                 {
-                    var q = filter.Search.Trim().ToLower();
-                    query = query.Where(p => p.Name.ToLower().Contains(q) || p.Sku.ToLower().Contains(q));
+                    var q = filter.Search.Trim();
+                    query = query.Where(p => p.Sku.StartsWith(q) || p.Name.Contains(q));
                 }
 
                 if (filter.CategoryId.HasValue && filter.CategoryId.Value > 0)
@@ -303,8 +303,7 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<ProductDto>.Fail(400, "Giá bán, giá vốn và tồn kho không được âm.");
             }
 
-            var skuLower = sku.ToLower();
-            if (await _context.Products.AnyAsync(p => p.Sku.ToLower() == skuLower))
+            if (await _context.Products.AnyAsync(p => p.Sku == sku))
             {
                 return ServiceResult<ProductDto>.Fail(400, $"Mã SKU '{sku}' đã tồn tại trong hệ thống.");
             }
@@ -357,8 +356,7 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult.Fail(400, "Giá bán, giá vốn và tồn kho không được âm.");
             }
 
-            var skuLower = sku.ToLower();
-            if (await _context.Products.AsNoTracking().AnyAsync(p => p.Id != id && p.Sku.ToLower() == skuLower))
+            if (await _context.Products.AsNoTracking().AnyAsync(p => p.Id != id && p.Sku == sku))
             {
                 return ServiceResult.Fail(400, $"Mã SKU '{sku}' đã được sử dụng cho sản phẩm khác.");
             }
@@ -410,10 +408,10 @@ namespace KhoBackend.Services.Implementations
                     await dbTransaction.RollbackAsync();
                     return ServiceResult.Fail(400, "Không thể cập nhật sản phẩm do vi phạm ràng buộc tồn kho hoặc dữ liệu.");
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     await dbTransaction.RollbackAsync();
-                    return ServiceResult.Fail(500, $"Lỗi khi cập nhật sản phẩm: {ex.Message}");
+                    throw;
                 }
             });
         }

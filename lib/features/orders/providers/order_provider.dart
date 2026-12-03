@@ -59,9 +59,38 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
     }
   }
 
+  Future<List<OrderPaymentModel>> getOrderPayments(int orderId) async {
+    final repo = ref.read(orderRepositoryProvider);
+    return await repo.getOrderPayments(orderId);
+  }
+
+  Future<OrderPaymentModel> addOrderPayment(
+    int orderId, {
+    required double amount,
+    required String paymentMethod,
+    String? referenceCode,
+    String? note,
+  }) async {
+    final repo = ref.read(orderRepositoryProvider);
+    final payment = await repo.addOrderPayment(
+      orderId,
+      amount: amount,
+      paymentMethod: paymentMethod,
+      referenceCode: referenceCode,
+      note: note,
+    );
+    ref.invalidate(dashboardSummaryProvider);
+    ref.invalidate(pagedOrderListProvider);
+    ref.invalidate(customerListProvider);
+    ref.invalidate(pagedCustomerListProvider);
+    final orders = await _loadOrders();
+    state = AsyncValue.data(orders);
+    return payment;
+  }
+
   Future<OrderModel> updateOrderPayment(
     int orderId,
-    double paidAmount, {
+    double? paidAmount, {
     String? status,
     String? deliveryProofImageUrl,
     double? deliveryLatitude,

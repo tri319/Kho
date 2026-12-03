@@ -123,6 +123,39 @@ namespace KhoBackend.Tests
 
                 // Verify rolling log file was initialized inside temp logsDir
                 Assert.True(Directory.Exists(Path.Combine(tempRoot, "logs")));
+
+                // 4. GET /health/ready returns 503 if a migration is pending & SchemaUpgradeHelper never mutates data
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                    // Temporarily drop constraint, insert negative stock, run SchemaUpgradeHelper -> must preserve -5 without silent UPDATE
+                    await db.Database.ExecuteSqlRawAsync(@"
+                        IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Products_Stock_NonNegative')
+                            ALTER TABLE [Products] DROP CONSTRAINT [CK_Products_Stock_NonNegative];
+                        INSERT INTO [Categories] ([Name]) VALUES (N'Cat Patch Check');
+                        DECLARE @cid int = SCOPE_IDENTITY();
+                        INSERT INTO [Products] ([Sku], [Name], [CategoryId], [Price], [CostPrice], [StockQuantity], [MinStockLevel], [CreatedAt])
+                        VALUES (N'NEG-CHK-01', N'SP âm tồn', @cid, 1000, 500, -5, 1, GETUTCDATE());
+                    ");
+
+                    await SchemaUpgradeHelper.EnsureAdvancedColumnsAsync(db);
+                    var stockAfterPatch = await db.Products.AsNoTracking()
+                        .Where(p => p.Sku == "NEG-CHK-01")
+                        .Select(p => p.StockQuantity)
+                        .FirstAsync();
+                    Assert.Equal(-5, stockAfterPatch);
+
+                    // Remove latest migration record from __EFMigrationsHistory -> /health/ready must return 503
+                    await db.Database.ExecuteSqlRawAsync(
+                        "DELETE FROM [__EFMigrationsHistory] WHERE [MigrationId] LIKE '%AddPaymentLedgerAndOrderHoldExpiry';");
+                }
+
+                var unreadyResp = await client.GetAsync("/health/ready");
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, unreadyResp.StatusCode);
+                var unreadyJson = await unreadyResp.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Equal("Unready", unreadyJson.GetProperty("status").GetString());
+                Assert.Equal("PendingMigrations", unreadyJson.GetProperty("database").GetString());
             }
             finally
             {

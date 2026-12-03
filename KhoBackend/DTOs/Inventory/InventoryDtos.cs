@@ -28,6 +28,7 @@ namespace KhoBackend.DTOs.Inventory
         public int Quantity { get; set; }
         public DateTime TransactionDate { get; set; }
         public int? ReferenceId { get; set; }
+        public string? ReferenceType { get; set; }
         public int? SupplierId { get; set; }
         public SupplierDto? Supplier { get; set; }
         public string? Note { get; set; }
@@ -52,6 +53,7 @@ namespace KhoBackend.DTOs.Inventory
         public string Type { get; set; } = string.Empty;
         public int Quantity { get; set; }
         public int? ReferenceId { get; set; }
+        public string? ReferenceType { get; set; }
         public int? SupplierId { get; set; }
         public string? Note { get; set; }
         public string? CreatedByName { get; set; }

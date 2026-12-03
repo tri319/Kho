@@ -13,7 +13,7 @@ namespace KhoBackend.Data
             bool forceRecreate = false)
         {
             await context.Database.MigrateAsync();
-            if (configuration.GetValue<bool?>("Database:EnableRuntimeSchemaPatch") ?? true)
+            if (configuration.GetValue<bool?>("Database:EnableRuntimeSchemaPatch") ?? false)
             {
                 await SchemaUpgradeHelper.EnsureAdvancedColumnsAsync(context);
             }

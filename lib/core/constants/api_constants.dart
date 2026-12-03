@@ -1,13 +1,21 @@
 class ApiConstants {
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://127.0.0.1:5187',
+  );
+
   // Kết nối qua cáp USB bằng ADB reverse (adb reverse tcp:5187 tcp:5187)
-  static const String defaultUsbHost = 'http://127.0.0.1:5187';
-  static const String defaultLanHost = 'http://10.12.79.36:5187';
+  static const String defaultUsbHost = defaultBaseUrl;
+  static const String defaultLanHost = String.fromEnvironment(
+    'API_LAN_URL',
+    defaultValue: defaultBaseUrl,
+  );
 
-  // Host đang được sử dụng (tự động chuyển đổi giữa USB và Wi-Fi nếu bị đứt kết nối)
-  static String activeHost = defaultUsbHost;
+  // Host đang được sử dụng (có thể thay đổi qua ServerConnectionDialog và lưu trong máy)
+  static String activeHost = defaultBaseUrl;
 
-  static const String host = defaultUsbHost;
-  static const String baseUrl = '$defaultUsbHost/api';
+  static const String host = defaultBaseUrl;
+  static const String baseUrl = '$defaultBaseUrl/api';
 
   // Auth endpoints
   static const String loginUrl = '$baseUrl/Auth/Login';

@@ -31,12 +31,12 @@ namespace KhoBackend.Services.Implementations
 
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
-                var q = query.Search.Trim().ToLower();
+                var q = query.Search.Trim();
                 baseQuery = baseQuery.Where(c =>
-                    c.Name.ToLower().Contains(q) ||
-                    c.Phone.ToLower().Contains(q) ||
-                    (c.Email != null && c.Email.ToLower().Contains(q)) ||
-                    (c.Address != null && c.Address.ToLower().Contains(q)));
+                    c.Name.Contains(q) ||
+                    c.Phone.StartsWith(q) ||
+                    (c.Email != null && c.Email.StartsWith(q)) ||
+                    (c.Address != null && c.Address.Contains(q)));
             }
 
             if (!string.IsNullOrWhiteSpace(query.Segment))
@@ -210,12 +210,12 @@ namespace KhoBackend.Services.Implementations
 
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
-                var q = query.Search.Trim().ToLower();
+                var q = query.Search.Trim();
                 baseQuery = baseQuery.Where(s =>
-                    s.Name.ToLower().Contains(q) ||
-                    s.Phone.ToLower().Contains(q) ||
-                    (s.Email != null && s.Email.ToLower().Contains(q)) ||
-                    (s.Address != null && s.Address.ToLower().Contains(q)));
+                    s.Name.Contains(q) ||
+                    s.Phone.StartsWith(q) ||
+                    (s.Email != null && s.Email.StartsWith(q)) ||
+                    (s.Address != null && s.Address.Contains(q)));
             }
 
             if (query.FromDate.HasValue || query.ToDate.HasValue)

@@ -24,6 +24,10 @@ namespace KhoBackend.Controllers
             ?? User.FindFirstValue(ClaimTypes.Email)
             ?? fallback;
 
+        protected string GetActorRole() =>
+            User.FindFirstValue(ClaimTypes.Role)
+            ?? "Employee";
+
         protected IActionResult ModelStateBadRequest()
         {
             var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage);

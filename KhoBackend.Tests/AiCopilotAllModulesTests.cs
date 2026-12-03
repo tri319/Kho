@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Chat;
+using KhoBackend.DTOs.Orders;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -239,7 +241,7 @@ namespace KhoBackend.Tests
                 Assert.Contains(upsellDto!.Suggestions, s => s.ProductId == prod2Id);
                 Assert.DoesNotContain(upsellDto.Suggestions, s => s.ProductId == expiredId || s.ProductId == prod1Id);
 
-                // 8. RBAC check: Employee role cannot access security_audit -> 403 Forbidden
+                // 8. RBAC check: Employee role cannot access security_audit, reports copilot, or /api/Reports/Overview -> 403 Forbidden
                 var createEmp = await client.PostAsJsonAsync("/api/Users", new
                 {
                     name = "Nhân viên Copilot",
@@ -264,6 +266,100 @@ namespace KhoBackend.Tests
                     TaskType = "anomaly_scan"
                 });
                 Assert.Equal(HttpStatusCode.Forbidden, forbiddenResp.StatusCode);
+
+                var empReportsCopilot = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "reports",
+                    TaskType = "chart_narrative"
+                });
+                Assert.Equal(HttpStatusCode.Forbidden, empReportsCopilot.StatusCode);
+
+                var empOverviewReport = await client.GetAsync("/api/Reports/Overview");
+                Assert.Equal(HttpStatusCode.Forbidden, empOverviewReport.StatusCode);
+
+                // Employee AI context hides CostPrice/capital and masks customer phone PII
+                var empCustCopilot = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "customers",
+                    TaskType = "rfm_segmentation"
+                });
+                Assert.Equal(HttpStatusCode.OK, empCustCopilot.StatusCode);
+                var empCustDto = await empCustCopilot.Content.ReadFromJsonAsync<ModuleCopilotResponseDto>();
+                Assert.DoesNotContain("0905551234", empCustDto!.AnalysisMarkdown);
+                Assert.Contains("090***234", empCustDto.AnalysisMarkdown);
+
+                var empProdCopilot = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "products",
+                    TaskType = "overview"
+                });
+                Assert.Equal(HttpStatusCode.OK, empProdCopilot.StatusCode);
+                var empProdDto = await empProdCopilot.Content.ReadFromJsonAsync<ModuleCopilotResponseDto>();
+                Assert.DoesNotContain("Vốn tồn", empProdDto!.ContextMetricsSummary);
+                Assert.DoesNotContain("Vốn:", empProdDto.AnalysisMarkdown);
+
+                // 9. Manager role CAN access Reports & SalesStaff is blocked (403)
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Users", new
+                {
+                    name = "Quản lý Kho",
+                    email = "mgr-cop@kho.test",
+                    password = "MgrCopilot@2026!",
+                    role = "Manager"
+                })).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Users", new
+                {
+                    name = "Bán hàng",
+                    email = "sales-cop@kho.test",
+                    password = "SalesCopilot@2026!",
+                    role = "SalesStaff"
+                })).StatusCode);
+
+                var mgrLogin = await client.PostAsJsonAsync("/api/Auth/Login", new { email = "mgr-cop@kho.test", password = "MgrCopilot@2026!" });
+                var mgrToken = (await mgrLogin.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", mgrToken);
+                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/Reports/Overview")).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
+                {
+                    Module = "reports",
+                    TaskType = "chart_narrative"
+                })).StatusCode);
+
+                var salesLogin = await client.PostAsJsonAsync("/api/Auth/Login", new { email = "sales-cop@kho.test", password = "SalesCopilot@2026!" });
+                var salesToken = (await salesLogin.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", salesToken);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/Reports/Overview")).StatusCode);
+
+                // 10. Verify PiiMasker helper
+                Assert.Equal("090***234", PiiMasker.MaskPhone("0905551234"));
+                Assert.Equal("kh***@gmail.com", PiiMasker.MaskEmail("khachhang@gmail.com"));
+                Assert.Equal("KH st***@kho.vn DT +8490***567", PiiMasker.MaskPiiInText("KH staff@kho.vn DT +84901234567"));
+
+                // 11. HTTP Payment Ledger endpoints: POST & GET /api/orders/{id}/payments
+                var createOrderHttp = await client.PostAsJsonAsync("/api/Orders", new CreateOrderDto
+                {
+                    CustomerId = custId,
+                    Status = "PENDING",
+                    InitialPaidAmount = 10000m,
+                    PaymentMethod = "Cash",
+                    OrderItems = new List<CreateOrderItemDto> { new() { ProductId = prod2Id, Quantity = 1 } }
+                });
+                Assert.Equal(HttpStatusCode.Created, createOrderHttp.StatusCode);
+                var createdOrderDto = await createOrderHttp.Content.ReadFromJsonAsync<OrderDto>();
+
+                var postPayHttp = await client.PostAsJsonAsync($"/api/orders/{createdOrderDto!.Id}/payments", new CreateOrderPaymentDto
+                {
+                    Amount = 25000m,
+                    PaymentMethod = "BankTransfer",
+                    ReferenceCode = "MB-998877",
+                    Note = "Thu nốt"
+                });
+                Assert.Equal(HttpStatusCode.Created, postPayHttp.StatusCode);
+
+                var getPayHttp = await client.GetFromJsonAsync<List<OrderPaymentDto>>($"/api/orders/{createdOrderDto.Id}/payments");
+                Assert.NotNull(getPayHttp);
+                Assert.Equal(2, getPayHttp!.Count);
+                Assert.Equal(35000m, getPayHttp.Sum(p => p.Amount));
             }
             finally
             {

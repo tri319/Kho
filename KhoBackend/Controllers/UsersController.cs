@@ -34,7 +34,7 @@ namespace KhoBackend.Controllers
         [HttpPut("{id}/role")]
         public async Task<IActionResult> UpdateUserRole(int id, [FromBody] UpdateUserRoleDto request)
         {
-            if (!ModelState.IsValid) return BadRequest(ModelState);
+            if (!ModelState.IsValid) return ModelStateBadRequest();
             var result = await _userService.UpdateUserRoleAsync(id, request, GetCurrentUserId(), GetActorEmail(), GetActorName("Admin"));
             return FromServiceResult(result);
         }

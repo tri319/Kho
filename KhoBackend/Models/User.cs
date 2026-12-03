@@ -23,6 +23,12 @@ namespace KhoBackend.Models
 
         public bool IsActive { get; set; } = true;
 
+        public int FailedLoginCount { get; set; } = 0;
+
+        public DateTime? LockoutEndUtc { get; set; }
+
+        public int TokenVersion { get; set; } = 1;
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

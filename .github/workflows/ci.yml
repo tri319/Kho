@@ -46,8 +46,60 @@ jobs:
       - name: Build solution
         run: dotnet build KhoBackend/KhoBackend.sln --no-restore --configuration Release
 
-      - name: Run xUnit tests against SQL Server
-        run: dotnet test KhoBackend/KhoBackend.sln --no-build --configuration Release --verbosity normal
+      - name: Run xUnit tests against SQL Server with Coverage
+        run: >-
+          dotnet test KhoBackend/KhoBackend.sln
+          --no-build
+          --configuration Release
+          --verbosity normal
+          --collect:"XPlat Code Coverage"
+          --results-directory ./TestResults
+          --logger "trx;LogFileName=backend-results.trx"
+
+      - name: Publish Backend Coverage Summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          lines = ["### .NET Backend Test & Code Coverage Summary", ""]
+
+          trx_files = glob.glob("./TestResults/**/*.trx", recursive=True)
+          if trx_files:
+              root = ET.parse(trx_files[0]).getroot()
+              ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+              counters = root.find(".//t:Counters", ns)
+              if counters is not None:
+                  lines.append(
+                      f"- **Tests**: {counters.attrib.get('passed', 0)} passed / "
+                      f"{counters.attrib.get('failed', 0)} failed / "
+                      f"{counters.attrib.get('total', 0)} total"
+                  )
+
+          cov_files = glob.glob("./TestResults/**/coverage.cobertura.xml", recursive=True)
+          if cov_files:
+              cov = ET.parse(cov_files[0]).getroot()
+              line_rate = float(cov.attrib.get("line-rate", 0)) * 100
+              branch_rate = float(cov.attrib.get("branch-rate", 0)) * 100
+              lines.append(f"- **Line Coverage**: `{line_rate:.2f}%`")
+              lines.append(f"- **Branch Coverage**: `{branch_rate:.2f}%`")
+          else:
+              lines.append("- **Coverage**: `coverage.cobertura.xml` not found")
+
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write("\n".join(lines) + "\n\n")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload Backend Test & Coverage Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-results
+          path: ./TestResults
+          if-no-files-found: ignore
 
   mobile:
     name: Flutter Mobile (Analyze & Test)
@@ -69,5 +121,42 @@ jobs:
       - name: Run flutter analyze
         run: flutter analyze --no-fatal-infos
 
-      - name: Run flutter test
-        run: flutter test
+      - name: Run flutter test with Coverage
+        run: flutter test --coverage --reporter expanded
+
+      - name: Publish Flutter Coverage Summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          lcov_path = "coverage/lcov.info"
+          lines = ["### Flutter Mobile Code Coverage Summary", ""]
+
+          if os.path.exists(lcov_path):
+              lf = lh = 0
+              with open(lcov_path, "r", encoding="utf-8") as f:
+                  for line in f:
+                      if line.startswith("LF:"):
+                          lf += int(line[3:].strip())
+                      elif line.startswith("LH:"):
+                          lh += int(line[3:].strip())
+              pct = (lh / lf * 100.0) if lf else 0.0
+              lines.append(f"- **Line Coverage**: `{pct:.2f}%` ({lh}/{lf} lines covered)")
+          else:
+              lines.append("- **Coverage**: `coverage/lcov.info` not found")
+
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write("\n".join(lines) + "\n\n")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload Flutter Coverage Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage-results
+          path: coverage/lcov.info
+          if-no-files-found: ignore

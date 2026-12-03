@@ -14,7 +14,6 @@ namespace KhoBackend.Services.Implementations
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
         private readonly IMemoryCache? _memoryCache;
-        private const string PrimaryAdminEmail = "trin99832@gmail.com";
 
         public UserService(
             AppDbContext context,
@@ -32,7 +31,7 @@ namespace KhoBackend.Services.Implementations
             string actorName)
         {
             var normalizedEmail = request.Email.Trim().ToLower();
-            if (await _context.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail))
+            if (await _context.Users.AnyAsync(u => u.Email == normalizedEmail))
             {
                 return ServiceResult<UserActionResponseDto>.Fail(400, "Email này đã tồn tại trong hệ thống.");
             }
@@ -96,17 +95,26 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
             }
 
-            if (user.Email.ToLower() == PrimaryAdminEmail && request.Role != "Admin")
-            {
-                return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể hạ quyền của Quản trị viên chính thức hệ thống.");
-            }
-
             if (currentUserId.HasValue && currentUserId.Value == user.Id && request.Role != "Admin")
             {
                 return ServiceResult<UserActionResponseDto>.Fail(400, "Bạn không thể tự hạ quyền Admin của chính mình.");
             }
 
+            if (user.Role == "Admin" && user.IsActive && request.Role != "Admin")
+            {
+                var otherActiveAdmins = await _context.Users
+                    .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
+                if (otherActiveAdmins == 0)
+                {
+                    return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể hạ quyền Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                }
+            }
+
             var prevRole = user.Role;
+            if (!string.Equals(prevRole, request.Role, StringComparison.OrdinalIgnoreCase))
+            {
+                user.TokenVersion++;
+            }
             user.Role = request.Role;
             _auditLogService.AddLog(
                 actorEmail,
@@ -139,17 +147,26 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
             }
 
-            if (user.Email.ToLower() == PrimaryAdminEmail && !isActive)
-            {
-                return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể khóa Quản trị viên chính thức hệ thống.");
-            }
-
             if (currentUserId.HasValue && currentUserId.Value == user.Id && !isActive)
             {
                 return ServiceResult<UserActionResponseDto>.Fail(400, "Bạn không thể tự khóa tài khoản của chính mình.");
             }
 
+            if (!isActive && user.Role == "Admin" && user.IsActive)
+            {
+                var otherActiveAdmins = await _context.Users
+                    .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
+                if (otherActiveAdmins == 0)
+                {
+                    return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể khóa Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                }
+            }
+
             user.IsActive = isActive;
+            if (!isActive)
+            {
+                user.TokenVersion++;
+            }
             _auditLogService.AddLog(
                 actorEmail,
                 actorName,
@@ -182,14 +199,19 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<ApiMessageDto>.Fail(404, "Người dùng không tồn tại.");
             }
 
-            if (user.Email.ToLower() == PrimaryAdminEmail)
-            {
-                return ServiceResult<ApiMessageDto>.Fail(400, "Không thể xóa Quản trị viên chính thức hệ thống.");
-            }
-
             if (currentUserId.HasValue && currentUserId.Value == user.Id)
             {
                 return ServiceResult<ApiMessageDto>.Fail(400, "Bạn không thể tự xóa tài khoản của chính mình.");
+            }
+
+            if (user.Role == "Admin" && user.IsActive)
+            {
+                var otherActiveAdmins = await _context.Users
+                    .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
+                if (otherActiveAdmins == 0)
+                {
+                    return ServiceResult<ApiMessageDto>.Fail(400, "Không thể xóa Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                }
             }
 
             var removedEmail = user.Email;

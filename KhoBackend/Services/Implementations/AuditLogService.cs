@@ -95,7 +95,7 @@ namespace KhoBackend.Services.Implementations
             if (!string.IsNullOrWhiteSpace(query.Action) && query.Action.Trim().ToUpperInvariant() != "ALL")
             {
                 var act = query.Action.Trim().ToUpperInvariant();
-                baseQuery = baseQuery.Where(l => l.Action.ToUpper() == act);
+                baseQuery = baseQuery.Where(l => l.Action == act);
             }
 
             if (query.UserId.HasValue && query.UserId.Value > 0)
@@ -106,8 +106,8 @@ namespace KhoBackend.Services.Implementations
                     .FirstOrDefaultAsync();
                 if (!string.IsNullOrWhiteSpace(userEmail))
                 {
-                    var normalizedEmail = userEmail.Trim().ToLower();
-                    baseQuery = baseQuery.Where(l => l.ActorEmail.ToLower() == normalizedEmail);
+                    var normalizedEmail = userEmail.Trim();
+                    baseQuery = baseQuery.Where(l => l.ActorEmail == normalizedEmail);
                 }
                 else
                 {
@@ -117,13 +117,13 @@ namespace KhoBackend.Services.Implementations
 
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
-                var q = query.Search.Trim().ToLower();
+                var q = query.Search.Trim();
                 baseQuery = baseQuery.Where(l =>
-                    l.ActorEmail.ToLower().Contains(q) ||
-                    l.ActorName.ToLower().Contains(q) ||
-                    l.Action.ToLower().Contains(q) ||
-                    l.EntityType.ToLower().Contains(q) ||
-                    l.Details.ToLower().Contains(q));
+                    l.ActorEmail.StartsWith(q) ||
+                    l.ActorName.Contains(q) ||
+                    l.Action.StartsWith(q) ||
+                    l.EntityType.StartsWith(q) ||
+                    l.Details.Contains(q));
             }
 
             var totalCount = await baseQuery.CountAsync();

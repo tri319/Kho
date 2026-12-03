@@ -42,6 +42,9 @@ services:
       KHO_BOOTSTRAP_ADMIN_PASSWORD: "${KHO_BOOTSTRAP_ADMIN_PASSWORD}"
       DataProtection__KeysDirectory: "/app/keys"
       Logging__RollingFile__Directory: "/app/logs"
+      Networking__TrustedNetworks__0: "172.16.0.0/12"
+      Networking__TrustedNetworks__1: "192.168.0.0/16"
+      Networking__TrustedNetworks__2: "10.0.0.0/8"
     volumes:
       - uploads_data:/app/wwwroot/uploads
       - logs_data:/app/logs

@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace KhoBackend.Data
 {
     public static class SchemaUpgradeHelper
     {
-        public static async Task EnsureAdvancedColumnsAsync(AppDbContext context)
+        public static async Task EnsureAdvancedColumnsAsync(AppDbContext context, ILogger? logger = null)
         {
             const string sql = @"
                 IF COL_LENGTH('Products', 'CostPrice') IS NULL
@@ -28,8 +29,8 @@ namespace KhoBackend.Data
                     SELECT 1 FROM sys.check_constraints
                     WHERE name = N'CK_Products_Stock_NonNegative' AND parent_object_id = OBJECT_ID(N'dbo.Products')
                 )
+                AND NOT EXISTS (SELECT 1 FROM [Products] WHERE [StockQuantity] < 0)
                 BEGIN
-                    UPDATE [Products] SET [StockQuantity] = 0 WHERE [StockQuantity] < 0;
                     ALTER TABLE [Products] WITH CHECK ADD CONSTRAINT [CK_Products_Stock_NonNegative] CHECK ([StockQuantity] >= 0);
                 END
 
@@ -37,8 +38,8 @@ namespace KhoBackend.Data
                     SELECT 1 FROM sys.check_constraints
                     WHERE name = N'CK_OrderItems_Quantity_Positive' AND parent_object_id = OBJECT_ID(N'dbo.OrderItems')
                 )
+                AND NOT EXISTS (SELECT 1 FROM [OrderItems] WHERE [Quantity] <= 0)
                 BEGIN
-                    UPDATE [OrderItems] SET [Quantity] = 1 WHERE [Quantity] <= 0;
                     ALTER TABLE [OrderItems] WITH CHECK ADD CONSTRAINT [CK_OrderItems_Quantity_Positive] CHECK ([Quantity] > 0);
                 END
 
@@ -46,8 +47,8 @@ namespace KhoBackend.Data
                     SELECT 1 FROM sys.check_constraints
                     WHERE name = N'CK_InventoryTransactions_Quantity_Valid' AND parent_object_id = OBJECT_ID(N'dbo.InventoryTransactions')
                 )
+                AND NOT EXISTS (SELECT 1 FROM [InventoryTransactions] WHERE [Quantity] = 0 OR ([Type] <> N'ADJUST' AND [Quantity] < 0))
                 BEGIN
-                    UPDATE [InventoryTransactions] SET [Quantity] = 1 WHERE [Quantity] = 0 OR ([Type] <> N'ADJUST' AND [Quantity] < 0);
                     ALTER TABLE [InventoryTransactions] WITH CHECK ADD CONSTRAINT [CK_InventoryTransactions_Quantity_Valid] CHECK (([Type] = N'ADJUST' AND [Quantity] <> 0) OR ([Type] <> N'ADJUST' AND [Quantity] > 0));
                 END
 
@@ -292,9 +293,82 @@ namespace KhoBackend.Data
 
                 IF COL_LENGTH('Users', 'IsActive') IS NULL
                     ALTER TABLE [Users] ADD [IsActive] bit NOT NULL DEFAULT 1;
+
+                IF COL_LENGTH('Users', 'FailedLoginCount') IS NULL
+                    ALTER TABLE [Users] ADD [FailedLoginCount] int NOT NULL DEFAULT 0;
+
+                IF COL_LENGTH('Users', 'LockoutEndUtc') IS NULL
+                    ALTER TABLE [Users] ADD [LockoutEndUtc] datetime2 NULL;
+
+                IF COL_LENGTH('Users', 'TokenVersion') IS NULL
+                    ALTER TABLE [Users] ADD [TokenVersion] int NOT NULL DEFAULT 1;
+
+                IF COL_LENGTH('Orders', 'HoldExpiresAt') IS NULL
+                    ALTER TABLE [Orders] ADD [HoldExpiresAt] datetime2 NULL;
+
+                IF COL_LENGTH('InventoryTransactions', 'ReferenceType') IS NULL
+                    ALTER TABLE [InventoryTransactions] ADD [ReferenceType] nvarchar(32) NULL;
+
+                IF OBJECT_ID('OrderPayments', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE [OrderPayments] (
+                        [Id] int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        [OrderId] int NOT NULL,
+                        [Amount] decimal(18,2) NOT NULL,
+                        [PaymentMethod] nvarchar(32) NOT NULL DEFAULT N'Cash',
+                        [ReferenceCode] nvarchar(100) NULL,
+                        [Note] nvarchar(500) NULL,
+                        [CollectedByUserId] int NULL,
+                        [CollectedByUsername] nvarchar(150) NOT NULL DEFAULT N'',
+                        [CreatedAt] datetime2 NOT NULL DEFAULT GETUTCDATE(),
+                        CONSTRAINT [CK_OrderPayments_Amount_NonZero] CHECK ([Amount] <> 0),
+                        CONSTRAINT [FK_OrderPayments_Orders_OrderId] FOREIGN KEY ([OrderId]) REFERENCES [Orders]([Id]) ON DELETE CASCADE
+                    );
+                    CREATE INDEX [IX_OrderPayments_OrderId_CreatedAt] ON [OrderPayments] ([OrderId], [CreatedAt]);
+
+                    INSERT INTO [OrderPayments] ([OrderId], [Amount], [PaymentMethod], [ReferenceCode], [Note], [CollectedByUserId], [CollectedByUsername], [CreatedAt])
+                    SELECT
+                        o.[Id],
+                        o.[PaidAmount],
+                        N'Cash',
+                        NULL,
+                        N'Kết chuyển số dư thanh toán lịch sử khi khởi tạo sổ cái',
+                        NULL,
+                        LEFT(COALESCE(NULLIF(LTRIM(RTRIM(o.[CreatedByName])), N''), N'Hệ thống'), 150),
+                        o.[OrderDate]
+                    FROM [Orders] o
+                    WHERE o.[PaidAmount] > 0
+                      AND NOT EXISTS (SELECT 1 FROM [OrderPayments] op WHERE op.[OrderId] = o.[Id]);
+                END
             ";
 
             await context.Database.ExecuteSqlRawAsync(sql);
+
+            // Kiểm tra và ghi cảnh báo nếu có dữ liệu nghiệp vụ bất thường (tuyệt đối không tự ý sửa ngầm)
+            var invalidProducts = await context.Products.AsNoTracking().CountAsync(p => p.StockQuantity < 0);
+            if (invalidProducts > 0)
+            {
+                var msg = $"[SchemaUpgradeHelper] Cảnh báo: Phát hiện {invalidProducts} sản phẩm có StockQuantity < 0. Không tự động ghi đè dữ liệu; vui lòng kiểm kê và xử lý thủ công.";
+                logger?.LogWarning(msg);
+                if (logger == null) Console.WriteLine(msg);
+            }
+
+            var invalidOrderItems = await context.OrderItems.AsNoTracking().CountAsync(oi => oi.Quantity <= 0);
+            if (invalidOrderItems > 0)
+            {
+                var msg = $"[SchemaUpgradeHelper] Cảnh báo: Phát hiện {invalidOrderItems} dòng đơn hàng có Quantity <= 0. Không tự động ghi đè dữ liệu.";
+                logger?.LogWarning(msg);
+                if (logger == null) Console.WriteLine(msg);
+            }
+
+            var invalidTx = await context.InventoryTransactions.AsNoTracking()
+                .CountAsync(t => t.Quantity == 0 || (t.Type != "ADJUST" && t.Quantity < 0));
+            if (invalidTx > 0)
+            {
+                var msg = $"[SchemaUpgradeHelper] Cảnh báo: Phát hiện {invalidTx} giao dịch kho có Quantity bất thường. Không tự động ghi đè dữ liệu.";
+                logger?.LogWarning(msg);
+                if (logger == null) Console.WriteLine(msg);
+            }
         }
     }
 }

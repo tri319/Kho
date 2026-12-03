@@ -16,6 +16,7 @@ class OrderModel {
   final String? deliveryAddressNote;
   final String? deliveredAt;
   final String? deliveredByName;
+  final String? holdExpiresAt;
   final List<OrderItemModel> items;
 
   OrderModel({
@@ -36,6 +37,7 @@ class OrderModel {
     this.deliveryAddressNote,
     this.deliveredAt,
     this.deliveredByName,
+    this.holdExpiresAt,
     this.items = const [],
   }) : paidAmount = paidAmount ?? (status == 'CANCELLED' ? 0.0 : totalAmount);
 
@@ -109,6 +111,7 @@ class OrderModel {
       deliveryAddressNote: map['deliveryAddressNote'] as String?,
       deliveredAt: map['deliveredAt'] as String?,
       deliveredByName: map['deliveredByName'] as String?,
+      holdExpiresAt: map['holdExpiresAt'] as String?,
       items: itemsList,
     );
   }
@@ -131,6 +134,7 @@ class OrderModel {
     String? deliveryAddressNote,
     String? deliveredAt,
     String? deliveredByName,
+    String? holdExpiresAt,
     List<OrderItemModel>? items,
   }) {
     return OrderModel(
@@ -151,6 +155,7 @@ class OrderModel {
       deliveryAddressNote: deliveryAddressNote ?? this.deliveryAddressNote,
       deliveredAt: deliveredAt ?? this.deliveredAt,
       deliveredByName: deliveredByName ?? this.deliveredByName,
+      holdExpiresAt: holdExpiresAt ?? this.holdExpiresAt,
       items: items ?? this.items,
     );
   }
@@ -215,6 +220,58 @@ class OrderItemModel {
       quantity: map['quantity'] as int,
       price: itemPrice,
       costPrice: rawCost > 0 ? rawCost : (pCost > 0 ? pCost : (itemPrice * 0.78)),
+    );
+  }
+}
+
+class OrderPaymentModel {
+  final int id;
+  final int orderId;
+  final double amount;
+  final String paymentMethod;
+  final String? referenceCode;
+  final String? note;
+  final int? collectedByUserId;
+  final String collectedByUsername;
+  final String createdAt;
+
+  const OrderPaymentModel({
+    required this.id,
+    required this.orderId,
+    required this.amount,
+    required this.paymentMethod,
+    this.referenceCode,
+    this.note,
+    this.collectedByUserId,
+    required this.collectedByUsername,
+    required this.createdAt,
+  });
+
+  String get paymentMethodLabel {
+    switch (paymentMethod) {
+      case 'BankTransfer':
+        return 'Chuyển khoản';
+      case 'Card':
+        return 'Thẻ';
+      case 'Other':
+        return 'Khác';
+      case 'Cash':
+      default:
+        return 'Tiền mặt';
+    }
+  }
+
+  factory OrderPaymentModel.fromMap(Map<String, dynamic> map) {
+    return OrderPaymentModel(
+      id: (map['id'] as num?)?.toInt() ?? 0,
+      orderId: (map['orderId'] as num?)?.toInt() ?? 0,
+      amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
+      paymentMethod: (map['paymentMethod'] as String?) ?? 'Cash',
+      referenceCode: map['referenceCode'] as String?,
+      note: map['note'] as String?,
+      collectedByUserId: (map['collectedByUserId'] as num?)?.toInt(),
+      collectedByUsername: (map['collectedByUsername'] as String?) ?? 'Nhân viên',
+      createdAt: (map['createdAt'] as String?) ?? '',
     );
   }
 }

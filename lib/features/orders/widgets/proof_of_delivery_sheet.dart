@@ -300,10 +300,17 @@ Future<OrderModel?> showProofOfDeliverySheet({
                       : () async {
                           setModalState(() => isSubmitting = true);
                           try {
-                            final newPaid = markFullyPaid ? order.totalAmount : order.paidAmount;
+                            if (markFullyPaid && order.debtAmount > 0) {
+                              await ref.read(orderListProvider.notifier).addOrderPayment(
+                                    order.id!,
+                                    amount: order.debtAmount,
+                                    paymentMethod: 'Cash',
+                                    note: 'Thu đủ khi xác nhận giao hàng (POD)',
+                                  );
+                            }
                             updatedOrder = await ref.read(orderListProvider.notifier).updateOrderPayment(
                                   order.id!,
-                                  newPaid,
+                                  null,
                                   status: 'COMPLETED',
                                   deliveryProofImageUrl: uploadedImgUrl,
                                   deliveryLatitude: lat,

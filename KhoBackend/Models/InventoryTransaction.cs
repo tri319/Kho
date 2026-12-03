@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace KhoBackend.Models
 {
     public class InventoryTransaction
@@ -11,6 +13,10 @@ namespace KhoBackend.Models
         public DateTime TransactionDate { get; set; } = DateTime.UtcNow;
 
         public int? ReferenceId { get; set; }
+
+        [MaxLength(32)]
+        public string? ReferenceType { get; set; } // 'ORDER', 'VOUCHER', 'ADJUSTMENT', 'EXPIRED_HOLD'
+
         public int? SupplierId { get; set; }
         public Supplier? Supplier { get; set; }
 
