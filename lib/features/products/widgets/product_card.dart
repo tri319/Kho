@@ -49,7 +49,11 @@ void showPrintBarcodeDialog(BuildContext context, ProductModel product) {
             const SizedBox(height: 4),
             Text(
               'Mã SKU: ${product.sku}',
-              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              style: AppTheme.numericStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textSecondary,
+              ),
             ),
             const SizedBox(height: 16),
             const Text(
@@ -69,12 +73,15 @@ void showPrintBarcodeDialog(BuildContext context, ProductModel product) {
                 return GestureDetector(
                   onTap: () => setDialogState(() => copies = count),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      color: selected ? AppTheme.obsidian : Colors.white.withValues(alpha: 0.8),
+                      color: selected ? AppTheme.obsidian : Colors.white,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
-                        color: selected ? AppTheme.obsidian : Colors.white,
+                        color: selected ? AppTheme.obsidian : AppTheme.border,
                       ),
                     ),
                     child: Text(
@@ -82,7 +89,9 @@ void showPrintBarcodeDialog(BuildContext context, ProductModel product) {
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: selected ? AppTheme.solarGold : AppTheme.textPrimary,
+                        fontFeatures: AppTheme.tabularFigures,
+                        color:
+                            selected ? AppTheme.solarGold : AppTheme.textPrimary,
                       ),
                     ),
                   ),
@@ -105,7 +114,8 @@ void showPrintBarcodeDialog(BuildContext context, ProductModel product) {
                   builder: (_) => PdfPreviewScreen(
                     title: 'Tem mã vạch: ${product.sku} ($copies tem)',
                     pdfFileName: 'Tem_barcode_${product.sku}.pdf',
-                    buildPdf: () => PdfInvoiceService.generateProductBarcodeLabelsPdf(
+                    buildPdf: () =>
+                        PdfInvoiceService.generateProductBarcodeLabelsPdf(
                       products: [product],
                       copiesPerProduct: copies,
                     ),
@@ -113,7 +123,11 @@ void showPrintBarcodeDialog(BuildContext context, ProductModel product) {
                 ),
               );
             },
-            icon: const Icon(Icons.print_rounded, size: 17, color: AppTheme.solarGold),
+            icon: const Icon(
+              Icons.print_rounded,
+              size: 17,
+              color: AppTheme.solarGold,
+            ),
             label: const Text('Xem & In PDF'),
           ),
         ],
@@ -146,7 +160,8 @@ class ProductCard extends StatelessWidget {
       if (product.isExpired) {
         final daysAgo = product.remainingExpiryDays?.abs() ?? 0;
         return GlassStatusPill(
-          label: 'ĐÃ HẾT HẠN (${daysAgo == 0 ? "Hôm nay" : "Quá $daysAgo ngày"})',
+          label:
+              'ĐÃ HẾT HẠN (${daysAgo == 0 ? "Hôm nay" : "Quá $daysAgo ngày"})',
           tone: GlassPillTone.coral,
           icon: Icons.cancel_rounded,
         );
@@ -184,13 +199,44 @@ class ProductCard extends StatelessWidget {
   }
 
   Widget _buildInitialAvatar() {
-    return Center(
-      child: Text(
-        product.name.isNotEmpty ? product.name.substring(0, 1).toUpperCase() : 'P',
-        style: const TextStyle(
-          color: AppTheme.solarGold,
-          fontSize: 20,
-          fontWeight: FontWeight.w800,
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: AppTheme.primaryGradient,
+      ),
+      child: Center(
+        child: Text(
+          product.name.isNotEmpty
+              ? product.name.substring(0, 1).toUpperCase()
+              : 'P',
+          style: const TextStyle(
+            color: AppTheme.solarGold,
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImagePlaceholder({double? progress}) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFF5F0E6), Color(0xFFE7DEC9)],
+        ),
+      ),
+      child: Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            value: progress,
+            strokeWidth: 2,
+            color: AppTheme.amberAccent,
+            backgroundColor: Colors.white.withValues(alpha: 0.7),
+          ),
         ),
       ),
     );
@@ -202,10 +248,13 @@ class ProductCard extends StatelessWidget {
     final isOutOfStock = product.stockQuantity <= 0;
 
     return GlassCard(
+      borderRadius: AppTheme.cardRadius,
       padding: const EdgeInsets.all(14),
-      customBorderColor: isLowStock
+      customBorderColor: isOutOfStock
           ? AppTheme.error.withValues(alpha: 0.45)
-          : null,
+          : (isLowStock
+              ? AppTheme.amberAccent.withValues(alpha: 0.48)
+              : null),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,24 +262,33 @@ class ProductCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Thumbnail / Initial Avatar
+              // Crisp Rounded Product Thumbnail with Luxury Loading Placeholder
               Container(
-                width: 52,
-                height: 52,
+                width: 60,
+                height: 60,
                 decoration: BoxDecoration(
-                  color: AppTheme.obsidian,
-                  borderRadius: BorderRadius.circular(15),
+                  color: AppTheme.surfaceVariant,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    width: 1.2,
+                    color: AppTheme.border,
+                    width: 1,
                   ),
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: (product.imageUrl != null && product.imageUrl!.isNotEmpty)
+                  borderRadius: BorderRadius.circular(11),
+                  child: (product.imageUrl != null &&
+                          product.imageUrl!.isNotEmpty)
                       ? Image.network(
                           ApiConstants.resolveImageUrl(product.imageUrl),
                           fit: BoxFit.cover,
+                          loadingBuilder: (context, child, loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            final total = loadingProgress.expectedTotalBytes;
+                            final progress = total != null && total > 0
+                                ? loadingProgress.cumulativeBytesLoaded / total
+                                : null;
+                            return _buildImagePlaceholder(progress: progress);
+                          },
                           errorBuilder: (_, _, _) => _buildInitialAvatar(),
                         )
                       : _buildInitialAvatar(),
@@ -238,7 +296,7 @@ class ProductCard extends StatelessWidget {
               ),
               const SizedBox(width: 12),
 
-              // Overflow-safe Product Name + SKU + Shelf-life badge
+              // Product Name & Clean SKU Pill (never overlapped by badges)
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,51 +307,39 @@ class ProductCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
                         color: AppTheme.textPrimary,
-                        height: 1.25,
+                        height: 1.28,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.78),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: Colors.white),
-                            ),
-                            child: Text(
-                              'SKU: ${product.sku}',
-                              style: const TextStyle(
-                                color: AppTheme.textSecondary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.warmSurface,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Text(
+                        'SKU: ${product.sku}',
+                        style: AppTheme.numericStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textSecondary,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        Flexible(child: _buildShelfLifeBadge()),
-                      ],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
 
-              // Circular Frosted QR & Delete Buttons
+              // Action Cluster (QR Print & Admin Delete)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -318,13 +364,27 @@ class ProductCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
-          // Inner Milky Footer Strip: Selling Price + Profit Margin + Stock Capsule
-          GlassCard(
-            variant: GlassCardVariant.milky,
-            borderRadius: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          // Shelf-life / Stock Age Pill given full horizontal room
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _buildShelfLifeBadge(),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          // Inner Editorial Price + Profit Margin + Stock Capsule
+          Container(
+            decoration: BoxDecoration(
+              color: AppTheme.warmSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.borderSubtle),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
                 Expanded(
@@ -339,8 +399,8 @@ class ProductCard extends StatelessWidget {
                               alignment: Alignment.centerLeft,
                               child: Text(
                                 '${currencyFormat.format(product.price)}đ',
-                                style: const TextStyle(
-                                  fontSize: 16,
+                                style: AppTheme.numericStyle(
+                                  fontSize: 16.5,
                                   fontWeight: FontWeight.w800,
                                   color: AppTheme.textPrimary,
                                 ),
@@ -349,7 +409,8 @@ class ProductCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                           GlassStatusPill(
-                            label: 'Lãi +${product.profitMarginPercent.toStringAsFixed(0)}%',
+                            label:
+                                'Lãi +${product.profitMarginPercent.toStringAsFixed(0)}%',
                             tone: GlassPillTone.mint,
                           ),
                         ],
@@ -357,8 +418,9 @@ class ProductCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         'Giá vốn: ${currencyFormat.format(product.costPrice)}đ',
-                        style: const TextStyle(
+                        style: AppTheme.numericStyle(
                           fontSize: 11,
+                          fontWeight: FontWeight.w500,
                           color: AppTheme.textSecondary,
                         ),
                         maxLines: 1,

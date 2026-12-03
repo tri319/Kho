@@ -10,9 +10,9 @@ void showInventoryActionSheet(BuildContext context) {
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       return ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppTheme.sheetRadius)),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -57,7 +57,8 @@ void showInventoryActionSheet(BuildContext context) {
                       title: 'Phiếu Nhập Kho (IN)',
                       subtitle: 'Nhập hàng từ nhà cung cấp, ghi nhận đơn giá & chữ ký',
                       icon: Icons.south_west_rounded,
-                      isGold: true,
+                      gradient: AppTheme.successGradient,
+                      iconColor: Colors.white,
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AddTransactionScreen(type: 'IN')));
@@ -68,7 +69,12 @@ void showInventoryActionSheet(BuildContext context) {
                       title: 'Phiếu Xuất Kho (OUT)',
                       subtitle: 'Xuất hàng cho khách/bộ phận, tự trừ tồn & xuất PDF mẫu',
                       icon: Icons.north_east_rounded,
-                      isGold: false,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+                      ),
+                      iconColor: const Color(0xFFFDE047),
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AddTransactionScreen(type: 'OUT')));
@@ -79,7 +85,8 @@ void showInventoryActionSheet(BuildContext context) {
                       title: 'Phiếu Kiểm Kê & Cân Đối (ADJUST)',
                       subtitle: 'Kiểm kê định kỳ thực tế so với sổ sách',
                       icon: Icons.tune_rounded,
-                      isGold: false,
+                      gradient: AppTheme.primaryGradient,
+                      iconColor: AppTheme.solarGold,
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AddTransactionScreen(type: 'ADJUST')));
@@ -100,12 +107,13 @@ Widget _buildActionTile({
   required String title,
   required String subtitle,
   required IconData icon,
-  required bool isGold,
+  required Gradient gradient,
+  required Color iconColor,
   required VoidCallback onTap,
 }) {
   return GlassCard(
     variant: GlassCardVariant.milky,
-    borderRadius: 18,
+    borderRadius: AppTheme.cardRadius,
     padding: const EdgeInsets.all(14),
     onTap: onTap,
     child: Row(
@@ -114,10 +122,10 @@ Widget _buildActionTile({
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: isGold ? AppTheme.solarGold : AppTheme.obsidian,
-            borderRadius: BorderRadius.circular(13),
+            gradient: gradient,
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: isGold ? AppTheme.obsidian : AppTheme.solarGold, size: 21),
+          child: Icon(icon, color: iconColor, size: 21),
         ),
         const SizedBox(width: 12),
         Expanded(

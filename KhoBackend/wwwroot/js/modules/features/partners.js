@@ -2,7 +2,7 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v23';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
 
 let currentFilteredCustomers = [];
 let currentFilteredSuppliers = [];
@@ -150,12 +150,12 @@ function renderCustomersTable(customers) {
 
   tbody.innerHTML = customers.map(c => `
     <tr>
-      <td style="font-family: monospace; font-weight: 700;">#${c.id}</td>
+      <td><span class="mono-tag">#${c.id}</span></td>
       <td style="font-weight: 600;">${escapeHtml(c.name)}</td>
-      <td><span style="font-family: monospace;">${escapeHtml(c.phone)}</span></td>
+      <td><span style="font-family: var(--font-mono); font-size: 12.5px;">${escapeHtml(c.phone)}</span></td>
       <td>${escapeHtml(c.email || '--')}</td>
       <td style="font-size: 13px; color: var(--text-muted); max-width: 250px;">${escapeHtml(c.address || '--')}</td>
-      <td style="font-weight: 700; color: var(--obsidian);">${formatCurrency(c.totalPurchased)}</td>
+      <td class="num-col" style="font-weight: 700; color: var(--obsidian);">${formatCurrency(c.totalPurchased)}</td>
       <td>
         <div style="display: flex; gap: 4px; align-items: center; flex-wrap: nowrap;">
           <button type="button" class="btn btn-secondary btn-sm" onclick="askCustomerCrmPitch(${c.id})" title="AI gợi ý CSKH & tin nhắn chào hàng" style="padding: 4px 8px; font-size: 11.5px; white-space: nowrap;">
@@ -342,9 +342,9 @@ function renderSuppliersTable(suppliers) {
 
   tbody.innerHTML = suppliers.map(s => `
     <tr>
-      <td style="font-family: monospace; font-weight: 700;">#${s.id}</td>
+      <td><span class="mono-tag">#${s.id}</span></td>
       <td style="font-weight: 600;">${escapeHtml(s.name)}</td>
-      <td><span style="font-family: monospace;">${escapeHtml(s.phone)}</span></td>
+      <td><span style="font-family: var(--font-mono); font-size: 12.5px;">${escapeHtml(s.phone)}</span></td>
       <td>${escapeHtml(s.email || '--')}</td>
       <td style="font-size: 13px; color: var(--text-muted); max-width: 280px;">${escapeHtml(s.address || '--')}</td>
       <td>

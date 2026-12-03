@@ -3,8 +3,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Spatial Warm Sunlit Minimalist Interior Backdrop (matches Glassy Dashboard V4 video).
-/// Wrapped in a static RepaintBoundary so the GPU caches the blurred interior once for 60fps scrolling.
+/// Spatial Warm Luxe Backdrop (synced with KhoXR Warm Cream Canvas).
+/// Wrapped in a static RepaintBoundary so the GPU caches the background once for 60–90fps scrolling.
 class GlassSpatialBackground extends StatelessWidget {
   final Widget child;
 
@@ -34,98 +34,73 @@ class _WarmInteriorSpatialPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
 
-    // 1. Base architectural warm wall gradient (sunlit cream -> warm taupe -> soft sand)
+    // 1. Base editorial warm cream canvas (#F5F2EB -> #ECE6DA -> #E3DBCD)
     final basePaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topRight,
         end: Alignment.bottomLeft,
         colors: [
-          Color(0xFFF4ECE0),
-          Color(0xFFE3D6C4),
-          Color(0xFFD2C0AA),
-          Color(0xFFC6B39B),
+          Color(0xFFF8F5EE),
+          Color(0xFFF5F2EB),
+          Color(0xFFEDE7DC),
+          Color(0xFFE5DDD0),
         ],
-        stops: [0.0, 0.35, 0.72, 1.0],
+        stops: [0.0, 0.36, 0.72, 1.0],
       ).createShader(rect);
     canvas.drawRect(rect, basePaint);
 
-    // 2. Sunlight window glow from top-right (sheer curtain sunlight)
+    // 2. Crisp daylight glow from top-right window
     final windowGlow = Paint()
       ..shader = RadialGradient(
-        center: const Alignment(0.85, -0.72),
+        center: const Alignment(0.85, -0.78),
         radius: 1.15,
         colors: [
-          const Color(0xFFFFFCF6).withValues(alpha: 0.92),
-          const Color(0xFFF9EFE0).withValues(alpha: 0.55),
-          const Color(0xFFE5D5BF).withValues(alpha: 0.0),
+          const Color(0xFFFFFEFA).withValues(alpha: 0.94),
+          const Color(0xFFFAF3E6).withValues(alpha: 0.45),
+          const Color(0xFFF5F2EB).withValues(alpha: 0.0),
         ],
         stops: const [0.0, 0.45, 1.0],
       ).createShader(rect);
     canvas.drawRect(rect, windowGlow);
 
-    // 3. Soft blurred botanical / olive shadow on left edge (like indoor plant in video)
-    final leftBotanical = Paint()
+    // 3. Subtle warm amber ambient wash near top-center (echoes Web Portal glow)
+    final amberWash = Paint()
       ..shader = RadialGradient(
-        center: const Alignment(-1.05, -0.18),
-        radius: 0.75,
-        colors: [
-          const Color(0xFF6B6550).withValues(alpha: 0.34),
-          const Color(0xFF8C806B).withValues(alpha: 0.14),
-          Colors.transparent,
-        ],
-      ).createShader(rect);
-    canvas.drawRect(rect, leftBotanical);
-
-    // 4. Warm walnut wood & coffee table depth in lower-middle
-    final walnutDepth = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.08, 0.65),
+        center: const Alignment(-0.25, -0.55),
         radius: 0.85,
         colors: [
-          const Color(0xFF8B6E52).withValues(alpha: 0.28),
-          const Color(0xFFA98E73).withValues(alpha: 0.12),
+          const Color(0xFFF59E0B).withValues(alpha: 0.065),
+          const Color(0xFFFDE68A).withValues(alpha: 0.025),
           Colors.transparent,
         ],
+        stops: const [0.0, 0.45, 1.0],
       ).createShader(rect);
-    canvas.drawRect(rect, walnutDepth);
+    canvas.drawRect(rect, amberWash);
 
-    // 5. Soft linen sofa highlight on bottom-right
-    final linenSofa = Paint()
+    // 4. Soft warm taupe architectural depth near lower-left
+    final lowerDepth = Paint()
       ..shader = RadialGradient(
-        center: const Alignment(0.95, 0.82),
-        radius: 0.78,
+        center: const Alignment(-0.7, 0.85),
+        radius: 0.88,
         colors: [
-          const Color(0xFFF6F0E8).withValues(alpha: 0.72),
-          const Color(0xFFE8DDD0).withValues(alpha: 0.25),
+          const Color(0xFF9A846B).withValues(alpha: 0.14),
+          const Color(0xFFBBAE9C).withValues(alpha: 0.06),
           Colors.transparent,
         ],
       ).createShader(rect);
-    canvas.drawRect(rect, linenSofa);
+    canvas.drawRect(rect, lowerDepth);
 
-    // 6. Subtle golden bokeh sunlight orb in center-top
-    final goldBokeh = Paint()
+    // 5. Soft ivory linen highlight on bottom-right
+    final bottomHighlight = Paint()
       ..shader = RadialGradient(
-        center: const Alignment(0.25, -0.25),
-        radius: 0.62,
+        center: const Alignment(0.95, 0.88),
+        radius: 0.75,
         colors: [
-          const Color(0xFFFBE7A1).withValues(alpha: 0.22),
+          const Color(0xFFFAF7F2).withValues(alpha: 0.75),
           Colors.transparent,
         ],
       ).createShader(rect);
-    canvas.drawRect(rect, goldBokeh);
-
-    // 7. Frosted spatial glass veil over the entire room
-    final frostVeil = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white.withValues(alpha: 0.24),
-          const Color(0xFFF5EFE6).withValues(alpha: 0.14),
-          const Color(0xFFE9DFD2).withValues(alpha: 0.22),
-        ],
-      ).createShader(rect);
-    canvas.drawRect(rect, frostVeil);
+    canvas.drawRect(rect, bottomHighlight);
   }
 
   @override
@@ -134,8 +109,10 @@ class _WarmInteriorSpatialPainter extends CustomPainter {
 
 enum GlassCardVariant { frosted, milky, obsidian, goldTint }
 
-/// Core Glassy V4 Card with crisp specular border, translucent gradient, and optional real blur.
-class GlassCard extends StatelessWidget {
+/// Core Spatial Warm Luxe 60fps Card:
+/// Uses subtle gradient surface + 1px specular diagonal border + soft elevation shadow
+/// (never allocates expensive per-card BackdropFilter inside lists/grids).
+class GlassCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
@@ -151,7 +128,7 @@ class GlassCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.margin,
-    this.borderRadius = 24,
+    this.borderRadius = AppTheme.cardRadius,
     this.variant = GlassCardVariant.frosted,
     this.onTap,
     this.onLongPress,
@@ -160,112 +137,174 @@ class GlassCard extends StatelessWidget {
   });
 
   @override
+  State<GlassCard> createState() => _GlassCardState();
+}
+
+class _GlassCardState extends State<GlassCard> {
+  bool _isPressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final hasInteraction = widget.onTap != null || widget.onLongPress != null;
+
     Gradient gradient;
     Color borderColor;
+    Color topHighlightColor;
     List<BoxShadow> shadows;
 
-    switch (variant) {
+    switch (widget.variant) {
       case GlassCardVariant.obsidian:
         gradient = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xF2282623),
-            Color(0xF7191816),
+            Color(0xFF282623),
+            Color(0xFF141413),
           ],
         );
-        borderColor = customBorderColor ?? Colors.white.withValues(alpha: 0.16);
+        borderColor =
+            widget.customBorderColor ?? Colors.white.withValues(alpha: 0.16);
+        topHighlightColor = Colors.white.withValues(alpha: 0.12);
         shadows = AppTheme.darkCardShadow;
         break;
       case GlassCardVariant.milky:
-        gradient = LinearGradient(
+        gradient = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: 0.86),
-            const Color(0xFFF8F3EC).withValues(alpha: 0.72),
+            Color(0xFFFFFFFF),
+            Color(0xFFFAF7F1),
           ],
         );
-        borderColor = customBorderColor ?? Colors.white.withValues(alpha: 0.92);
+        borderColor = widget.customBorderColor ?? AppTheme.border;
+        topHighlightColor = Colors.white;
         shadows = [
           BoxShadow(
-            color: const Color(0xFF2D2216).withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            color: const Color(0xFF1C1917).withValues(alpha: 0.035),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ];
         break;
       case GlassCardVariant.goldTint:
-        gradient = LinearGradient(
+        gradient = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            const Color(0xFFFFFBEB).withValues(alpha: 0.82),
-            const Color(0xFFFDF0B8).withValues(alpha: 0.58),
+            Color(0xFFFFFDF7),
+            Color(0xFFFEF3C7),
           ],
         );
-        borderColor = customBorderColor ?? const Color(0xFFF5D042).withValues(alpha: 0.65);
+        borderColor = widget.customBorderColor ??
+            AppTheme.amberAccent.withValues(alpha: 0.42);
+        topHighlightColor = Colors.white.withValues(alpha: 0.9);
         shadows = AppTheme.cardShadow;
         break;
       case GlassCardVariant.frosted:
-        gradient = LinearGradient(
+        gradient = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            const Color(0xFFFAF7F2).withValues(alpha: 0.74),
-            const Color(0xFFEDE4D8).withValues(alpha: 0.54),
+            Color(0xFFFFFFFF),
+            Color(0xFFF7F3EB),
           ],
         );
-        borderColor = customBorderColor ?? Colors.white.withValues(alpha: 0.78);
+        borderColor = widget.customBorderColor ??
+            const Color(0xFFFFFFFF).withValues(alpha: 0.92);
+        topHighlightColor = Colors.white;
         shadows = AppTheme.cardShadow;
         break;
     }
 
+    final radius = BorderRadius.circular(widget.borderRadius);
+
     Widget cardBody = Container(
       decoration: BoxDecoration(
         gradient: gradient,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: borderColor, width: 1.1),
-        boxShadow: shadows,
+        borderRadius: radius,
+        border: Border.all(
+          color: borderColor,
+          width: 1.0,
+        ),
+        boxShadow: [
+          ...shadows,
+          // Hairline outer warm stroke for crisp editorial separation on warm canvas
+          if (widget.variant != GlassCardVariant.obsidian)
+            BoxShadow(
+              color: const Color(0xFF1C1917).withValues(alpha: 0.055),
+              blurRadius: 0,
+              spreadRadius: 0.5,
+            ),
+        ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: (onTap != null || onLongPress != null)
-            ? InkWell(
-                borderRadius: BorderRadius.circular(borderRadius),
-                onTap: onTap,
-                onLongPress: onLongPress,
-                splashColor: (variant == GlassCardVariant.obsidian
-                        ? Colors.white
-                        : AppTheme.obsidian)
-                    .withValues(alpha: 0.06),
-                highlightColor: Colors.transparent,
-                child: Padding(padding: padding, child: child),
-              )
-            : Padding(padding: padding, child: child),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const [0.0, 0.14],
+            colors: [
+              topHighlightColor.withValues(alpha: 0.28),
+              Colors.transparent,
+            ],
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: hasInteraction
+              ? InkWell(
+                  borderRadius: radius,
+                  onTap: widget.onTap,
+                  onLongPress: widget.onLongPress,
+                  onHighlightChanged: (pressed) {
+                    if (_isPressed != pressed) {
+                      setState(() => _isPressed = pressed);
+                    }
+                  },
+                  splashColor: (widget.variant == GlassCardVariant.obsidian
+                          ? Colors.white
+                          : AppTheme.amberAccent)
+                      .withValues(alpha: 0.08),
+                  highlightColor: (widget.variant == GlassCardVariant.obsidian
+                          ? Colors.white
+                          : AppTheme.obsidian)
+                      .withValues(alpha: 0.03),
+                  child: Padding(padding: widget.padding, child: widget.child),
+                )
+              : Padding(padding: widget.padding, child: widget.child),
+        ),
       ),
     );
 
-    if (enableBlur) {
+    if (widget.enableBlur) {
       cardBody = ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: radius,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
           child: cardBody,
         ),
       );
     }
 
-    if (margin != null) {
-      return Padding(padding: margin!, child: cardBody);
+    if (hasInteraction) {
+      cardBody = AnimatedScale(
+        scale: _isPressed ? 0.985 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: cardBody,
+      );
+    }
+
+    if (widget.margin != null) {
+      return Padding(padding: widget.margin!, child: cardBody);
     }
     return cardBody;
   }
 }
 
-/// Sub-page Spatial Scaffold for pushed detail / form screens.
+/// Sub-page Spatial Scaffold with Frosted Sticky Top Header for pushed detail / form screens.
 class GlassSubPageScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -286,68 +325,83 @@ class GlassSubPageScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topPad = MediaQuery.of(context).padding.top;
+
     return GlassSpatialBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         floatingActionButton: floatingActionButton,
         bottomNavigationBar: bottomBar,
-        body: SafeArea(
-          bottom: bottomBar == null,
-          child: Column(
-            children: [
-              // Floating Frosted Top Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                child: Row(
-                  children: [
-                    GlassCircleButton(
-                      icon: Icons.arrow_back_rounded,
-                      tooltip: 'Quay lại',
-                      onTap: () => Navigator.of(context).maybePop(),
+        body: Column(
+          children: [
+            ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF7F4EE).withValues(alpha: 0.84),
+                    border: const Border(
+                      bottom: BorderSide(color: AppTheme.warmDivider, width: 1),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
-                              letterSpacing: -0.3,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (subtitle != null)
+                  ),
+                  child: Row(
+                    children: [
+                      GlassCircleButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'Quay lại',
+                        onTap: () => Navigator.of(context).maybePop(),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              subtitle!,
+                              title,
                               style: const TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPrimary,
+                                letterSpacing: -0.3,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                        ],
+                            if (subtitle != null)
+                              Text(
+                                subtitle!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    ...?actions,
-                  ],
+                      ...?actions,
+                    ],
+                  ),
                 ),
               ),
-              Expanded(child: body),
-            ],
-          ),
+            ),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                bottom: bottomBar == null,
+                child: body,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Circular Frosted Glass Icon Button (top-right utility buttons in video).
+/// Circular Tactile Icon Button with 1px Specular Highlight Border.
 class GlassCircleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
@@ -372,21 +426,25 @@ class GlassCircleButton extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: isDark
-            ? AppTheme.obsidian
-            : Colors.white.withValues(alpha: 0.78),
+        gradient: isDark
+            ? AppTheme.primaryGradient
+            : const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFFFFF), Color(0xFFF6F2EA)],
+              ),
         shape: BoxShape.circle,
         border: Border.all(
           color: isDark
-              ? Colors.white.withValues(alpha: 0.15)
-              : Colors.white.withValues(alpha: 0.92),
-          width: 1.1,
+              ? Colors.white.withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.95),
+          width: 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF2A2015).withValues(alpha: 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: const Color(0xFF1C1917).withValues(alpha: isDark ? 0.18 : 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -412,8 +470,8 @@ class GlassCircleButton extends StatelessWidget {
   }
 }
 
-/// Signature Obsidian Stadium CTA with circular Solar Gold icon badge (`[ (+) New CRM Deal ]` in video).
-class GlassGoldActionButton extends StatelessWidget {
+/// Signature Obsidian Stadium CTA with Amber-Gold Icon Badge.
+class GlassGoldActionButton extends StatefulWidget {
   final String label;
   final IconData icon;
   final VoidCallback? onTap;
@@ -428,64 +486,86 @@ class GlassGoldActionButton extends StatelessWidget {
   });
 
   @override
+  State<GlassGoldActionButton> createState() => _GlassGoldActionButtonState();
+}
+
+class _GlassGoldActionButtonState extends State<GlassGoldActionButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.obsidian,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.obsidian.withValues(alpha: 0.28),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
+    return AnimatedScale(
+      scale: _pressed ? 0.97 : 1.0,
+      duration: const Duration(milliseconds: 100),
+      curve: Curves.easeOutCubic,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: AppTheme.primaryGradient,
           borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              compact ? 6 : 8,
-              compact ? 6 : 7,
-              compact ? 14 : 18,
-              compact ? 6 : 7,
+          border: Border.all(
+            color: AppTheme.amberAccent.withValues(alpha: 0.35),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.obsidian.withValues(alpha: 0.24),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: compact ? 26 : 30,
-                  height: compact ? 26 : 30,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.solarGold,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    icon,
-                    size: compact ? 16 : 18,
-                    color: AppTheme.obsidian,
-                  ),
-                ),
-                SizedBox(width: compact ? 8 : 10),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: AppTheme.textOnDark,
-                      fontSize: compact ? 12.5 : 13.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: widget.onTap,
+            onHighlightChanged: (v) {
+              if (_pressed != v) setState(() => _pressed = v);
+            },
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                widget.compact ? 6 : 8,
+                widget.compact ? 6 : 7,
+                widget.compact ? 14 : 18,
+                widget.compact ? 6 : 7,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: widget.compact ? 26 : 30,
+                    height: widget.compact ? 26 : 30,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFFFDE047), Color(0xFFF59E0B)],
+                      ),
+                      shape: BoxShape.circle,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    child: Icon(
+                      widget.icon,
+                      size: widget.compact ? 16 : 18,
+                      color: AppTheme.obsidian,
+                    ),
                   ),
-                ),
-              ],
+                  SizedBox(width: widget.compact ? 8 : 10),
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      style: TextStyle(
+                        color: AppTheme.textOnDark,
+                        fontSize: widget.compact ? 12.5 : 13.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -508,7 +588,7 @@ class GlassTabItem<T> {
   });
 }
 
-/// Frosted Capsule Tab / Filter Strip with solid `#1E1D1B` Obsidian active pill (exact match to video).
+/// Editorial Capsule Tab / Filter Strip with `#141413` Obsidian active pill.
 class GlassPillTabs<T> extends StatelessWidget {
   final List<GlassTabItem<T>> items;
   final T selectedValue;
@@ -534,7 +614,7 @@ class GlassPillTabs<T> extends StatelessWidget {
           child: GestureDetector(
             onTap: () => onSelected(item.value),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
@@ -542,15 +622,15 @@ class GlassPillTabs<T> extends StatelessWidget {
                     ? AppTheme.obsidian
                     : (wrapInTrack
                         ? Colors.transparent
-                        : Colors.white.withValues(alpha: 0.68)),
+                        : Colors.white.withValues(alpha: 0.85)),
                 borderRadius: BorderRadius.circular(999),
                 border: (!wrapInTrack && !isSelected)
-                    ? Border.all(color: Colors.white.withValues(alpha: 0.85))
+                    ? Border.all(color: AppTheme.border)
                     : null,
                 boxShadow: isSelected
                     ? [
                         BoxShadow(
-                          color: AppTheme.obsidian.withValues(alpha: 0.22),
+                          color: AppTheme.obsidian.withValues(alpha: 0.18),
                           blurRadius: 8,
                           offset: const Offset(0, 3),
                         ),
@@ -606,14 +686,14 @@ class GlassPillTabs<T> extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.68),
+          color: Colors.white.withValues(alpha: 0.78),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.95), width: 1),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF2C2217).withValues(alpha: 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              color: const Color(0xFF1C1917).withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
@@ -623,7 +703,7 @@ class GlassPillTabs<T> extends StatelessWidget {
   }
 }
 
-/// Frosted Milky Search Input Bar with optional trailing QR scan button.
+/// Editorial 12px Rounded Search Input Bar with Amber Focus & Optional QR Scan Button.
 class GlassSearchBar extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;
@@ -647,14 +727,12 @@ class GlassSearchBar extends StatelessWidget {
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.78),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.95), width: 1.1),
+              borderRadius: BorderRadius.circular(AppTheme.inputRadius),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF2C2217).withValues(alpha: 0.05),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
+                  color: const Color(0xFF1C1917).withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
@@ -676,38 +754,54 @@ class GlassSearchBar extends StatelessWidget {
                         onPressed: onClear,
                       )
                     : null,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.92),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+                  borderSide: const BorderSide(color: AppTheme.border, width: 1),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+                  borderSide: const BorderSide(color: AppTheme.border, width: 1),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+                  borderSide: const BorderSide(color: AppTheme.amberAccent, width: 1.6),
+                ),
               ),
             ),
           ),
         ),
         if (onScanTap != null) ...[
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: onScanTap,
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: AppTheme.obsidian,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.obsidian.withValues(alpha: 0.22),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.qr_code_scanner_rounded,
-                color: AppTheme.solarGold,
-                size: 21,
+          const SizedBox(width: 8),
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+              onTap: onScanTap,
+              child: Ink(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradient,
+                  borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.obsidian.withValues(alpha: 0.2),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.qr_code_scanner_rounded,
+                  color: AppTheme.solarGold,
+                  size: 20,
+                ),
               ),
             ),
           ),
@@ -717,9 +811,9 @@ class GlassSearchBar extends StatelessWidget {
   }
 }
 
-enum GlassPillTone { gold, obsidian, mint, coral, amber, frosted }
+enum GlassPillTone { gold, obsidian, mint, coral, amber, blue, frosted }
 
-/// Overflow-safe compact status pill badge.
+/// Overflow-safe Compact Status Pill Badge with Tabular Numbers.
 class GlassStatusPill extends StatelessWidget {
   final String label;
   final GlassPillTone tone;
@@ -740,32 +834,38 @@ class GlassStatusPill extends StatelessWidget {
 
     switch (tone) {
       case GlassPillTone.gold:
-        bg = AppTheme.solarGold;
-        fg = AppTheme.obsidian;
+        bg = AppTheme.solarGoldSoft;
+        fg = AppTheme.warning;
+        border = AppTheme.amberAccent.withValues(alpha: 0.35);
         break;
       case GlassPillTone.obsidian:
         bg = AppTheme.obsidian;
         fg = AppTheme.textOnDark;
         break;
       case GlassPillTone.mint:
-        bg = AppTheme.successLight;
-        fg = AppTheme.success;
-        border = const Color(0xFFB3E6C2);
+        bg = AppTheme.emeraldLight;
+        fg = AppTheme.emerald;
+        border = const Color(0xFFA7F3D0);
         break;
       case GlassPillTone.coral:
         bg = AppTheme.errorLight;
         fg = AppTheme.error;
-        border = const Color(0xFFF8BDBD);
+        border = const Color(0xFFFECACA);
         break;
       case GlassPillTone.amber:
         bg = AppTheme.warningLight;
         fg = AppTheme.warning;
-        border = const Color(0xFFF8DC94);
+        border = const Color(0xFFFDE68A);
+        break;
+      case GlassPillTone.blue:
+        bg = AppTheme.infoLight;
+        fg = AppTheme.info;
+        border = const Color(0xFFBFDBFE);
         break;
       case GlassPillTone.frosted:
-        bg = Colors.white.withValues(alpha: 0.76);
+        bg = Colors.white.withValues(alpha: 0.9);
         fg = AppTheme.textSecondary;
-        border = Colors.white;
+        border = AppTheme.border;
         break;
     }
 
@@ -790,6 +890,7 @@ class GlassStatusPill extends StatelessWidget {
                 color: fg,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
+                fontFeatures: AppTheme.tabularFigures,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -801,7 +902,7 @@ class GlassStatusPill extends StatelessWidget {
   }
 }
 
-/// Smooth Circular Radial Gauge (matches `Sales Dialer` / radial gauge in `frame_1400.png`).
+/// Smooth Circular Radial Gauge with Tabular Figures.
 class GlassRadialGauge extends StatelessWidget {
   final double progress; // 0.0 -> 1.0
   final String centerTitle;
@@ -833,7 +934,7 @@ class GlassRadialGauge extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     centerTitle,
-                    style: const TextStyle(
+                    style: AppTheme.numericStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textPrimary,
@@ -845,9 +946,10 @@ class GlassRadialGauge extends StatelessWidget {
                 Text(
                   centerSubtitle,
                   style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
                     color: AppTheme.textSecondary,
+                    letterSpacing: 0.3,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -873,19 +975,24 @@ class _RadialGaugePainter extends CustomPainter {
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
 
     final trackPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.55)
+      ..color = AppTheme.surfaceVariant
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
     canvas.drawCircle(center, radius, trackPaint);
 
     if (progress > 0) {
+      final arcRect = Rect.fromCircle(center: center, radius: radius);
       final arcPaint = Paint()
-        ..color = AppTheme.solarGold
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFF5D042), Color(0xFFD97706)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(arcRect)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeWidth = strokeWidth;
       canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
+        arcRect,
         -math.pi / 2,
         2 * math.pi * progress,
         false,
@@ -913,7 +1020,7 @@ class GlassDonutSegment {
   });
 }
 
-/// Multi-segment Donut Chart (matches `ARR by Acquisition Channel` `$356k` donut in `frame_4800.png`).
+/// Multi-segment Donut Chart with Tabular Figures.
 class GlassDonutChart extends StatelessWidget {
   final List<GlassDonutSegment> segments;
   final String centerTopLabel;
@@ -956,7 +1063,7 @@ class GlassDonutChart extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     centerValue,
-                    style: const TextStyle(
+                    style: AppTheme.numericStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textPrimary,
@@ -986,7 +1093,7 @@ class _DonutChartPainter extends CustomPainter {
 
     if (total <= 0) {
       final emptyPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.55)
+        ..color = AppTheme.surfaceVariant
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth;
       canvas.drawCircle(center, radius, emptyPaint);
@@ -1020,7 +1127,7 @@ class _DonutChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _DonutChartPainter oldDelegate) => true;
 }
 
-/// Subtle Framer-Motion-like upward fade entrance animation.
+/// Snappy 60fps upward fade entrance animation.
 class GlassAppear extends StatelessWidget {
   final Widget child;
   final int delayMs;
@@ -1035,13 +1142,13 @@ class GlassAppear extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 340 + delayMs.clamp(0, 240)),
+      duration: Duration(milliseconds: 260 + delayMs.clamp(0, 180)),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) {
         return Opacity(
           opacity: value,
           child: Transform.translate(
-            offset: Offset(0, (1.0 - value) * 10),
+            offset: Offset(0, (1.0 - value) * 8),
             child: child,
           ),
         );
@@ -1050,4 +1157,3 @@ class GlassAppear extends StatelessWidget {
     );
   }
 }
-

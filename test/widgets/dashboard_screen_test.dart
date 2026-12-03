@@ -169,4 +169,23 @@ void main() {
     expect(find.text('Khách VIP Test'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('(d) Compact 360x800 viewport renders DashboardScreen without RenderFlex overflow', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final fakeRepo = _FakeDashboardRepository((_) async => sampleSummary());
+
+    await tester.pumpWidget(wrapDashboard(fakeRepo));
+    await tester.pumpAndSettle();
+
+    expect(find.text('51200'), findsOneWidget);
+    expect(find.text('Đơn #9001'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -30,8 +30,9 @@ class RevenueChartCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassCard(
+      borderRadius: AppTheme.cardRadius,
       onTap: onTap,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -55,27 +56,30 @@ class RevenueChartCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               '${currencyFormat.format(revenue)}đ',
-              style: const TextStyle(
-                fontSize: 27,
+              style: AppTheme.numericStyle(
+                fontSize: 26,
                 fontWeight: FontWeight.w800,
                 color: AppTheme.textPrimary,
-                letterSpacing: -0.8,
+                letterSpacing: -0.7,
               ),
             ),
           ),
           const SizedBox(height: 16),
           _buildCapsuleBarChart(buckets, labels),
           const SizedBox(height: 14),
-          GlassCard(
-            variant: GlassCardVariant.milky,
-            borderRadius: 16,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          Container(
+            decoration: BoxDecoration(
+              color: AppTheme.warmSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.borderSubtle),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
                 Expanded(
@@ -92,13 +96,15 @@ class RevenueChartCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         lowStock > 0
                             ? '$lowStock mặt hàng chạm mức tối thiểu • $expiringCount cận/quá hạn'
                             : 'Toàn bộ danh mục đang ở ngưỡng an toàn',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           color: AppTheme.textSecondary,
+                          fontFeatures: AppTheme.tabularFigures,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -121,7 +127,7 @@ class RevenueChartCard extends StatelessWidget {
 
   Widget _buildCapsuleBarChart(List<double> values, List<String> labels) {
     double maxVal = 0;
-    int maxIdx = values.length - 1;
+    int maxIdx = values.isNotEmpty ? values.length - 1 : 0;
     for (int i = 0; i < values.length; i++) {
       if (values[i] >= maxVal) {
         maxVal = values[i];
@@ -130,86 +136,142 @@ class RevenueChartCard extends StatelessWidget {
     }
 
     final hasData = maxVal > 0;
-    const fallbackRatios = [0.42, 0.56, 0.48, 0.72, 0.62, 0.92];
+    const fallbackRatios = [0.42, 0.56, 0.48, 0.72, 0.62, 0.92, 0.58];
 
-    return SizedBox(
-      height: 116,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: List.generate(values.length, (i) {
-          final isHighlight = i == maxIdx;
-          final ratio = hasData
-              ? (values[i] / maxVal).clamp(0.18, 1.0)
-              : fallbackRatios[i % fallbackRatios.length];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppTheme.amberSoft.withValues(alpha: 0.25),
+            Colors.white.withValues(alpha: 0.55),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      child: SizedBox(
+        height: 118,
+        child: Stack(
+          children: [
+            // Subtle horizontal guide lines matching Editorial Web chart
+            Positioned.fill(
+              bottom: 22,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: List.generate(
+                  3,
+                  (_) => Divider(
+                    height: 1,
+                    color: AppTheme.warmDivider.withValues(alpha: 0.7),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(values.length, (i) {
+                final isHighlight = i == maxIdx;
+                final ratio = hasData
+                    ? (values[i] / maxVal).clamp(0.16, 1.0)
+                    : fallbackRatios[i % fallbackRatios.length];
 
-          return Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (isHighlight && hasData)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppTheme.solarGold,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        formatCompactVnd(values[i]),
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.obsidian,
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (isHighlight && hasData)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFDE047), Color(0xFFD97706)],
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.amberAccent.withValues(alpha: 0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              formatCompactVnd(values[i]),
+                              style: AppTheme.numericStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.obsidian,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(height: 18),
+                      Container(
+                        width: 20,
+                        height: 70 * ratio,
+                        decoration: BoxDecoration(
+                          gradient: isHighlight
+                              ? const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xFFF59E0B),
+                                    Color(0xFFD97706),
+                                  ],
+                                )
+                              : const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xFF47433E),
+                                    Color(0xFF1F1E1C),
+                                  ],
+                                ),
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: isHighlight
+                              ? [
+                                  BoxShadow(
+                                    color: AppTheme.amberAccent
+                                        .withValues(alpha: 0.38),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ]
+                              : null,
                         ),
                       ),
-                    ),
-                  )
-                else
-                  const SizedBox(height: 18),
-                Container(
-                  width: 18,
-                  height: 70 * ratio,
-                  decoration: BoxDecoration(
-                    gradient: isHighlight
-                        ? const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0xFFF9DE5B), Color(0xFFE5B81B)],
-                          )
-                        : const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0xFF383531), Color(0xFF1F1E1C)],
-                          ),
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: isHighlight
-                        ? [
-                            BoxShadow(
-                              color: AppTheme.solarGold.withValues(alpha: 0.45),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ]
-                        : null,
+                      const SizedBox(height: 6),
+                      Text(
+                        labels[i],
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight:
+                              isHighlight ? FontWeight.w800 : FontWeight.w600,
+                          color: isHighlight
+                              ? AppTheme.amberAccent
+                              : AppTheme.textSecondary,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  labels[i],
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w500,
-                    color: isHighlight ? AppTheme.textPrimary : AppTheme.textSecondary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                );
+              }),
             ),
-          );
-        }),
+          ],
+        ),
       ),
     );
   }

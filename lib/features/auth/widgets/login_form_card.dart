@@ -51,25 +51,40 @@ class LoginFormCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassCard(
-      enableBlur: true,
-      padding: const EdgeInsets.all(18),
+      borderRadius: AppTheme.cardRadius,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
             decoration: BoxDecoration(
-              color: AppTheme.obsidian,
-              borderRadius: BorderRadius.circular(999),
+              gradient: AppTheme.primaryGradient,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
-              'Đăng nhập tài khoản',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.solarGold,
-              ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.lock_person_rounded,
+                  size: 16,
+                  color: AppTheme.solarGold,
+                ),
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Đăng nhập tài khoản',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.solarGold,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -119,8 +134,12 @@ class LoginFormCard extends StatelessWidget {
               prefixIcon: Icon(Icons.email_outlined),
             ),
             validator: (value) {
-              if (value == null || value.trim().isEmpty) return 'Vui lòng nhập email';
-              if (!value.contains('@') || !value.contains('.')) return 'Email không đúng định dạng';
+              if (value == null || value.trim().isEmpty) {
+                return 'Vui lòng nhập email';
+              }
+              if (!value.contains('@') || !value.contains('.')) {
+                return 'Email không đúng định dạng';
+              }
               return null;
             },
           ),
@@ -132,33 +151,61 @@ class LoginFormCard extends StatelessWidget {
               labelText: 'Mật khẩu',
               prefixIcon: const Icon(Icons.lock_outline),
               suffixIcon: IconButton(
-                icon: Icon(loginObscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
+                icon: Icon(
+                  loginObscurePassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
                 onPressed: onToggleLoginObscure,
               ),
             ),
             validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng nhập mật khẩu';
+              if (value == null || value.isEmpty) {
+                return 'Vui lòng nhập mật khẩu';
+              }
               return null;
             },
           ),
-          const SizedBox(height: 18),
-          ElevatedButton(
-            onPressed: isLoading ? null : onSubmitLogin,
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
-            child: isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.3, color: AppTheme.solarGold),
-                  )
-                : const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text('Đăng nhập hệ thống', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.solarGold),
-                    ],
-                  ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton(
+              onPressed: isLoading ? null : onSubmitLogin,
+              style: ElevatedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                elevation: 4,
+              ),
+              child: isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.3,
+                        color: AppTheme.solarGold,
+                      ),
+                    )
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Đăng nhập hệ thống',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 18,
+                          color: AppTheme.solarGold,
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ],
       ),
@@ -181,7 +228,9 @@ class LoginFormCard extends StatelessWidget {
               prefixIcon: Icon(Icons.person_outline),
             ),
             validator: (value) {
-              if (value == null || value.trim().isEmpty) return 'Vui lòng nhập họ và tên';
+              if (value == null || value.trim().isEmpty) {
+                return 'Vui lòng nhập họ và tên';
+              }
               return null;
             },
           ),
@@ -195,8 +244,12 @@ class LoginFormCard extends StatelessWidget {
               prefixIcon: Icon(Icons.email_outlined),
             ),
             validator: (value) {
-              if (value == null || value.trim().isEmpty) return 'Vui lòng nhập email';
-              if (!value.contains('@') || !value.contains('.')) return 'Email không đúng định dạng';
+              if (value == null || value.trim().isEmpty) {
+                return 'Vui lòng nhập email';
+              }
+              if (!value.contains('@') || !value.contains('.')) {
+                return 'Email không đúng định dạng';
+              }
               return null;
             },
           ),
@@ -209,13 +262,22 @@ class LoginFormCard extends StatelessWidget {
               hintText: 'Ít nhất 6 ký tự',
               prefixIcon: const Icon(Icons.lock_outline),
               suffixIcon: IconButton(
-                icon: Icon(registerObscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
+                icon: Icon(
+                  registerObscurePassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
                 onPressed: onToggleRegisterObscure,
               ),
             ),
             validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng nhập mật khẩu';
-              if (value.length < 6) return 'Mật khẩu phải có ít nhất 6 ký tự';
+              if (value == null || value.isEmpty) {
+                return 'Vui lòng nhập mật khẩu';
+              }
+              if (value.length < 6) {
+                return 'Mật khẩu phải có ít nhất 6 ký tự';
+              }
               return null;
             },
           ),
@@ -227,27 +289,49 @@ class LoginFormCard extends StatelessWidget {
               labelText: 'Xác nhận mật khẩu',
               prefixIcon: const Icon(Icons.lock_reset_outlined),
               suffixIcon: IconButton(
-                icon: Icon(registerObscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
+                icon: Icon(
+                  registerObscureConfirmPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
                 onPressed: onToggleRegisterConfirmObscure,
               ),
             ),
             validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng xác nhận lại mật khẩu';
-              if (value != registerPasswordController.text) return 'Mật khẩu xác nhận không khớp';
+              if (value == null || value.isEmpty) {
+                return 'Vui lòng xác nhận lại mật khẩu';
+              }
+              if (value != registerPasswordController.text) {
+                return 'Mật khẩu xác nhận không khớp';
+              }
               return null;
             },
           ),
-          const SizedBox(height: 18),
-          ElevatedButton(
-            onPressed: isLoading ? null : onSubmitRegister,
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
-            child: isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.3, color: AppTheme.solarGold),
-                  )
-                : const Text('Tạo tài khoản mới', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton(
+              onPressed: isLoading ? null : onSubmitRegister,
+              style: ElevatedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.3,
+                        color: AppTheme.solarGold,
+                      ),
+                    )
+                  : const Text(
+                      'Tạo tài khoản mới',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+            ),
           ),
         ],
       ),

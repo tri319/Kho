@@ -50,7 +50,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đăng nhập thành công!'), duration: Duration(seconds: 2)),
+        const SnackBar(
+          content: Text('Đăng nhập thành công!'),
+          duration: Duration(seconds: 2),
+        ),
       );
     }
   }
@@ -65,7 +68,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đăng ký tài khoản thành công!'), duration: Duration(seconds: 2)),
+        const SnackBar(
+          content: Text('Đăng ký tài khoản thành công!'),
+          duration: Duration(seconds: 2),
+        ),
       );
     }
   }
@@ -80,7 +86,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: GlassAppear(
@@ -88,84 +94,178 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // Top Brand & Server Utility Strip
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.78),
+                              color: Colors.white.withValues(alpha: 0.9),
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: Colors.white),
+                              border: Border.all(
+                                color: AppTheme.border,
+                                width: 1,
+                              ),
+                              boxShadow: AppTheme.cardShadow,
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text('KhoXR', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.obsidian)),
-                                const SizedBox(width: 5),
-                                Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppTheme.solarGold, shape: BoxShape.circle)),
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: AppTheme.amberAccent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                const Text(
+                                  'KhoXR',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.obsidian,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
-                          GestureDetector(
-                            onTap: () => ServerConnectionDialog.show(context),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.78),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: Colors.white),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.settings_ethernet_rounded, size: 15, color: AppTheme.obsidian),
-                                  SizedBox(width: 5),
-                                  Text('Máy chủ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.obsidian)),
-                                ],
+                          Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () => ServerConnectionDialog.show(context),
+                              child: Ink(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: AppTheme.border,
+                                    width: 1,
+                                  ),
+                                  boxShadow: AppTheme.cardShadow,
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.settings_ethernet_rounded,
+                                      size: 15,
+                                      color: AppTheme.amberAccent,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Máy chủ',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.obsidian,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 22),
+
+                      const SizedBox(height: 24),
+
+                      // Signature Obsidian Emblem with Subtle Warm Halo
                       Center(
                         child: Container(
-                          width: 76,
-                          height: 76,
+                          padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            gradient: AppTheme.primaryGradient,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 1.4),
-                            boxShadow: AppTheme.darkCardShadow,
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: [
+                                AppTheme.solarGold.withValues(alpha: 0.38),
+                                AppTheme.amberAccent.withValues(alpha: 0.12),
+                                Colors.transparent,
+                              ],
+                            ),
                           ),
-                          child: const Icon(Icons.inventory_2_rounded, size: 38, color: AppTheme.solarGold),
+                          child: Container(
+                            width: 74,
+                            height: 74,
+                            decoration: BoxDecoration(
+                              gradient: AppTheme.primaryGradient,
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(
+                                color: AppTheme.solarGold.withValues(alpha: 0.48),
+                                width: 1.4,
+                              ),
+                              boxShadow: [
+                                ...AppTheme.darkCardShadow,
+                                BoxShadow(
+                                  color: AppTheme.amberAccent.withValues(alpha: 0.25),
+                                  blurRadius: 22,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.inventory_2_rounded,
+                              size: 36,
+                              color: AppTheme.solarGold,
+                            ),
+                          ),
                         ),
                       ),
+
                       const SizedBox(height: 16),
+
                       const Text(
                         'Quản Lý Kho & Đơn Hàng',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppTheme.textPrimary, letterSpacing: -0.6),
+                        style: TextStyle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                          letterSpacing: -0.6,
+                        ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 6),
                       const Text(
                         'Đăng nhập để vận hành kho bãi, tồn kho và tài chính',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: AppTheme.textSecondary,
+                          height: 1.35,
+                        ),
                       ),
+
                       const SizedBox(height: 20),
+
                       if (authState.error != null) ...[
                         AuthErrorBanner(
                           error: authState.error!,
                           onClear: () => ref.read(authProvider.notifier).clearError(),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
                       ],
-                      if (authState.hasSavedBiometricAccount && authState.savedBiometricUser != null) ...[
-                        BiometricQuickUnlockCard(savedUser: authState.savedBiometricUser!),
-                        const SizedBox(height: 14),
+
+                      if (authState.hasSavedBiometricAccount &&
+                          authState.savedBiometricUser != null) ...[
+                        BiometricQuickUnlockCard(
+                          savedUser: authState.savedBiometricUser!,
+                        ),
+                        const SizedBox(height: 16),
                       ],
+
                       LoginFormCard(
                         activeTab: _activeTab,
                         onTabChanged: (idx) {
@@ -177,20 +277,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         loginEmailController: _loginEmailController,
                         loginPasswordController: _loginPasswordController,
                         loginObscurePassword: _loginObscurePassword,
-                        onToggleLoginObscure: () => setState(() => _loginObscurePassword = !_loginObscurePassword),
+                        onToggleLoginObscure: () => setState(
+                          () => _loginObscurePassword = !_loginObscurePassword,
+                        ),
                         onSubmitLogin: _handleLogin,
                         registerFormKey: _registerFormKey,
                         registerNameController: _registerNameController,
                         registerEmailController: _registerEmailController,
                         registerPasswordController: _registerPasswordController,
-                        registerConfirmPasswordController: _registerConfirmPasswordController,
+                        registerConfirmPasswordController:
+                            _registerConfirmPasswordController,
                         registerObscurePassword: _registerObscurePassword,
-                        registerObscureConfirmPassword: _registerObscureConfirmPassword,
-                        onToggleRegisterObscure: () => setState(() => _registerObscurePassword = !_registerObscurePassword),
-                        onToggleRegisterConfirmObscure: () => setState(() => _registerObscureConfirmPassword = !_registerObscureConfirmPassword),
+                        registerObscureConfirmPassword:
+                            _registerObscureConfirmPassword,
+                        onToggleRegisterObscure: () => setState(
+                          () => _registerObscurePassword = !_registerObscurePassword,
+                        ),
+                        onToggleRegisterConfirmObscure: () => setState(
+                          () => _registerObscureConfirmPassword =
+                              !_registerObscureConfirmPassword,
+                        ),
                         onSubmitRegister: _handleRegister,
                       ),
-                      const SizedBox(height: 18),
+
+                      const SizedBox(height: 16),
+
                       const Row(
                         children: [
                           Expanded(child: Divider()),
@@ -198,18 +309,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             padding: EdgeInsets.symmetric(horizontal: 12),
                             child: Text(
                               'HOẶC TIẾP TỤC VỚI',
-                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppTheme.textSecondary, letterSpacing: 0.8),
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textSecondary,
+                                letterSpacing: 0.8,
+                              ),
                             ),
                           ),
                           Expanded(child: Divider()),
                         ],
                       ),
-                      const SizedBox(height: 14),
+
+                      const SizedBox(height: 16),
+
                       OutlinedButton(
-                        onPressed: authState.isLoading ? null : () => ref.read(authProvider.notifier).loginWithGoogle(),
+                        onPressed: authState.isLoading
+                            ? null
+                            : () => ref.read(authProvider.notifier).loginWithGoogle(),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          backgroundColor: Colors.white.withValues(alpha: 0.82),
+                          backgroundColor: Colors.white.withValues(alpha: 0.94),
+                          side: const BorderSide(color: AppTheme.border, width: 1.1),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -218,25 +342,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/1200px-Google_%22G%22_logo.svg.png',
                               height: 19,
                               width: 19,
-                              errorBuilder: (_, _, _) => const Icon(Icons.g_mobiledata_rounded, size: 24, color: AppTheme.obsidian),
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.g_mobiledata_rounded,
+                                size: 24,
+                                color: AppTheme.obsidian,
+                              ),
                             ),
                             const SizedBox(width: 10),
                             const Flexible(
                               child: Text(
                                 'Đăng nhập với Google',
-                                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textPrimary,
+                                ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
                         ),
                       ),
+
                       const SizedBox(height: 16),
+
                       const Center(
                         child: Text(
                           'Chưa có tài khoản? Liên hệ Quản trị viên để được cấp quyền.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
                         ),
                       ),
                     ],

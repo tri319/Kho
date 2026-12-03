@@ -2,12 +2,12 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, getProductImageUrl, downloadCsvFile, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v22';
-import { loadProducts } from './products.js?v=20261203_v26';
-import { loadTransactions } from './inventory.js?v=20261203_v26';
-import { loadCustomers } from './partners.js?v=20261203_v26';
-import { loadDashboard } from './dashboard.js?v=20261202_v22';
-import { loadReports } from './reports.js';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
+import { loadProducts } from './products.js?v=20261203_v27';
+import { loadTransactions } from './inventory.js?v=20261203_v27';
+import { loadCustomers } from './partners.js?v=20261203_v27';
+import { loadDashboard } from './dashboard.js?v=20261203_v27';
+import { loadReports } from './reports.js?v=20261203_v27';
 
 let currentFilteredOrders = [];
 let ordersCopilotMounted = false;
@@ -208,15 +208,15 @@ export function renderOrdersTable(orders) {
   tbody.innerHTML = orders.map(o => {
     let statusBadge = '';
     if (o.status === 'COMPLETED') {
-      statusBadge = `<span class="badge badge-success"><i class="fa-solid fa-check"></i> Hoàn Thành</span>`;
+      statusBadge = `<span class="badge badge-success"><span class="status-dot-sm"></span> Hoàn Thành</span>`;
     } else if (o.status === 'SHIPPED') {
-      statusBadge = `<span class="badge badge-primary"><i class="fa-solid fa-truck"></i> Đang Giao</span>`;
+      statusBadge = `<span class="badge badge-primary"><span class="status-dot-sm"></span> Đang Giao</span>`;
     } else if (o.status === 'PROCESSING') {
-      statusBadge = `<span class="badge badge-info" style="background: rgba(30,144,255,0.15); color: #1E90FF;"><i class="fa-solid fa-spinner"></i> Chuẩn Bị</span>`;
+      statusBadge = `<span class="badge badge-info"><span class="status-dot-sm"></span> Chuẩn Bị</span>`;
     } else if (o.status === 'PENDING') {
-      statusBadge = `<span class="badge badge-warning"><i class="fa-solid fa-clock"></i> Chờ Xử Lý</span>`;
+      statusBadge = `<span class="badge badge-warning"><span class="status-dot-sm"></span> Chờ Xử Lý</span>`;
     } else {
-      statusBadge = `<span class="badge badge-danger"><i class="fa-solid fa-xmark"></i> Đã Hủy</span>`;
+      statusBadge = `<span class="badge badge-danger"><span class="status-dot-sm"></span> Đã Hủy</span>`;
     }
 
     const custName = o.customer ? o.customer.name : `Khách #${o.customerId}`;
@@ -240,14 +240,14 @@ export function renderOrdersTable(orders) {
 
     return `
       <tr>
-        <td style="font-family: monospace; font-weight: 700;">#${o.id}</td>
+        <td><span class="mono-tag">#${o.id}</span></td>
         <td style="font-weight: 600;">${escapeHtml(custName)}</td>
         <td style="font-size: 13px; color: var(--text-muted);">${formatDate(o.orderDate)}</td>
         <td style="font-size: 13px; color: var(--text-secondary);">
           <i class="fa-solid fa-user-tie" style="margin-right: 4px;"></i>${escapeHtml(o.createdByName || 'Hệ thống')}
         </td>
         <td><span class="badge badge-secondary">${itemCount} sản phẩm</span></td>
-        <td style="font-weight: 700; color: var(--obsidian); font-size: 15px;">${formatCurrency(o.totalAmount)}</td>
+        <td class="num-col" style="font-weight: 700; color: var(--obsidian); font-size: 14.5px;">${formatCurrency(o.totalAmount)}</td>
         <td>${debtBadge}</td>
         <td>${statusBadge}${podBadge}</td>
         <td>

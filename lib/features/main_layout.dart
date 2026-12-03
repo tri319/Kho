@@ -307,7 +307,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
                 onOpenServerDialog: () => ServerConnectionDialog.show(context, onConnected: _refreshAllData),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: GlassPillTabs<int>(
@@ -322,12 +322,18 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
               ),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
+                  duration: const Duration(milliseconds: 220),
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeInCubic,
                   transitionBuilder: (child, animation) {
-                    final slide = Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(animation);
-                    return FadeTransition(opacity: animation, child: SlideTransition(position: slide, child: child));
+                    final slide = Tween<Offset>(
+                      begin: const Offset(0, 0.015),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(position: slide, child: child),
+                    );
                   },
                   child: _screens[_selectedIndex],
                 ),

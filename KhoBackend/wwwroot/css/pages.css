@@ -163,23 +163,45 @@
 }
 
 .v4-big-stat-num {
-  font-size: 34px;
-  font-weight: 300;
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--obsidian);
-  letter-spacing: -1.3px;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .v4-big-stat-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-secondary);
   margin-top: 4px;
 }
 
 /* ==========================================================================
-   4-COLUMN BENTO GRID (Exact match to 00:01 in Download.mp4)
+   4-COLUMN BENTO GRID & REPORTS BENTO CARDS
    ========================================================================== */
+.bento-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.bento-card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.rep-kpi-val {
+  font-size: 27px;
+  font-weight: 800;
+  font-family: var(--font-heading);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
 .v4-bento-grid-4 {
   display: grid;
   grid-template-columns: 1.05fr 1.15fr 0.95fr 1.05fr;
@@ -189,11 +211,9 @@
 }
 
 .v4-glass-card {
-  background: var(--glass-card);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1.2px solid var(--glass-border);
-  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 18px;
   padding: 20px;
   box-shadow: var(--shadow-card);
   display: flex;
@@ -220,10 +240,11 @@
 }
 
 .v4-card-hero-val {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: var(--obsidian);
-  letter-spacing: -0.7px;
+  letter-spacing: -0.025em;
   margin-top: 2px;
 }
 
@@ -326,10 +347,11 @@
 }
 
 .v4-radial-val {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: var(--obsidian);
-  letter-spacing: -0.6px;
+  letter-spacing: -0.02em;
 }
 
 .v4-radial-sub {
@@ -400,9 +422,10 @@
 
 .obsidian-task-counter {
   font-size: 22px;
-  font-weight: 300;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--text-on-dark);
-  letter-spacing: -0.8px;
+  letter-spacing: -0.02em;
 }
 
 .obsidian-task-list {
@@ -984,27 +1007,28 @@
 .chatbot-fab {
   position: fixed;
   right: 22px;
-  bottom: 22px;
+  bottom: 20px;
   z-index: 920;
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 9px 16px 9px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 8px 16px 8px 9px;
+  border-radius: 9999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
   background: var(--obsidian);
-  color: var(--text-on-dark);
+  color: #FFFFFF;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 14px 32px rgba(18, 16, 14, 0.34);
+  box-shadow: 0 10px 28px rgba(20, 20, 19, 0.24), 0 0 0 2px rgba(245, 158, 11, 0.14);
   transition: all var(--transition-fast);
 }
 
 .chatbot-fab:hover {
   transform: translateY(-2px);
   background: #000000;
-  box-shadow: 0 18px 38px rgba(18, 16, 14, 0.42);
+  border-color: #F59E0B;
+  box-shadow: 0 14px 34px rgba(20, 20, 19, 0.34), 0 0 0 3px rgba(245, 158, 11, 0.22);
 }
 
 .chatbot-fab-icon {
@@ -1281,11 +1305,9 @@
   padding: 16px 20px;
   margin-bottom: 18px;
   border-radius: 18px;
-  background: rgba(255, 253, 247, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(30, 29, 27, 0.1);
-  box-shadow: 0 6px 20px rgba(30, 29, 27, 0.05);
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFFDF9 100%);
+  border: 1px solid rgba(217, 119, 6, 0.2);
+  box-shadow: var(--shadow-card);
 }
 
 .uf-tier1-row {
@@ -1304,9 +1326,9 @@
 
 .uf-label {
   display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: #57534E;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
   line-height: 1.25;
   margin-bottom: 6px;
   white-space: nowrap;
@@ -1321,22 +1343,24 @@
 }
 
 .uf-control {
-  height: 38px !important;
-  min-height: 38px !important;
-  max-height: 38px;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px;
   box-sizing: border-box;
   font-size: 12.5px;
+  border-radius: 11px;
 }
 
 .uf-mode-select {
-  width: 165px;
-  padding: 0 10px;
+  width: 175px;
+  padding: 0 34px 0 12px;
 }
 
 .uf-days-input {
-  width: 80px;
+  width: 78px;
   padding: 0 10px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .uf-chips-wrap {
@@ -1347,62 +1371,65 @@
 }
 
 .uf-day-chip {
-  height: 38px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(30, 29, 27, 0.14);
-  background: rgba(255, 255, 255, 0.9);
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border-control);
+  background: #FFFFFF;
   color: var(--obsidian);
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
   transition: all var(--transition-fast);
 }
 
 .uf-day-chip:hover {
-  border-color: #18181B;
+  border-color: var(--amber);
+  background: #FFFBEB;
+  color: var(--amber-hover);
 }
 
 .uf-day-chip.active {
-  background: #18181B;
-  color: #FFFFFF;
-  border-color: #18181B;
+  background: var(--obsidian);
+  color: #FDE68A;
+  border-color: var(--obsidian);
 }
 
 .uf-date-field-select {
-  width: 108px;
-  padding: 0 8px;
+  width: 118px;
+  padding: 0 32px 0 10px;
 }
 
 .uf-date-input {
-  width: 132px;
-  padding: 0 8px;
+  width: 136px;
+  padding: 0 10px;
 }
 
 .uf-date-arrow {
-  color: #78716C;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
 }
 
 .uf-sort-select {
-  width: 168px;
-  padding: 0 10px;
+  width: 176px;
+  padding: 0 34px 0 12px;
 }
 
 .uf-reset-btn {
-  padding: 0 12px;
+  padding: 0 14px;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .uf-divider {
-  border-top: 1px dashed rgba(0, 0, 0, 0.1);
-  margin: 12px 0;
+  border-top: 1px dashed rgba(28, 25, 23, 0.1);
+  margin: 14px 0;
 }
 
 /* Tầng 2: Trạm AI Chiến Lược */
@@ -1425,11 +1452,13 @@
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border-radius: 999px;
-  background: #FEF3C7;
+  border-radius: 9999px;
+  background: var(--amber-soft);
+  border: 1px solid rgba(217, 119, 6, 0.22);
   color: #92400E;
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -1445,12 +1474,12 @@
 }
 
 .uf-task-chip {
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(30, 29, 27, 0.14);
-  background: rgba(255, 255, 255, 0.9);
-  color: #18181B;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-control);
+  background: #FFFFFF;
+  color: var(--obsidian);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -1459,15 +1488,16 @@
 }
 
 .uf-task-chip:hover {
-  border-color: #18181B;
-  background: #FFFFFF;
+  border-color: var(--amber);
+  background: #FFFBEB;
+  color: var(--amber-hover);
 }
 
 .uf-task-chip.active {
-  background: #18181B;
-  color: #FFE49E;
-  border-color: #18181B;
-  box-shadow: 0 3px 10px rgba(24, 24, 27, 0.16);
+  background: var(--obsidian);
+  color: #FDE68A;
+  border-color: var(--obsidian);
+  box-shadow: 0 2px 8px rgba(20, 20, 19, 0.16);
 }
 
 .uf-tier2-exec {
@@ -1484,7 +1514,7 @@
 }
 
 .uf-api-btn {
-  padding: 0 13px;
+  padding: 0 14px;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
@@ -1492,10 +1522,10 @@
 }
 
 .uf-run-ai-btn {
-  background: #18181B;
-  color: #FFE49E;
-  border: 1px solid rgba(251, 191, 36, 0.4);
-  border-radius: 999px;
+  background: var(--obsidian);
+  color: #FDE68A;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 11px;
   padding: 0 18px;
   font-weight: 700;
   white-space: nowrap;
@@ -1503,14 +1533,14 @@
   align-items: center;
   gap: 7px;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(24, 24, 27, 0.16);
+  box-shadow: 0 3px 10px rgba(20, 20, 19, 0.16);
   transition: all var(--transition-fast);
 }
 
 .uf-run-ai-btn:hover:not(:disabled) {
   background: #000000;
   transform: translateY(-1px);
-  color: #FFF3CC;
+  color: #FEF3C7;
 }
 
 .uf-run-ai-btn:disabled {
@@ -1520,12 +1550,13 @@
 
 /* Tầng 3: Inline Expandable AI Result Panel */
 .uf-ai-result-panel {
-  margin-top: 12px;
-  padding: 14px 16px;
+  margin-top: 14px;
+  padding: 16px 18px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(30, 29, 27, 0.12);
-  animation: v4FadeSlide 0.22s ease-out;
+  background: #FFFFFF;
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 1px 4px rgba(20, 20, 19, 0.04);
+  animation: v4FadeSlide 0.2s ease-out;
 }
 
 .uf-ai-loading {

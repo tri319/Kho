@@ -16,36 +16,68 @@ function formatAdvisorMarkdownHtml(text) {
   const lines = safe.split(/\r?\n/);
   const htmlParts = [];
   let inList = false;
+  let tableRows = [];
 
   const formatInline = (line) => line
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code style="background:rgba(30,29,27,0.08);padding:1px 5px;border-radius:6px;font-size:12px;">$1</code>');
+    .replace(/`([^`]+)`/g, '<code style="background:rgba(28,25,23,0.07);padding:1px 6px;border-radius:6px;font-family:var(--font-mono);font-size:12px;">$1</code>');
+
+  const flushList = () => {
+    if (inList) {
+      htmlParts.push('</ul>');
+      inList = false;
+    }
+  };
+
+  const flushTable = () => {
+    if (!tableRows.length) return;
+    const isSeparatorRow = (cells) => cells.every(c => /^:?-{2,}:?$/.test(c.trim()));
+    const headerCells = tableRows[0];
+    const startBodyIdx = tableRows.length > 1 && isSeparatorRow(tableRows[1]) ? 2 : 1;
+    let html = '<div class="khoxr-cp-md-table-wrap"><table class="khoxr-cp-md-table"><thead><tr>';
+    headerCells.forEach(c => { html += `<th>${formatInline(c.trim())}</th>`; });
+    html += '</tr></thead><tbody>';
+    for (let i = startBodyIdx; i < tableRows.length; i += 1) {
+      html += '<tr>';
+      tableRows[i].forEach(c => { html += `<td>${formatInline(c.trim())}</td>`; });
+      html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+    htmlParts.push(html);
+    tableRows = [];
+  };
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) {
-      if (inList) {
-        htmlParts.push('</ul>');
-        inList = false;
-      }
+      flushList();
+      flushTable();
       continue;
     }
 
+    if (line.startsWith('|') && line.endsWith('|') && line.length > 2) {
+      flushList();
+      tableRows.push(line.slice(1, -1).split('|'));
+      continue;
+    }
+    flushTable();
+
     if (line.startsWith('### ')) {
-      if (inList) { htmlParts.push('</ul>'); inList = false; }
+      flushList();
       htmlParts.push(`<h4>${formatInline(line.slice(4))}</h4>`);
     } else if (line.startsWith('## ')) {
-      if (inList) { htmlParts.push('</ul>'); inList = false; }
+      flushList();
       htmlParts.push(`<h3>${formatInline(line.slice(3))}</h3>`);
     } else if (line.startsWith('- ') || line.startsWith('* ')) {
       if (!inList) { htmlParts.push('<ul>'); inList = true; }
       htmlParts.push(`<li>${formatInline(line.slice(2))}</li>`);
     } else {
-      if (inList) { htmlParts.push('</ul>'); inList = false; }
+      flushList();
       htmlParts.push(`<p style="margin: 4px 0;">${formatInline(line)}</p>`);
     }
   }
-  if (inList) htmlParts.push('</ul>');
+  flushList();
+  flushTable();
   return htmlParts.join('');
 }
 

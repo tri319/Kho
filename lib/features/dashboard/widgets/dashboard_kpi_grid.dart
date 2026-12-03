@@ -25,32 +25,39 @@ class DashboardKpiGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      borderRadius: AppTheme.cardRadius,
+      padding: const EdgeInsets.all(12),
       child: Column(
         children: [
           Row(
             children: [
               Expanded(
-                child: _buildTopHeadlineStat(
-                  dotColor: AppTheme.success,
+                child: _buildKpiTile(
+                  icon: Icons.inventory_2_rounded,
+                  iconBg: AppTheme.emeraldLight,
+                  iconFg: AppTheme.emerald,
                   value: '$totalProducts',
                   label: 'DANH MỤC SP',
                   onTap: () => onNavigateTab?.call(1),
                 ),
               ),
-              Container(width: 1, height: 34, color: AppTheme.warmDivider),
+              const SizedBox(width: 8),
               Expanded(
-                child: _buildTopHeadlineStat(
-                  dotColor: AppTheme.solarGold,
+                child: _buildKpiTile(
+                  icon: Icons.pending_actions_rounded,
+                  iconBg: AppTheme.warningLight,
+                  iconFg: AppTheme.amberAccent,
                   value: '$pendingOrders',
                   label: 'ĐƠN CHỜ XỬ LÝ',
                   onTap: () => onNavigateTab?.call(3),
                 ),
               ),
-              Container(width: 1, height: 34, color: AppTheme.warmDivider),
+              const SizedBox(width: 8),
               Expanded(
-                child: _buildTopHeadlineStat(
-                  dotColor: AppTheme.obsidian,
+                child: _buildKpiTile(
+                  icon: Icons.payments_rounded,
+                  iconBg: AppTheme.surfaceVariant,
+                  iconFg: AppTheme.obsidian,
                   value: compactRevenue,
                   label: 'DOANH THU',
                   onTap: () => onNavigateTab?.call(6),
@@ -58,7 +65,7 @@ class DashboardKpiGrid extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _buildSegmentedOverviewBar(
             donePercent: donePercent,
             safeStockPercent: safeStockPercent,
@@ -69,58 +76,77 @@ class DashboardKpiGrid extends StatelessWidget {
     );
   }
 
-  Widget _buildTopHeadlineStat({
-    required Color dotColor,
+  Widget _buildKpiTile({
+    required IconData icon,
+    required Color iconBg,
+    required Color iconFg,
     required String value,
     required String label,
     VoidCallback? onTap,
   }) {
-    return InkWell(
+    return Material(
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      value,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
-                        letterSpacing: -0.6,
-                      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(
+            color: AppTheme.warmSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.borderSubtle, width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(8),
                     ),
+                    child: Icon(icon, size: 15, color: iconFg),
+                  ),
+                  const Icon(
+                    Icons.north_east_rounded,
+                    size: 12,
+                    color: AppTheme.textTertiary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: AppTheme.numericStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary,
+                    letterSpacing: -0.6,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-                color: AppTheme.textSecondary,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.25,
+                  color: AppTheme.textSecondary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -139,7 +165,11 @@ class DashboardKpiGrid extends StatelessWidget {
               flex: 3,
               child: Text(
                 'Đơn hoàn tất',
-                style: TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -149,7 +179,11 @@ class DashboardKpiGrid extends StatelessWidget {
               flex: 3,
               child: Text(
                 'Kho an toàn',
-                style: TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -159,14 +193,18 @@ class DashboardKpiGrid extends StatelessWidget {
               flex: 4,
               child: Text(
                 'Tỷ lệ thu tiền',
-                style: TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
@@ -176,12 +214,12 @@ class DashboardKpiGrid extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: AppTheme.obsidian,
+                  gradient: AppTheme.primaryGradient,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '$donePercent%',
-                  style: const TextStyle(
+                  style: AppTheme.numericStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textOnDark,
@@ -197,12 +235,14 @@ class DashboardKpiGrid extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: AppTheme.solarGold,
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFDE047), Color(0xFFF59E0B)],
+                  ),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '$safeStockPercent%',
-                  style: const TextStyle(
+                  style: AppTheme.numericStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.obsidian,
@@ -218,13 +258,13 @@ class DashboardKpiGrid extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.78),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.white),
+                  border: Border.all(color: AppTheme.border),
                 ),
                 child: Text(
                   '$paidPercent% thanh toán',
-                  style: const TextStyle(
+                  style: AppTheme.numericStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,

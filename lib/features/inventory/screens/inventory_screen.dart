@@ -92,7 +92,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -117,8 +117,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   },
                   items: const [
                     GlassTabItem(value: 'ALL', label: 'Tất cả'),
-                    GlassTabItem(value: 'IN', label: 'Nhập kho', dotColor: AppTheme.success),
-                    GlassTabItem(value: 'OUT', label: 'Xuất kho', dotColor: AppTheme.solarGoldDeep),
+                    GlassTabItem(value: 'IN', label: 'Nhập kho', dotColor: AppTheme.emerald),
+                    GlassTabItem(value: 'OUT', label: 'Xuất kho', dotColor: AppTheme.info),
                     GlassTabItem(value: 'ADJUST', label: 'Kiểm kê', dotColor: AppTheme.obsidian),
                   ],
                 ),
@@ -234,7 +234,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   child: ListView.separated(
                     controller: _scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
                     itemCount: vouchers.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (_, index) {

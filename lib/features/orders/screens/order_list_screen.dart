@@ -82,9 +82,8 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
       ),
       body: Column(
         children: [
-          // 1. FROSTED SEARCH & PIPELINE FILTER TABS (Matches frame_2800.png `[ All | Discovery | Proposal | ... ]`)
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -117,12 +116,12 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                     GlassTabItem(
                       value: 'PENDING',
                       label: 'Chờ xử lý',
-                      dotColor: AppTheme.solarGoldDeep,
+                      dotColor: AppTheme.amberAccent,
                     ),
                     GlassTabItem(
                       value: 'PROCESSING',
                       label: 'Chuẩn bị',
-                      dotColor: Color(0xFF1E90FF),
+                      dotColor: AppTheme.info,
                     ),
                     GlassTabItem(
                       value: 'SHIPPED',
@@ -132,7 +131,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                     GlassTabItem(
                       value: 'COMPLETED',
                       label: 'Hoàn thành',
-                      dotColor: AppTheme.success,
+                      dotColor: AppTheme.emerald,
                     ),
                     GlassTabItem(
                       value: 'CANCELLED',
@@ -147,10 +146,22 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                   subtitle: 'Ưu tiên giao hàng, tin nhắn CSKH & tăng AOV',
                   filterSummary: 'Trạng thái: $_selectedStatus',
                   chips: const [
-                    CopilotChipOption(taskType: 'fulfillment_priority', label: '🚚 Ưu tiên giao đơn'),
-                    CopilotChipOption(taskType: 'customer_message', label: '💬 Soạn tin nhắn CSKH'),
-                    CopilotChipOption(taskType: 'cancellation_insight', label: '📉 Phân tích hủy/treo'),
-                    CopilotChipOption(taskType: 'promotion_bundle', label: '📈 Tăng giá trị đơn'),
+                    CopilotChipOption(
+                      taskType: 'fulfillment_priority',
+                      label: '🚚 Ưu tiên giao đơn',
+                    ),
+                    CopilotChipOption(
+                      taskType: 'customer_message',
+                      label: '💬 Soạn tin nhắn CSKH',
+                    ),
+                    CopilotChipOption(
+                      taskType: 'cancellation_insight',
+                      label: '📉 Phân tích hủy/treo',
+                    ),
+                    CopilotChipOption(
+                      taskType: 'promotion_bundle',
+                      label: '📈 Tăng giá trị đơn',
+                    ),
                   ],
                   onQuickAction: (qa) {
                     if (qa.actionType == 'filter_pending_orders') {
@@ -166,7 +177,6 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
             ),
           ),
 
-          // 2. PIPELINE DEAL STYLE ORDER CARDS (SERVER-SIDE PAGINATED & INFINITE SCROLL)
           Expanded(
             child: asyncPagedOrders.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -180,8 +190,9 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                 if (sortedOrders.isEmpty) {
                   return Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(24.0),
+                      padding: const EdgeInsets.all(24),
                       child: GlassCard(
+                        borderRadius: AppTheme.cardRadius,
                         padding: const EdgeInsets.all(28),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -190,7 +201,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                               width: 64,
                               height: 64,
                               decoration: const BoxDecoration(
-                                color: AppTheme.solarGoldSoft,
+                                color: AppTheme.amberSoft,
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
@@ -212,7 +223,10 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                             const Text(
                               'Chạm nút Bán hàng bên dưới để tạo đơn xuất kho mới.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.textSecondary,
+                              ),
                             ),
                           ],
                         ),
@@ -224,13 +238,14 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                 return RefreshIndicator(
                   color: AppTheme.obsidian,
                   backgroundColor: AppTheme.warmSurface,
-                  onRefresh: () => ref.read(pagedOrderListProvider.notifier).refreshList(),
+                  onRefresh: () =>
+                      ref.read(pagedOrderListProvider.notifier).refreshList(),
                   child: ListView.separated(
                     controller: _scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
                     itemCount: sortedOrders.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       if (index == sortedOrders.length) {
                         return PaginatedListFooter(
@@ -239,7 +254,8 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                           loadedCount: sortedOrders.length,
                           totalCount: pagedState.totalCount,
                           errorMessage: pagedState.loadMoreError,
-                          onRetry: () => ref.read(pagedOrderListProvider.notifier).loadMore(),
+                          onRetry: () =>
+                              ref.read(pagedOrderListProvider.notifier).loadMore(),
                         );
                       }
                       final order = sortedOrders[index];
@@ -250,7 +266,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                         statusTone = GlassPillTone.mint;
                         statusText = 'Hoàn thành';
                       } else if (order.status == 'SHIPPED') {
-                        statusTone = GlassPillTone.obsidian;
+                        statusTone = GlassPillTone.blue;
                         statusText = 'Đang giao';
                       } else if (order.status == 'PROCESSING') {
                         statusTone = GlassPillTone.frosted;
@@ -271,15 +287,21 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                       }
 
                       final paidPercent = order.totalAmount > 0
-                          ? (order.paidAmount / order.totalAmount).clamp(0.0, 1.0)
+                          ? (order.paidAmount / order.totalAmount)
+                              .clamp(0.0, 1.0)
                           : 1.0;
-                      final customerLabel = order.customerName ?? 'Khách #${order.customerId}';
+                      final customerLabel =
+                          order.customerName ?? 'Khách #${order.customerId}';
                       final initials = customerLabel.isNotEmpty
                           ? customerLabel.substring(0, 1).toUpperCase()
                           : 'K';
 
                       return GlassCard(
-                        padding: const EdgeInsets.all(15),
+                        borderRadius: AppTheme.cardRadius,
+                        padding: const EdgeInsets.all(14),
+                        customBorderColor: order.debtAmount > 0
+                            ? AppTheme.amberAccent.withValues(alpha: 0.4)
+                            : null,
                         onTap: () {
                           Navigator.push(
                             context,
@@ -296,32 +318,36 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Top Row: Order Code + Timestamp + Status Pill
+                            // Top Row: Prominent Order Code + Timestamp + Status Pill
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                GlassStatusPill(
-                                  label: 'Đơn #${order.id}',
-                                  tone: GlassPillTone.obsidian,
-                                ),
-                                if (order.hasDeliveryProof) ...[
-                                  const SizedBox(width: 6),
-                                  const GlassStatusPill(
-                                    label: 'POD',
-                                    tone: GlassPillTone.mint,
-                                    icon: Icons.location_on_rounded,
-                                  ),
-                                ],
-                                const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    dateFormat.format(parsedDate),
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppTheme.textSecondary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      GlassStatusPill(
+                                        label: 'Đơn #${order.id}',
+                                        tone: GlassPillTone.obsidian,
+                                      ),
+                                      if (order.hasDeliveryProof)
+                                        const GlassStatusPill(
+                                          label: 'POD',
+                                          tone: GlassPillTone.mint,
+                                          icon: Icons.location_on_rounded,
+                                        ),
+                                      Text(
+                                        dateFormat.format(parsedDate),
+                                        style: AppTheme.numericStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textSecondary,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(width: 6),
@@ -332,12 +358,15 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                               ],
                             ),
 
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 10),
 
-                            // Inner Milky Card (Matches `Vercel Cloud Corp` deal card in frame_2800.png!)
-                            GlassCard(
-                              variant: GlassCardVariant.milky,
-                              borderRadius: 16,
+                            // Inner Clean Container with Tabular Pricing & Debt Bar
+                            Container(
+                              decoration: BoxDecoration(
+                                color: AppTheme.warmSurface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppTheme.borderSubtle),
+                              ),
                               padding: const EdgeInsets.all(12),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,10 +377,11 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                         width: 36,
                                         height: 36,
                                         decoration: BoxDecoration(
-                                          color: order.debtAmount > 0
-                                              ? AppTheme.solarGold
-                                              : AppTheme.obsidian,
-                                          borderRadius: BorderRadius.circular(11),
+                                          gradient: order.debtAmount > 0
+                                              ? AppTheme.goldGradient
+                                              : AppTheme.primaryGradient,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
                                         ),
                                         child: Center(
                                           child: Text(
@@ -369,7 +399,8 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                       const SizedBox(width: 10),
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               customerLabel,
@@ -381,17 +412,21 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
+                                            const SizedBox(height: 2),
                                             Text(
                                               [
                                                 if (order.customerPhone != null &&
-                                                    order.customerPhone!.isNotEmpty)
+                                                    order.customerPhone!
+                                                        .isNotEmpty)
                                                   order.customerPhone!,
                                                 if (order.createdByName != null &&
-                                                    order.createdByName!.isNotEmpty)
+                                                    order.createdByName!
+                                                        .isNotEmpty)
                                                   'NV: ${order.createdByName}',
                                               ].join(' • '),
-                                              style: const TextStyle(
+                                              style: AppTheme.numericStyle(
                                                 fontSize: 11.5,
+                                                fontWeight: FontWeight.w500,
                                                 color: AppTheme.textSecondary,
                                               ),
                                               maxLines: 1,
@@ -402,13 +437,14 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                       ),
                                       const SizedBox(width: 8),
                                       Column(
-                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
                                         children: [
                                           FittedBox(
                                             fit: BoxFit.scaleDown,
                                             child: Text(
                                               '${currencyFormat.format(order.totalAmount)}đ',
-                                              style: const TextStyle(
+                                              style: AppTheme.numericStyle(
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 15.5,
                                                 color: AppTheme.textPrimary,
@@ -418,8 +454,9 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                           if (order.items.isNotEmpty)
                                             Text(
                                               '${order.items.length} mặt hàng',
-                                              style: const TextStyle(
+                                              style: AppTheme.numericStyle(
                                                 fontSize: 10.5,
+                                                fontWeight: FontWeight.w500,
                                                 color: AppTheme.textTertiary,
                                               ),
                                             ),
@@ -429,7 +466,7 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                   ),
                                   const SizedBox(height: 10),
 
-                                  // Payment Progress Bar (`Win probability 92%` style from frame_2800.png)
+                                  // Payment Progress Bar
                                   Row(
                                     children: [
                                       Expanded(
@@ -437,12 +474,12 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                           order.debtAmount > 0
                                               ? 'Còn công nợ: ${currencyFormat.format(order.debtAmount)}đ'
                                               : 'Đã thanh toán đủ',
-                                          style: TextStyle(
-                                            fontSize: 11,
+                                          style: AppTheme.numericStyle(
+                                            fontSize: 11.5,
                                             fontWeight: FontWeight.w700,
                                             color: order.debtAmount > 0
                                                 ? AppTheme.error
-                                                : AppTheme.textSecondary,
+                                                : AppTheme.emerald,
                                           ),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
@@ -451,25 +488,25 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
                                       const SizedBox(width: 8),
                                       Text(
                                         '${(paidPercent * 100).round()}%',
-                                        style: const TextStyle(
-                                          fontSize: 11,
+                                        style: AppTheme.numericStyle(
+                                          fontSize: 11.5,
                                           fontWeight: FontWeight.w800,
                                           color: AppTheme.textPrimary,
                                         ),
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 5),
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(999),
                                     child: LinearProgressIndicator(
                                       value: paidPercent,
-                                      minHeight: 5,
+                                      minHeight: 6,
                                       backgroundColor: AppTheme.surfaceVariant,
                                       valueColor: AlwaysStoppedAnimation<Color>(
                                         order.debtAmount > 0
-                                            ? AppTheme.solarGoldDeep
-                                            : AppTheme.obsidian,
+                                            ? AppTheme.amberAccent
+                                            : AppTheme.emerald,
                                       ),
                                     ),
                                   ),
@@ -512,7 +549,9 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               try {
-                await ref.read(pagedOrderListProvider.notifier).deleteOrderAndReload(orderId);
+                await ref
+                    .read(pagedOrderListProvider.notifier)
+                    .deleteOrderAndReload(orderId);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(

@@ -2,9 +2,9 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v22';
-import { loadProducts } from './products.js?v=20261203_v26';
-import { loadDashboard } from './dashboard.js?v=20261202_v22';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
+import { loadProducts } from './products.js?v=20261203_v27';
+import { loadDashboard } from './dashboard.js?v=20261203_v27';
 
 let txItemRowCounter = 0;
 let currentFilteredVouchers = [];
@@ -129,13 +129,13 @@ export function renderTransactionsTable(vouchers) {
     let typeBadge = '';
     let prefix = '';
     if (v.type === 'IN') {
-      typeBadge = `<span class="badge badge-success"><i class="fa-solid fa-arrow-down-left"></i> Phiếu Nhập</span>`;
+      typeBadge = `<span class="badge badge-success"><span class="status-dot-sm"></span> Phiếu Nhập</span>`;
       prefix = '+';
     } else if (v.type === 'OUT') {
-      typeBadge = `<span class="badge badge-warning"><i class="fa-solid fa-arrow-up-right"></i> Phiếu Xuất</span>`;
+      typeBadge = `<span class="badge badge-warning"><span class="status-dot-sm"></span> Phiếu Xuất</span>`;
       prefix = '-';
     } else {
-      typeBadge = `<span class="badge badge-primary"><i class="fa-solid fa-sliders"></i> Kiểm Kê</span>`;
+      typeBadge = `<span class="badge badge-primary"><span class="status-dot-sm"></span> Kiểm Kê</span>`;
       prefix = v.totalQuantity > 0 ? '+' : '';
     }
 
@@ -154,9 +154,7 @@ export function renderTransactionsTable(vouchers) {
     return `
       <tr>
         <td>
-          <span style="font-family: monospace; font-weight: 800; color: #D92D20; font-size: 13.5px; background: rgba(217,45,32,0.08); padding: 3px 8px; border-radius: 6px;">
-            ${escapeHtml(vNum)}
-          </span>
+          <span class="mono-tag">${escapeHtml(vNum)}</span>
         </td>
         <td>${typeBadge}</td>
         <td>
@@ -169,7 +167,7 @@ export function renderTransactionsTable(vouchers) {
             SL: ${prefix}${v.totalQuantity} (${items.length} dòng)
           </div>
         </td>
-        <td style="font-weight: 800; color: var(--obsidian); font-size: 14px;">
+        <td class="num-col" style="font-weight: 800; color: var(--obsidian); font-size: 14px;">
           ${formatCurrency(v.totalAmount)}
         </td>
         <td style="font-size: 12px; color: var(--text-muted);">

@@ -9,17 +9,17 @@
   <meta http-equiv="Expires" content="0">
   <title>KhoXR - Quản Lý Kho & Đơn Hàng Doanh Nghiệp</title>
 
-  <!-- Google Fonts: Be Vietnam Pro (Vietnamese specialized typography) -->
+  <!-- Google Fonts: Be Vietnam Pro & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap"
     rel="stylesheet">
 
   <!-- Favicon & Icons -->
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="styles.css?v=20261203_v26">
+  <link rel="stylesheet" href="styles.css?v=20261203_v27">
 
   <!-- Chart.js for High-End Dashboard Analytics (Local + CDN fallback) -->
   <script src="js/chart.min.js"></script>
@@ -512,7 +512,7 @@
                     <tr>
                       <th>Sản Phẩm</th>
                       <th>Đã Bán</th>
-                      <th>Doanh Thu</th>
+                      <th class="num-col">Doanh Thu</th>
                     </tr>
                   </thead>
                   <tbody id="table-top-selling-body">
@@ -628,16 +628,16 @@
                 <input type="text" class="search-input" id="search-product"
                   placeholder="Tìm theo tên sản phẩm hoặc mã SKU...">
               </div>
-              <select class="form-control" id="filter-product-cat" style="width: 210px; height: 38px;">
+              <select class="form-control" id="filter-product-cat" style="width: 220px; height: 40px;">
                 <option value="ALL">Tất cả danh mục</option>
               </select>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
-              <button type="button" class="btn btn-secondary" id="btn-export-products-csv" style="height: 38px;">
+              <button type="button" class="btn btn-secondary" id="btn-export-products-csv" style="height: 40px;">
                 <i class="fa-solid fa-file-csv"></i>
                 <span>Xuất CSV</span>
               </button>
-              <button class="btn btn-primary" id="btn-add-product" style="height: 38px;">
+              <button class="btn btn-primary" id="btn-add-product" style="height: 40px;">
                 <i class="fa-solid fa-plus"></i>
                 <span>Thêm Sản Phẩm Mới</span>
               </button>
@@ -772,7 +772,7 @@
                     <button type="button" class="uf-tool-btn" id="btn-uf-ai-collapse">▲ Thu gọn</button>
                   </div>
                 </div>
-                <div class="uf-ai-result-content" id="uf-ai-result-content"></div>
+                <div class="uf-ai-result-content khoxr-cp-body" id="uf-ai-result-content"></div>
               </div>
             </div>
           </div>
@@ -790,25 +790,25 @@
               <div class="search-input-wrapper">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" class="search-input" id="search-transaction"
-                  placeholder="Tìm theo ghi chú, mã phiếu..." style="height: 38px;">
+                  placeholder="Tìm theo ghi chú, mã phiếu..." style="height: 40px;">
               </div>
               <div class="btn-group" id="filter-tx-type">
-                <button class="btn btn-secondary btn-sm active" data-type="ALL" style="height: 38px;">Tất Cả</button>
-                <button class="btn btn-secondary btn-sm" data-type="IN" style="height: 38px;">Nhập Kho</button>
-                <button class="btn btn-secondary btn-sm" data-type="OUT" style="height: 38px;">Xuất Kho</button>
-                <button class="btn btn-secondary btn-sm" data-type="ADJUST" style="height: 38px;">Kiểm Kê</button>
+                <button class="btn btn-secondary btn-sm active" data-type="ALL">Tất Cả</button>
+                <button class="btn btn-secondary btn-sm" data-type="IN">Nhập Kho</button>
+                <button class="btn btn-secondary btn-sm" data-type="OUT">Xuất Kho</button>
+                <button class="btn btn-secondary btn-sm" data-type="ADJUST">Kiểm Kê</button>
               </div>
               <div class="khoxr-cp-date-pair">
-                <input type="date" class="form-control" id="inv-date-from" title="Từ ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="inv-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
                 <span style="color: #78716C; font-weight: 700;">&rarr;</span>
-                <input type="date" class="form-control" id="inv-date-to" title="Đến ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="inv-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
               </div>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
-              <button type="button" class="khoxr-cp-btn-run" id="btn-ai-restock-draft" style="height: 38px; padding: 0 14px; font-size: 12.5px;">
+              <button type="button" class="khoxr-cp-btn-run" id="btn-ai-restock-draft" style="height: 40px; padding: 0 14px; font-size: 12.5px;">
                 ✨ Lập nháp Phiếu Nhập từ AI
               </button>
-              <button class="btn btn-primary" id="btn-add-transaction" style="height: 38px;">
+              <button class="btn btn-primary" id="btn-add-transaction" style="height: 40px;">
                 <i class="fa-solid fa-plus"></i>
                 <span>Tạo Phiếu Kho Mới</span>
               </button>
@@ -826,7 +826,7 @@
                     <th>Loại Phiếu</th>
                     <th>Kho & Đối Tác</th>
                     <th>Mặt Hàng / SL</th>
-                    <th>Tổng Tiền</th>
+                    <th class="num-col">Tổng Tiền</th>
                     <th>Thời Gian & Nhân Sự</th>
                     <th>Thao Tác</th>
                   </tr>
@@ -847,9 +847,9 @@
               <div class="search-input-wrapper">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" class="search-input" id="search-orders"
-                  placeholder="Tìm theo mã đơn, tên khách hàng..." style="height: 38px;">
+                  placeholder="Tìm theo mã đơn, tên khách hàng..." style="height: 40px;">
               </div>
-              <select class="form-control" id="filter-order-status" style="width: 165px; height: 38px;">
+              <select class="form-control" id="filter-order-status" style="width: 175px; height: 40px;">
                 <option value="ALL">Tất cả trạng thái</option>
                 <option value="COMPLETED">Đã Hoàn Thành</option>
                 <option value="SHIPPED">Đang Giao Hàng</option>
@@ -857,24 +857,24 @@
                 <option value="PENDING">Chờ Xử Lý</option>
                 <option value="CANCELLED">Đã Hủy</option>
               </select>
-              <select class="form-control" id="filter-order-debt" style="width: 170px; height: 38px;">
+              <select class="form-control" id="filter-order-debt" style="width: 185px; height: 40px;">
                 <option value="ALL">Mọi tình trạng nợ</option>
                 <option value="DEBT">🔴 Còn công nợ</option>
                 <option value="PAID">🟢 Đã thanh toán 100%</option>
                 <option value="UNPAID">⚪ Chưa thanh toán (0đ)</option>
               </select>
               <div class="khoxr-cp-date-pair">
-                <input type="date" class="form-control" id="ord-date-from" title="Từ ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="ord-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
                 <span style="color: #78716C; font-weight: 700;">&rarr;</span>
-                <input type="date" class="form-control" id="ord-date-to" title="Đến ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="ord-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
               </div>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
-              <button type="button" class="btn btn-secondary" id="btn-export-orders-csv" style="height: 38px;">
+              <button type="button" class="btn btn-secondary" id="btn-export-orders-csv" style="height: 40px;">
                 <i class="fa-solid fa-file-csv"></i>
                 <span>Xuất CSV</span>
               </button>
-              <button class="btn btn-primary" id="btn-create-order" style="height: 38px;">
+              <button class="btn btn-primary" id="btn-create-order" style="height: 40px;">
                 <i class="fa-solid fa-cart-plus"></i>
                 <span>Tạo Đơn Hàng Mới</span>
               </button>
@@ -893,7 +893,7 @@
                     <th>Thời Gian Đặt</th>
                     <th>Người Lập</th>
                     <th>Số Lượng SP</th>
-                    <th>Tổng Tiền</th>
+                    <th class="num-col">Tổng Tiền</th>
                     <th>Thanh Toán / Nợ</th>
                     <th>Trạng Thái</th>
                     <th>Thao Tác</th>
@@ -915,21 +915,21 @@
               <div class="search-input-wrapper">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" class="search-input" id="search-customer"
-                  placeholder="Tìm khách hàng theo tên, số điện thoại..." style="height: 38px;">
+                  placeholder="Tìm khách hàng theo tên, số điện thoại..." style="height: 40px;">
               </div>
-              <select class="form-control" id="filter-customer-behavior" style="width: 210px; height: 38px;">
+              <select class="form-control" id="filter-customer-behavior" style="width: 220px; height: 40px;">
                 <option value="ALL">Tất cả khách hàng</option>
                 <option value="ACTIVE_30D">Đã mua trong 30 ngày</option>
                 <option value="DORMANT_30D">Ngủ đông &gt; 30 ngày</option>
                 <option value="NO_ORDERS">Chưa từng phát sinh đơn</option>
               </select>
               <div class="khoxr-cp-date-pair">
-                <input type="date" class="form-control" id="cust-date-from" title="Từ ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="cust-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
                 <span style="color: #78716C; font-weight: 700;">&rarr;</span>
-                <input type="date" class="form-control" id="cust-date-to" title="Đến ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="cust-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
               </div>
             </div>
-            <button class="btn btn-primary" id="btn-add-customer" style="height: 38px;">
+            <button class="btn btn-primary" id="btn-add-customer" style="height: 40px;">
               <i class="fa-solid fa-user-plus"></i>
               <span>Thêm Khách Hàng Mới</span>
             </button>
@@ -947,7 +947,7 @@
                     <th>Số Điện Thoại</th>
                     <th>Email</th>
                     <th>Địa Chỉ</th>
-                    <th>Doanh Số Tích Lũy</th>
+                    <th class="num-col">Doanh Số Tích Lũy</th>
                     <th>Thao Tác</th>
                   </tr>
                 </thead>
@@ -967,15 +967,15 @@
               <div class="search-input-wrapper">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" class="search-input" id="search-supplier"
-                  placeholder="Tìm nhà cung cấp theo tên, email..." style="height: 38px;">
+                  placeholder="Tìm nhà cung cấp theo tên, email..." style="height: 40px;">
               </div>
               <div class="khoxr-cp-date-pair">
-                <input type="date" class="form-control" id="sup-date-from" title="Từ ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="sup-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
                 <span style="color: #78716C; font-weight: 700;">&rarr;</span>
-                <input type="date" class="form-control" id="sup-date-to" title="Đến ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="sup-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
               </div>
             </div>
-            <button class="btn btn-primary" id="btn-add-supplier" style="height: 38px;">
+            <button class="btn btn-primary" id="btn-add-supplier" style="height: 40px;">
               <i class="fa-solid fa-truck-ramp-box"></i>
               <span>Thêm Nhà Cung Cấp Mới</span>
             </button>
@@ -1080,11 +1080,11 @@
             </div>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <div class="khoxr-cp-date-pair" id="audit-date-filter-wrap" style="display: none;">
-                <input type="date" class="form-control" id="audit-date-from" title="Từ ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="audit-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
                 <span style="color: #78716C; font-weight: 700;">&rarr;</span>
-                <input type="date" class="form-control" id="audit-date-to" title="Đến ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="audit-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-audit-logs" style="height: 38px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-audit-logs" style="height: 40px;">
                 <i class="fa-solid fa-arrows-rotate"></i>
                 <span>Làm Mới Nhật Ký</span>
               </button>
@@ -1131,21 +1131,21 @@
             </div>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <div class="khoxr-cp-chips" id="rep-quick-period-chips">
-                <button type="button" class="khoxr-cp-chip" data-rep-period="7d" style="height: 38px;">7 ngày qua</button>
-                <button type="button" class="khoxr-cp-chip active" data-rep-period="30d" style="height: 38px;">30 ngày qua</button>
-                <button type="button" class="khoxr-cp-chip" data-rep-period="month" style="height: 38px;">Tháng này</button>
-                <button type="button" class="khoxr-cp-chip" data-rep-period="quarter" style="height: 38px;">Quý này</button>
+                <button type="button" class="khoxr-cp-chip" data-rep-period="7d" style="height: 40px;">7 ngày qua</button>
+                <button type="button" class="khoxr-cp-chip active" data-rep-period="30d" style="height: 40px;">30 ngày qua</button>
+                <button type="button" class="khoxr-cp-chip" data-rep-period="month" style="height: 40px;">Tháng này</button>
+                <button type="button" class="khoxr-cp-chip" data-rep-period="quarter" style="height: 40px;">Quý này</button>
               </div>
               <div class="khoxr-cp-date-pair">
-                <input type="date" class="form-control" id="rep-date-from" title="Từ ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="rep-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
                 <span style="color: #78716C; font-weight: 700;">&rarr;</span>
-                <input type="date" class="form-control" id="rep-date-to" title="Đến ngày" style="width: 132px; height: 38px;">
+                <input type="date" class="form-control" id="rep-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
               </div>
-              <button class="btn btn-secondary" id="btn-refresh-reports" onclick="loadReports(true)" style="height: 38px;">
+              <button class="btn btn-secondary" id="btn-refresh-reports" onclick="loadReports(true)" style="height: 40px;">
                 <i class="fa-solid fa-arrows-rotate"></i>
                 <span>Làm mới số liệu</span>
               </button>
-              <button class="btn btn-primary" onclick="printReportSummary()" style="height: 38px;">
+              <button class="btn btn-primary" onclick="printReportSummary()" style="height: 40px;">
                 <i class="fa-solid fa-print"></i>
                 <span>In Báo Cáo</span>
               </button>
@@ -1161,14 +1161,14 @@
             <div class="bento-card" style="padding: 20px; position: relative;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                 <span
-                  style="font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px;">Doanh
+                  style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">Doanh
                   Thu Thuần</span>
                 <div
-                  style="width: 38px; height: 38px; border-radius: 10px; background: rgba(245, 208, 66, 0.2); display: flex; align-items: center; justify-content: center; color: var(--obsidian);">
-                  <i class="fa-solid fa-sack-dollar" style="font-size: 18px;"></i>
+                  style="width: 38px; height: 38px; border-radius: 11px; background: #FEF3C7; display: flex; align-items: center; justify-content: center; color: #B45309;">
+                  <i class="fa-solid fa-sack-dollar" style="font-size: 17px;"></i>
                 </div>
               </div>
-              <div style="font-size: 26px; font-weight: 800; color: var(--obsidian); font-family: var(--font-heading);"
+              <div class="rep-kpi-val" style="color: var(--obsidian);"
                 id="rep-total-revenue">0 ₫</div>
               <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;" id="rep-order-count">Từ 0 đơn
                 hàng</div>
@@ -1178,14 +1178,14 @@
             <div class="bento-card" style="padding: 20px; position: relative;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                 <span
-                  style="font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px;">Lợi
+                  style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">Lợi
                   Nhuận Gộp</span>
                 <div
-                  style="width: 38px; height: 38px; border-radius: 10px; background: rgba(31, 157, 99, 0.15); display: flex; align-items: center; justify-content: center; color: var(--success);">
-                  <i class="fa-solid fa-chart-line" style="font-size: 18px;"></i>
+                  style="width: 38px; height: 38px; border-radius: 11px; background: #ECFDF5; display: flex; align-items: center; justify-content: center; color: #047857;">
+                  <i class="fa-solid fa-chart-line" style="font-size: 17px;"></i>
                 </div>
               </div>
-              <div style="font-size: 26px; font-weight: 800; color: var(--success); font-family: var(--font-heading);"
+              <div class="rep-kpi-val" style="color: var(--success);"
                 id="rep-gross-profit">0 ₫</div>
               <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
                 Tỷ suất lợi nhuận: <strong style="color: var(--success);" id="rep-profit-margin">0%</strong>
@@ -1196,14 +1196,14 @@
             <div class="bento-card" style="padding: 20px; position: relative;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                 <span
-                  style="font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px;">Công
+                  style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">Công
                   Nợ Phải Thu</span>
                 <div
-                  style="width: 38px; height: 38px; border-radius: 10px; background: rgba(217, 119, 6, 0.15); display: flex; align-items: center; justify-content: center; color: var(--warning);">
-                  <i class="fa-solid fa-file-invoice-dollar" style="font-size: 18px;"></i>
+                  style="width: 38px; height: 38px; border-radius: 11px; background: #FFFBEB; display: flex; align-items: center; justify-content: center; color: #D97706;">
+                  <i class="fa-solid fa-file-invoice-dollar" style="font-size: 17px;"></i>
                 </div>
               </div>
-              <div style="font-size: 26px; font-weight: 800; color: var(--warning); font-family: var(--font-heading);"
+              <div class="rep-kpi-val" style="color: var(--warning);"
                 id="rep-total-debt">0 ₫</div>
               <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;" id="rep-debt-orders-count">Trên 0
                 đơn hàng chưa thu đủ</div>
@@ -1213,14 +1213,14 @@
             <div class="bento-card" style="padding: 20px; position: relative;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                 <span
-                  style="font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px;">Giá
+                  style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">Giá
                   Trị Kho (Giá Vốn)</span>
                 <div
-                  style="width: 38px; height: 38px; border-radius: 10px; background: rgba(124, 92, 250, 0.15); display: flex; align-items: center; justify-content: center; color: var(--purple);">
-                  <i class="fa-solid fa-boxes-stacked" style="font-size: 18px;"></i>
+                  style="width: 38px; height: 38px; border-radius: 11px; background: #EFF6FF; display: flex; align-items: center; justify-content: center; color: #1D4ED8;">
+                  <i class="fa-solid fa-boxes-stacked" style="font-size: 17px;"></i>
                 </div>
               </div>
-              <div style="font-size: 26px; font-weight: 800; color: var(--obsidian); font-family: var(--font-heading);"
+              <div class="rep-kpi-val" style="color: var(--obsidian);"
                 id="rep-inventory-cost">0 ₫</div>
               <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
                 Giá niêm yết: <span id="rep-inventory-value">0 ₫</span>
@@ -2279,7 +2279,7 @@
   <div id="toast-container"></div>
 
   <!-- Application Logic -->
-  <script type="module" src="app.js?v=20261203_v26"></script>
+  <script type="module" src="app.js?v=20261203_v27"></script>
 </body>
 
 </html>

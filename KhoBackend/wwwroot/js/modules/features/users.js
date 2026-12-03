@@ -2,7 +2,7 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatDate, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v24';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
 
 let securityCopilot = null;
 let auditLogPageState = {
@@ -80,12 +80,12 @@ function renderUsersTable(users) {
 
     return `
       <tr>
-        <td style="font-family: monospace; font-weight: 700;">#${u.id}</td>
+        <td><span class="mono-tag">#${u.id}</span></td>
         <td style="font-weight: 600;">${escapeHtml(u.name)}</td>
         <td>${escapeHtml(u.email)}</td>
         <td>
           <span class="badge ${isAdmin ? 'badge-primary' : 'badge-secondary'}">
-            ${isAdmin ? '<i class="fa-solid fa-shield"></i> Admin' : '<i class="fa-solid fa-user"></i> Nhân viên'}
+            <span class="status-dot-sm"></span> ${isAdmin ? 'Admin' : 'Nhân viên'}
           </span>
         </td>
         <td style="font-size: 13px; color: var(--text-muted);">${formatDate(u.createdAt)}</td>
@@ -166,7 +166,7 @@ export async function loadAuditLogs(pageOverride = null) {
           <td style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">${formatDate(l.createdAt)}</td>
           <td style="font-weight: 600;">${escapeHtml(l.actorName || l.actorEmail || 'Hệ thống')}</td>
           <td><span class="badge badge-secondary">${escapeHtml(l.action)}</span></td>
-          <td style="font-family: monospace; font-size: 12px;">${escapeHtml(l.entityType)}${l.entityId ? ` #${l.entityId}` : ''}</td>
+          <td><span class="mono-tag" style="font-size: 11.5px;">${escapeHtml(l.entityType)}${l.entityId ? ` #${l.entityId}` : ''}</span></td>
           <td style="font-size: 12.5px;">${escapeHtml(l.details)}</td>
         </tr>
       `).join('');

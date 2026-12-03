@@ -29,8 +29,9 @@ class LowStockAlertList extends StatelessWidget {
       children: [
         Expanded(
           child: GlassCard(
+            borderRadius: AppTheme.cardRadius,
             onTap: () => onNavigateTab?.call(3),
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -52,17 +53,22 @@ class LowStockAlertList extends StatelessWidget {
                       width: 24,
                       height: 24,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.8),
+                        color: AppTheme.warmSurface,
                         shape: BoxShape.circle,
+                        border: Border.all(color: AppTheme.border),
                       ),
-                      child: const Icon(Icons.north_east_rounded, size: 13, color: AppTheme.obsidian),
+                      child: const Icon(
+                        Icons.north_east_rounded,
+                        size: 13,
+                        color: AppTheme.obsidian,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Center(
                   child: GlassRadialGauge(
-                    size: 108,
+                    size: 104,
                     progress: paidRatio,
                     centerTitle: '${(paidRatio * 100).round()}%',
                     centerSubtitle: 'ĐÃ THANH TOÁN',
@@ -72,9 +78,9 @@ class LowStockAlertList extends StatelessWidget {
                 Center(
                   child: Text(
                     'Đã thu $compactPaid',
-                    style: const TextStyle(
+                    style: AppTheme.numericStyle(
                       fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: AppTheme.textSecondary,
                     ),
                     maxLines: 1,
@@ -88,8 +94,9 @@ class LowStockAlertList extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: GlassCard(
+            borderRadius: AppTheme.cardRadius,
             onTap: () => onNavigateTab?.call(1),
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -109,7 +116,7 @@ class LowStockAlertList extends StatelessWidget {
                     ),
                     Text(
                       '${(stockHealthRatio * 100).round()}%',
-                      style: const TextStyle(
+                      style: AppTheme.numericStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.textPrimary,
@@ -121,19 +128,21 @@ class LowStockAlertList extends StatelessWidget {
                 _buildMiniConversionBar(
                   label: 'Đủ tồn kho',
                   valueText: '$safeStockCount SP',
-                  tone: GlassPillTone.gold,
+                  tone: GlassPillTone.mint,
                 ),
                 const SizedBox(height: 8),
                 _buildMiniConversionBar(
                   label: 'Tồn kho thấp',
                   valueText: '$lowStock SP',
-                  tone: GlassPillTone.obsidian,
+                  tone: lowStock > 0 ? GlassPillTone.gold : GlassPillTone.obsidian,
                 ),
                 const SizedBox(height: 8),
                 _buildMiniConversionBar(
                   label: 'Cận / Quá hạn',
                   valueText: '$expiringCount SP',
-                  tone: expiringCount > 0 ? GlassPillTone.coral : GlassPillTone.frosted,
+                  tone: expiringCount > 0
+                      ? GlassPillTone.coral
+                      : GlassPillTone.frosted,
                 ),
               ],
             ),
@@ -150,36 +159,61 @@ class LowStockAlertList extends StatelessWidget {
   }) {
     Color bg;
     Color fg;
-    if (tone == GlassPillTone.gold) {
-      bg = AppTheme.solarGold;
-      fg = AppTheme.obsidian;
+    Color? borderColor;
+
+    if (tone == GlassPillTone.mint) {
+      bg = AppTheme.emeraldLight;
+      fg = AppTheme.emerald;
+      borderColor = const Color(0xFFA7F3D0);
+    } else if (tone == GlassPillTone.gold) {
+      bg = AppTheme.amberSoft;
+      fg = AppTheme.warning;
+      borderColor = const Color(0xFFFDE68A);
     } else if (tone == GlassPillTone.obsidian) {
       bg = AppTheme.obsidian;
       fg = AppTheme.textOnDark;
     } else if (tone == GlassPillTone.coral) {
       bg = AppTheme.errorLight;
       fg = AppTheme.error;
+      borderColor = const Color(0xFFFECACA);
     } else {
-      bg = Colors.white.withValues(alpha: 0.78);
+      bg = AppTheme.warmSurface;
       fg = AppTheme.textPrimary;
+      borderColor = AppTheme.border;
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        border: borderColor != null ? Border.all(color: borderColor) : null,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(
             child: Text(
               label,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: fg,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           const SizedBox(width: 4),
-          Text(valueText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: fg)),
+          Text(
+            valueText,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: fg,
+              fontFeatures: AppTheme.tabularFigures,
+            ),
+          ),
         ],
       ),
     );

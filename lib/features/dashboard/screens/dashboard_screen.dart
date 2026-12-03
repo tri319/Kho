@@ -23,7 +23,15 @@ class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key, this.onNavigateTab});
 
   String _formatHeaderDate(DateTime dt) {
-    const weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+    const weekdays = [
+      'Thứ Hai',
+      'Thứ Ba',
+      'Thứ Tư',
+      'Thứ Năm',
+      'Thứ Sáu',
+      'Thứ Bảy',
+      'Chủ Nhật',
+    ];
     final weekday = weekdays[(dt.weekday - 1) % 7];
     final day = dt.day.toString().padLeft(2, '0');
     final month = dt.month.toString().padLeft(2, '0');
@@ -31,7 +39,9 @@ class DashboardScreen extends ConsumerWidget {
   }
 
   String _formatCompactVnd(double amount) {
-    if (amount >= 1000000000) return '${(amount / 1000000000).toStringAsFixed(1)} tỷ';
+    if (amount >= 1000000000) {
+      return '${(amount / 1000000000).toStringAsFixed(1)} tỷ';
+    }
     if (amount >= 1000000) return '${(amount / 1000000).toStringAsFixed(1)}tr';
     if (amount >= 1000) return '${(amount / 1000).toStringAsFixed(0)}k';
     return '${amount.toStringAsFixed(0)}đ';
@@ -39,8 +49,13 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen<AsyncValue<DashboardSummaryModel>>(dashboardSummaryProvider, (previous, next) {
-      if (next.hasError && next.hasValue && (previous?.error != next.error || previous?.isLoading == true)) {
+    ref.listen<AsyncValue<DashboardSummaryModel>>(dashboardSummaryProvider, (
+      previous,
+      next,
+    ) {
+      if (next.hasError &&
+          next.hasValue &&
+          (previous?.error != next.error || previous?.isLoading == true)) {
         final errText = next.error.toString().replaceFirst('Exception: ', '');
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -51,7 +66,9 @@ class DashboardScreen extends ConsumerWidget {
               action: SnackBarAction(
                 label: 'Thử lại',
                 textColor: AppTheme.solarGold,
-                onPressed: () => ref.read(dashboardSummaryProvider.notifier).refreshSummary(),
+                onPressed: () => ref
+                    .read(dashboardSummaryProvider.notifier)
+                    .refreshSummary(),
               ),
             ),
           );
@@ -66,15 +83,18 @@ class DashboardScreen extends ConsumerWidget {
     final greeting = now.hour < 12
         ? 'Chào buổi sáng'
         : (now.hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối');
-    final userName = (authState.user?['fullName'] ?? authState.user?['name'] ?? 'Quản lý').toString();
+    final userName =
+        (authState.user?['fullName'] ?? authState.user?['name'] ?? 'Quản lý')
+            .toString();
 
     return RefreshIndicator(
       color: AppTheme.obsidian,
       backgroundColor: AppTheme.warmSurface,
-      onRefresh: () => ref.read(dashboardSummaryProvider.notifier).refreshSummary(),
+      onRefresh: () =>
+          ref.read(dashboardSummaryProvider.notifier).refreshSummary(),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 28),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         child: GlassAppear(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,7 +110,7 @@ class DashboardScreen extends ConsumerWidget {
                           '$greeting, $userName',
                           style: const TextStyle(
                             fontSize: 22,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             color: AppTheme.textPrimary,
                             letterSpacing: -0.6,
                             height: 1.15,
@@ -98,14 +118,29 @@ class DashboardScreen extends ConsumerWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _formatHeaderDate(now),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.textSecondary,
-                            fontWeight: FontWeight.w500,
-                          ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.calendar_today_rounded,
+                              size: 12.5,
+                              color: AppTheme.amberAccent,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                _formatHeaderDate(now),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppTheme.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: AppTheme.tabularFigures,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -118,13 +153,15 @@ class DashboardScreen extends ConsumerWidget {
                     onTap: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const CreateOrderScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const CreateOrderScreen(),
+                        ),
                       );
                     },
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               if (summaryAsync.isLoading && !summaryAsync.hasValue)
                 const DashboardShimmerSkeleton()
               else if (summaryAsync.hasError && !summaryAsync.hasValue)
@@ -159,7 +196,9 @@ class DashboardScreen extends ConsumerWidget {
         ? chartPoints.map((p) => p.revenue).toList()
         : List.filled(7, 0.0);
     final labels = chartPoints.isNotEmpty
-        ? chartPoints.map((p) => p.dayOfWeek.isNotEmpty ? p.dayOfWeek : p.label).toList()
+        ? chartPoints
+            .map((p) => p.dayOfWeek.isNotEmpty ? p.dayOfWeek : p.label)
+            .toList()
         : const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
     return Column(
@@ -167,13 +206,13 @@ class DashboardScreen extends ConsumerWidget {
       children: [
         if (isRefreshing)
           const Padding(
-            padding: EdgeInsets.only(bottom: 10),
+            padding: EdgeInsets.only(bottom: 12),
             child: ClipRRect(
               borderRadius: BorderRadius.all(Radius.circular(999)),
               child: LinearProgressIndicator(
                 minHeight: 3,
-                color: AppTheme.solarGold,
-                backgroundColor: Color(0x221E1D1B),
+                color: AppTheme.amberAccent,
+                backgroundColor: AppTheme.surfaceVariant,
               ),
             ),
           ),
@@ -209,7 +248,7 @@ class DashboardScreen extends ConsumerWidget {
             }
           },
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         DashboardKpiGrid(
           totalProducts: summary.totalProducts,
           pendingOrders: summary.pendingOrders,
@@ -219,7 +258,7 @@ class DashboardScreen extends ConsumerWidget {
           paidPercent: (summary.paidRatio * 100).round(),
           onNavigateTab: onNavigateTab,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         RevenueChartCard(
           revenue: summary.totalRevenue,
           completedOrders: summary.completedOrders,
@@ -231,7 +270,7 @@ class DashboardScreen extends ConsumerWidget {
           formatCompactVnd: _formatCompactVnd,
           onTap: () => onNavigateTab?.call(6),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         LowStockAlertList(
           paidRatio: summary.paidRatio,
           compactPaid: _formatCompactVnd(summary.totalPaidAmount),
@@ -241,12 +280,12 @@ class DashboardScreen extends ConsumerWidget {
           expiringCount: summary.expiringOrExpiredCount,
           onNavigateTab: onNavigateTab,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         QuickActionsBar(
           pendingOrders: summary.pendingOrders,
           lowStock: summary.lowStockCount,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         RecentOrdersSection(
           recentOrders: summary.recentOrders,
           currencyFormat: currencyFormat,

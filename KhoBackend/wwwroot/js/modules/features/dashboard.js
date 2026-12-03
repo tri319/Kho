@@ -2,8 +2,8 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatCompactVnd, escapeHtml } from '../core/utils.js';
 import { showToast, syncDrawerBadges, switchView } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v21';
-import { applyProductFilters } from './products.js?v=20261203_v26';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
+import { applyProductFilters } from './products.js?v=20261203_v27';
 
 let dashboardCopilotMounted = false;
 let dashboardDateBound = false;
@@ -405,10 +405,10 @@ export function renderExpiryAlertsFromSummary(items, totalCount) {
     return `
       <tr>
         <td style="min-width: 140px;">
-          <div style="font-weight: 600; line-height: 1.35; color: var(--obsidian); margin-bottom: 2px;">${escapeHtml(p.name)}</div>
-          <span class="badge badge-secondary" style="font-family: monospace; font-size: 10px; padding: 1px 6px;">${escapeHtml(p.sku)}</span>
+          <div style="font-weight: 600; line-height: 1.35; color: var(--obsidian); margin-bottom: 3px;">${escapeHtml(p.name)}</div>
+          <span class="mono-tag" style="font-size: 10.5px; padding: 1px 6px;">${escapeHtml(p.sku)}</span>
         </td>
-        <td style="text-align: center;"><span style="font-weight: 700; color: var(--obsidian); font-size: 14px;">${p.stockQuantity}</span></td>
+        <td style="text-align: center;"><span class="tabular-nums" style="font-weight: 700; color: var(--obsidian); font-size: 14px;">${p.stockQuantity}</span></td>
         <td style="font-size: 12px; color: var(--text-secondary); white-space: nowrap;">${expDateStr}</td>
         <td style="white-space: nowrap;">${statusBadge}</td>
       </tr>
@@ -449,10 +449,10 @@ export function renderAgingStockFromSummary(items, totalCount) {
     return `
       <tr>
         <td style="min-width: 140px;">
-          <div style="font-weight: 600; line-height: 1.35; color: var(--obsidian); margin-bottom: 2px;">${escapeHtml(p.name)}</div>
-          <span class="badge badge-secondary" style="font-family: monospace; font-size: 10px; padding: 1px 6px;">${escapeHtml(p.sku)}</span>
+          <div style="font-weight: 600; line-height: 1.35; color: var(--obsidian); margin-bottom: 3px;">${escapeHtml(p.name)}</div>
+          <span class="mono-tag" style="font-size: 10.5px; padding: 1px 6px;">${escapeHtml(p.sku)}</span>
         </td>
-        <td style="text-align: center;"><span style="font-weight: 700; color: var(--obsidian); font-size: 14px;">${p.stockQuantity}</span></td>
+        <td style="text-align: center;"><span class="tabular-nums" style="font-weight: 700; color: var(--obsidian); font-size: 14px;">${p.stockQuantity}</span></td>
         <td style="font-size: 12px; color: var(--text-secondary); white-space: nowrap;">${createdStr}</td>
         <td style="white-space: nowrap;">${ageBadge}</td>
       </tr>
@@ -499,12 +499,12 @@ function renderLowStockTable(items) {
   tbody.innerHTML = items.slice(0, 5).map(p => `
     <tr>
       <td style="min-width: 140px;">
-        <div style="font-weight: 600; line-height: 1.35; color: var(--obsidian); margin-bottom: 2px;">${escapeHtml(p.name)}</div>
-        <span class="badge badge-secondary" style="font-family: monospace; font-size: 10px; padding: 1px 6px;">${escapeHtml(p.sku)}</span>
+        <div style="font-weight: 600; line-height: 1.35; color: var(--obsidian); margin-bottom: 3px;">${escapeHtml(p.name)}</div>
+        <span class="mono-tag" style="font-size: 10.5px; padding: 1px 6px;">${escapeHtml(p.sku)}</span>
       </td>
-      <td style="text-align: center;"><span style="font-weight: 700; color: var(--danger); font-size: 14px;">${p.stockQuantity}</span></td>
-      <td style="text-align: center; font-size: 12px; color: var(--text-secondary);">${p.minStockLevel}</td>
-      <td style="white-space: nowrap;"><span class="badge badge-danger"><i class="fa-solid fa-triangle-exclamation"></i> Tồn thấp</span></td>
+      <td style="text-align: center;"><span class="tabular-nums" style="font-weight: 700; color: var(--danger); font-size: 14px;">${p.stockQuantity}</span></td>
+      <td style="text-align: center; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums;">${p.minStockLevel}</td>
+      <td style="white-space: nowrap;"><span class="badge badge-danger"><span class="status-dot-sm"></span> Tồn thấp</span></td>
     </tr>
   `).join('');
 }
@@ -518,11 +518,11 @@ function renderTopSellingTable(items) {
       tbody.innerHTML = items.map(p => `
         <tr>
           <td>
-            <div style="font-weight: 600;">${escapeHtml(p.productName)}</div>
-            <small style="color: var(--text-light); font-family: monospace;">${escapeHtml(p.productSku || '')}</small>
+            <div style="font-weight: 600; color: var(--obsidian); margin-bottom: 2px;">${escapeHtml(p.productName)}</div>
+            <span class="mono-tag" style="font-size: 10.5px; padding: 1px 6px;">${escapeHtml(p.productSku || '')}</span>
           </td>
-          <td style="font-weight: 700; color: var(--primary);">${p.totalSold} đã bán</td>
-          <td style="font-weight: 600;">${formatCurrency(p.totalRevenue)}</td>
+          <td style="font-weight: 700; color: var(--obsidian); font-variant-numeric: tabular-nums;">${p.totalSold} đã bán</td>
+          <td class="num-col">${formatCurrency(p.totalRevenue)}</td>
         </tr>
       `).join('');
     }
@@ -588,43 +588,46 @@ function renderRevenueTrendChart(dailyData, canvasId = 'revenueTrendChart', fall
     revenues = weights.map(w => Math.round(fallbackTotalRev * w));
   }
 
-  let maxRev = 0;
-  let maxIdx = -1;
-  revenues.forEach((val, idx) => {
-    if (val >= maxRev) {
-      maxRev = val;
-      maxIdx = idx;
-    }
-  });
-
-  const bgColors = revenues.map((val, idx) => (idx === maxIdx && val > 0 ? '#F5D042' : '#1E1D1B'));
-  const hoverColors = revenues.map((val, idx) => (idx === maxIdx && val > 0 ? '#DCA614' : '#383531'));
+  const canvasCtx2d = ctx.getContext('2d');
+  const chartHeight = ctx.parentElement?.clientHeight || 220;
+  const areaGradient = canvasCtx2d.createLinearGradient(0, 0, 0, chartHeight);
+  areaGradient.addColorStop(0, 'rgba(217, 119, 6, 0.24)');
+  areaGradient.addColorStop(1, 'rgba(217, 119, 6, 0.0)');
 
   state[chartKey] = new window.Chart(ctx, {
-    type: 'bar',
+    type: 'line',
     data: {
       labels,
       datasets: [{
         label: 'Doanh Thu (VNĐ)',
         data: revenues,
-        backgroundColor: bgColors,
-        hoverBackgroundColor: hoverColors,
-        borderRadius: 999,
-        borderSkipped: false,
-        barThickness: 20
+        borderColor: '#D97706',
+        borderWidth: 2.5,
+        tension: 0.38,
+        fill: true,
+        backgroundColor: areaGradient,
+        pointRadius: 3.5,
+        pointHoverRadius: 6,
+        pointBackgroundColor: '#FFFFFF',
+        pointBorderColor: '#D97706',
+        pointBorderWidth: 2,
+        pointHoverBackgroundColor: '#D97706',
+        pointHoverBorderColor: '#FFFFFF'
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#1E1D1B',
-          titleColor: '#FAF6F0',
-          bodyColor: '#F5D042',
+          backgroundColor: '#141413',
+          titleColor: '#FAF8F5',
+          bodyColor: '#FDE68A',
           padding: 10,
           cornerRadius: 12,
+          displayColors: false,
           callbacks: {
             label: (c) => ` Doanh thu: ${formatCurrency(c.raw)}`
           }
@@ -633,15 +636,20 @@ function renderRevenueTrendChart(dailyData, canvasId = 'revenueTrendChart', fall
       scales: {
         y: {
           beginAtZero: true,
+          border: { display: false, dash: [4, 4] },
           ticks: {
             callback: (v) => formatCompactVnd(v),
             font: { family: 'Be Vietnam Pro', size: 11, weight: '600' },
-            color: '#6B6358'
+            color: '#78716C'
           },
-          grid: { color: 'rgba(42, 32, 21, 0.08)' }
+          grid: {
+            color: 'rgba(0, 0, 0, 0.05)',
+            tickLength: 0
+          }
         },
         x: {
-          ticks: { font: { family: 'Be Vietnam Pro', size: 11, weight: '600' }, color: '#6B6358' },
+          border: { display: false },
+          ticks: { font: { family: 'Be Vietnam Pro', size: 11, weight: '600' }, color: '#78716C' },
           grid: { display: false }
         }
       }

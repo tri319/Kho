@@ -19,7 +19,8 @@ class QuickActionsBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassCard(
       variant: GlassCardVariant.obsidian,
-      padding: const EdgeInsets.all(18),
+      borderRadius: AppTheme.cardRadius,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -39,23 +40,30 @@ class QuickActionsBar extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: AppTheme.solarGold.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: const Text(
                   '4 nghiệp vụ',
                   style: TextStyle(
                     color: AppTheme.solarGold,
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
+                    fontFeatures: AppTheme.tabularFigures,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _buildDarkTaskItem(
             title: 'Tạo đơn Bán hàng & Xuất hóa đơn',
             subtitle: pendingOrders > 0
@@ -81,7 +89,9 @@ class QuickActionsBar extends StatelessWidget {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const AddTransactionScreen(type: 'IN')),
+                MaterialPageRoute(
+                  builder: (_) => const AddTransactionScreen(type: 'IN'),
+                ),
               );
             },
           ),
@@ -95,7 +105,9 @@ class QuickActionsBar extends StatelessWidget {
               await Navigator.push<String>(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const BarcodeScannerScreen(title: 'Quét Barcode Sản phẩm'),
+                  builder: (_) => const BarcodeScannerScreen(
+                    title: 'Quét Barcode Sản phẩm',
+                  ),
                 ),
               );
             },
@@ -109,7 +121,9 @@ class QuickActionsBar extends StatelessWidget {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const AddTransactionScreen(type: 'ADJUST')),
+                MaterialPageRoute(
+                  builder: (_) => const AddTransactionScreen(type: 'ADJUST'),
+                ),
               );
             },
           ),
@@ -127,7 +141,7 @@ class QuickActionsBar extends StatelessWidget {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -137,10 +151,18 @@ class QuickActionsBar extends StatelessWidget {
               height: 36,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: highlightGold
+                      ? AppTheme.solarGold.withValues(alpha: 0.4)
+                      : Colors.white.withValues(alpha: 0.1),
+                ),
               ),
-              child: Icon(icon, color: AppTheme.textOnDark, size: 18),
+              child: Icon(
+                icon,
+                color: highlightGold ? AppTheme.solarGold : AppTheme.textOnDark,
+                size: 18,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -160,7 +182,11 @@ class QuickActionsBar extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(color: AppTheme.textOnDarkMuted, fontSize: 11.5),
+                    style: const TextStyle(
+                      color: AppTheme.textOnDarkMuted,
+                      fontSize: 11.5,
+                      fontFeatures: AppTheme.tabularFigures,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -172,7 +198,9 @@ class QuickActionsBar extends StatelessWidget {
               width: 24,
               height: 24,
               decoration: BoxDecoration(
-                color: highlightGold ? AppTheme.solarGold : Colors.white.withValues(alpha: 0.12),
+                color: highlightGold
+                    ? AppTheme.solarGold
+                    : Colors.white.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -188,6 +216,6 @@ class QuickActionsBar extends StatelessWidget {
   }
 
   Widget _buildDarkTaskDivider() {
-    return Divider(height: 10, color: Colors.white.withValues(alpha: 0.08));
+    return Divider(height: 8, color: Colors.white.withValues(alpha: 0.08));
   }
 }

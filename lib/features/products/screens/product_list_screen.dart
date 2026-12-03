@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -139,18 +140,27 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            16,
-            18,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
+        builder: (ctx, setSheetState) => ClipRRect(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppTheme.sheetRadius),
           ),
-          decoration: const BoxDecoration(
-            color: AppTheme.warmSurface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-          ),
-          child: SingleChildScrollView(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              decoration: BoxDecoration(
+                color: AppTheme.warmSurface.withValues(alpha: 0.94),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppTheme.sheetRadius),
+                ),
+                border: Border.all(color: Colors.white, width: 1.1),
+              ),
+              child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,6 +347,8 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 
@@ -408,7 +420,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
         children: [
           // 1. FROSTED SEARCH & CAPSULE FILTER STRIP
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -473,70 +485,97 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                     final currentList = currentState?.items ?? const <ProductModel>[];
                     final totalMatched = currentState?.totalCount ?? currentList.length;
                     return Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            backgroundColor: _hasCustomFilter
-                                ? AppTheme.solarGoldSoft
-                                : Colors.white.withValues(alpha: 0.72),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
-                          onPressed: _openCustomFilterSheet,
-                          icon: const Icon(Icons.tune_rounded, size: 16),
-                          label: Text(
-                            _hasCustomFilter ? 'Đã lọc tùy chỉnh' : 'Tùy chỉnh lọc',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        Flexible(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    backgroundColor: _hasCustomFilter
+                                        ? AppTheme.amberSoft
+                                        : Colors.white.withValues(alpha: 0.92),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                  onPressed: _openCustomFilterSheet,
+                                  icon: const Icon(Icons.tune_rounded, size: 16),
+                                  label: Text(
+                                    _hasCustomFilter
+                                        ? 'Đã lọc tùy chỉnh'
+                                        : 'Tùy chỉnh lọc',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (_hasCustomFilter) ...[
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  tooltip: 'Đặt lại bộ lọc',
+                                  onPressed: _resetAllFilters,
+                                  icon: const Icon(
+                                    Icons.restart_alt_rounded,
+                                    size: 20,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        if (_hasCustomFilter) ...[
-                          const SizedBox(width: 6),
-                          IconButton(
-                            tooltip: 'Đặt lại bộ lọc',
-                            onPressed: _resetAllFilters,
-                            icon: const Icon(Icons.restart_alt_rounded, size: 20),
-                          ),
-                        ],
-                        const Spacer(),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.obsidian,
-                            foregroundColor: AppTheme.solarGold,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.obsidian,
+                              foregroundColor: AppTheme.solarGold,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                             ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
+                            onPressed: currentList.isEmpty
+                                ? null
+                                : () {
+                                    showModalBottomSheet(
+                                      context: context,
+                                      isScrollControlled: true,
+                                      backgroundColor: Colors.transparent,
+                                      builder: (_) =>
+                                          ProductAiAdvisorBottomSheet(
+                                        filteredProducts: currentList,
+                                        filterSummary:
+                                            _buildFilterSummaryText(),
+                                      ),
+                                    );
+                                  },
+                            icon: const Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 16,
                             ),
-                          ),
-                          onPressed: currentList.isEmpty
-                              ? null
-                              : () {
-                                  showModalBottomSheet(
-                                    context: context,
-                                    isScrollControlled: true,
-                                    backgroundColor: Colors.transparent,
-                                    builder: (_) => ProductAiAdvisorBottomSheet(
-                                      filteredProducts: currentList,
-                                      filterSummary: _buildFilterSummaryText(),
-                                    ),
-                                  );
-                                },
-                          icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-                          label: Text(
-                            'AI ($totalMatched SP)',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                            label: Text(
+                              'AI ($totalMatched SP)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.numericStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.solarGold,
+                              ),
                             ),
                           ),
                         ),
@@ -610,7 +649,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                   child: ListView.separated(
                     controller: _scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
                     itemCount: products.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {

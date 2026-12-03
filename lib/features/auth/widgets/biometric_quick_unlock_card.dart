@@ -41,17 +41,28 @@ class AuthErrorBanner extends StatelessWidget {
           Expanded(
             child: Text(
               displayMsg,
-              style: const TextStyle(color: AppTheme.error, fontSize: 12.5, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: AppTheme.error,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           if (isConnErr)
             TextButton(
               onPressed: () => ServerConnectionDialog.show(context),
-              child: const Text('Đổi', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              child: const Text(
+                'Đổi',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+              ),
             ),
           GestureDetector(
             onTap: onClear,
-            child: const Icon(Icons.close_rounded, size: 18, color: AppTheme.textSecondary),
+            child: const Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: AppTheme.textSecondary,
+            ),
           ),
         ],
       ),
@@ -71,27 +82,45 @@ class BiometricQuickUnlockCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final savedName = (savedUser['name'] ?? 'Người dùng KhoXR').toString();
     final savedEmail = (savedUser['email'] ?? '').toString();
-    final savedAvatar = ApiConstants.resolveImageUrl(savedUser['pictureUrl']?.toString());
-    final savedInitial = savedName.isNotEmpty ? savedName.substring(0, 1).toUpperCase() : 'U';
+    final savedAvatar = ApiConstants.resolveImageUrl(
+      savedUser['pictureUrl']?.toString(),
+    );
+    final savedInitial =
+        savedName.isNotEmpty ? savedName.substring(0, 1).toUpperCase() : 'U';
 
     return GlassCard(
       variant: GlassCardVariant.obsidian,
+      borderRadius: AppTheme.cardRadius,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: AppTheme.solarGold,
-                backgroundImage: savedAvatar.isNotEmpty ? NetworkImage(savedAvatar) : null,
-                child: savedAvatar.isEmpty
-                    ? Text(
-                        savedInitial,
-                        style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.obsidian),
-                      )
-                    : null,
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppTheme.solarGold.withValues(alpha: 0.65),
+                    width: 1.4,
+                  ),
+                ),
+                child: CircleAvatar(
+                  radius: 21,
+                  backgroundColor: AppTheme.solarGold,
+                  backgroundImage:
+                      savedAvatar.isNotEmpty ? NetworkImage(savedAvatar) : null,
+                  child: savedAvatar.isEmpty
+                      ? Text(
+                          savedInitial,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.obsidian,
+                          ),
+                        )
+                      : null,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -100,14 +129,21 @@ class BiometricQuickUnlockCard extends ConsumerWidget {
                   children: [
                     Text(
                       savedName,
-                      style: const TextStyle(color: AppTheme.textOnDark, fontSize: 15, fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        color: AppTheme.textOnDark,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       savedEmail,
-                      style: const TextStyle(color: AppTheme.textOnDarkMuted, fontSize: 12),
+                      style: const TextStyle(
+                        color: AppTheme.textOnDarkMuted,
+                        fontSize: 12,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -116,33 +152,46 @@ class BiometricQuickUnlockCard extends ConsumerWidget {
               ),
               IconButton(
                 tooltip: 'Quên tài khoản vân tay này',
-                onPressed: () => ref.read(authProvider.notifier).logout(forgetBiometric: true),
-                icon: const Icon(Icons.close_rounded, size: 18, color: AppTheme.textOnDarkMuted),
+                onPressed: () =>
+                    ref.read(authProvider.notifier).logout(forgetBiometric: true),
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: AppTheme.textOnDarkMuted,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 44,
+            height: 46,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.solarGold,
                 foregroundColor: AppTheme.obsidian,
-                shape: const StadiumBorder(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               onPressed: () async {
-                final res = await ref.read(authProvider.notifier).unlockWithBiometrics();
+                final res =
+                    await ref.read(authProvider.notifier).unlockWithBiometrics();
                 if (!res.success && context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(res.errorMessage ?? 'Xác thực vân tay thất bại'),
+                      content: Text(
+                        res.errorMessage ?? 'Xác thực vân tay thất bại',
+                      ),
                       backgroundColor: AppTheme.error,
                     ),
                   );
                 }
               },
               icon: const Icon(Icons.fingerprint_rounded, size: 20),
-              label: const Text('Đăng nhập nhanh bằng vân tay', style: TextStyle(fontWeight: FontWeight.w800)),
+              label: const Text(
+                'Đăng nhập nhanh bằng vân tay',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
             ),
           ),
         ],

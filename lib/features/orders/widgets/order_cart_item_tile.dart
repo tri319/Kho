@@ -45,7 +45,11 @@ class OrderCartItemTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     '${currencyFormat.format(product.price)}đ × $quantity = ${currencyFormat.format(product.price * quantity)}đ',
-                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                    style: AppTheme.numericStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ],
               ),

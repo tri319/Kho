@@ -2,9 +2,9 @@ import { API_BASE, state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, getProductImageUrl, downloadCsvFile, debounce, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal, syncDrawerBadges, switchView, renderPaginationBar } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261202_v21';
-import { loadDashboard } from './dashboard.js?v=20261203_v26';
-import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261203_v26';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
+import { loadDashboard } from './dashboard.js?v=20261203_v27';
+import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261203_v27';
 
 let currentFilteredProducts = [];
 let currentFilterSummary = 'Tất cả sản phẩm';
@@ -201,27 +201,27 @@ export function renderProductsList(products) {
           <span class="product-sku-badge">${escapeHtml(p.sku)}</span>
           <div class="product-stock-badge">
             ${isLow
-              ? `<span class="badge badge-danger"><i class="fa-solid fa-triangle-exclamation"></i> Tồn: ${p.stockQuantity}</span>`
-              : `<span class="badge badge-success"><i class="fa-solid fa-check"></i> Tồn: ${p.stockQuantity}</span>`}
+              ? `<span class="badge badge-danger"><span class="status-dot-sm"></span> Tồn: ${p.stockQuantity}</span>`
+              : `<span class="badge badge-success"><span class="status-dot-sm"></span> Tồn: ${p.stockQuantity}</span>`}
           </div>
         </div>
         <div class="product-body">
           <div class="product-cat-name">${escapeHtml(catName)}</div>
           <h4 class="product-name-title" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h4>
-          <div style="margin: 8px 0 10px 0;">
+          <div class="product-shelf-slot">
             ${getProductExpiryOrAgeBadge(p)}
           </div>
           <div class="product-footer-row">
             <span class="product-price-tag">${formatCurrency(p.price)}</span>
             <div class="product-action-btns">
-              <button class="icon-btn" onclick="openPrintBarcodeModal(${p.id})" title="In tem mã vạch Barcode">
-                <i class="fa-solid fa-barcode"></i>
+              <button type="button" class="icon-btn" onclick="openPrintBarcodeModal(${p.id})" title="In tem mã vạch Barcode" aria-label="In tem mã vạch">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
               </button>
-              <button class="icon-btn" onclick="openEditProductModal(${p.id})" title="Chỉnh sửa">
-                <i class="fa-solid fa-pen"></i>
+              <button type="button" class="icon-btn" onclick="openEditProductModal(${p.id})" title="Chỉnh sửa sản phẩm" aria-label="Chỉnh sửa sản phẩm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
               </button>
-              <button class="icon-btn danger" onclick="deleteProduct(${p.id})" title="Xóa">
-                <i class="fa-solid fa-trash"></i>
+              <button type="button" class="icon-btn danger" onclick="deleteProduct(${p.id})" title="Xóa sản phẩm" aria-label="Xóa sản phẩm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
               </button>
             </div>
           </div>
@@ -605,13 +605,15 @@ function renderCategoriesTable(categories) {
 
   tbody.innerHTML = categories.map(c => `
     <tr>
-      <td style="font-family: monospace; font-weight: 700;">#${c.id}</td>
+      <td><span class="mono-tag">#${c.id}</span></td>
       <td style="font-weight: 600; color: var(--primary);">${escapeHtml(c.name)}</td>
       <td style="font-size: 13px; color: var(--text-muted);">${escapeHtml(c.description || '--')}</td>
       <td><span class="badge badge-secondary">${(state.products.filter(p => p.categoryId === c.id)).length} SP</span></td>
       <td>
-        <button class="icon-btn" onclick="openEditCategoryModal(${c.id})" title="Sửa"><i class="fa-solid fa-pen"></i></button>
-        <button class="icon-btn danger" onclick="deleteCategory(${c.id})" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+        <div style="display: flex; gap: 6px;">
+          <button type="button" class="icon-btn" onclick="openEditCategoryModal(${c.id})" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="icon-btn danger" onclick="deleteCategory(${c.id})" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+        </div>
       </td>
     </tr>
   `).join('');

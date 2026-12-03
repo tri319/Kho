@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ Future<void> showAiCopilotSheet({
   required String module,
   required String title,
   required List<CopilotChipOption> chips,
+  String? initialTaskType,
   List<int>? entityIds,
   DateTimeRange? initialDateRange,
   String? filterSummary,
@@ -27,6 +29,7 @@ Future<void> showAiCopilotSheet({
       module: module,
       title: title,
       chips: chips,
+      initialTaskType: initialTaskType,
       entityIds: entityIds,
       initialDateRange: initialDateRange,
       filterSummary: filterSummary,
@@ -39,6 +42,7 @@ class AiCopilotSheet extends ConsumerStatefulWidget {
   final String module;
   final String title;
   final List<CopilotChipOption> chips;
+  final String? initialTaskType;
   final List<int>? entityIds;
   final DateTimeRange? initialDateRange;
   final String? filterSummary;
@@ -49,6 +53,7 @@ class AiCopilotSheet extends ConsumerStatefulWidget {
     required this.module,
     required this.title,
     required this.chips,
+    this.initialTaskType,
     this.entityIds,
     this.initialDateRange,
     this.filterSummary,
@@ -72,8 +77,8 @@ class _AiCopilotSheetState extends ConsumerState<AiCopilotSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedTask =
-        widget.chips.isNotEmpty ? widget.chips.first.taskType : 'overview';
+    _selectedTask = widget.initialTaskType ??
+        (widget.chips.isNotEmpty ? widget.chips.first.taskType : 'overview');
     _dateRange = widget.initialDateRange;
   }
 
@@ -130,330 +135,419 @@ class _AiCopilotSheetState extends ConsumerState<AiCopilotSheet> {
     final isAdmin = ref.watch(authProvider).isAdmin;
     final df = DateFormat('dd/MM/yyyy');
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.9,
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppTheme.sheetRadius),
       ),
-      decoration: const BoxDecoration(
-        color: AppTheme.warmSurface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.black26,
-                borderRadius: BorderRadius.circular(99),
-              ),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.9,
+          ),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppTheme.warmSurface.withValues(alpha: 0.96),
+                AppTheme.warmCanvas.withValues(alpha: 0.94),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 10, 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: const BoxDecoration(
-                      color: AppTheme.obsidian,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: AppTheme.solarGold,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.obsidian,
-                          ),
-                        ),
-                        Text(
-                          widget.filterSummary ??
-                              'Phân tích dữ liệu trực tiếp từ SQL Server',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Cấu hình API AI',
-                    icon: const Icon(Icons.key_rounded, size: 20),
-                    onPressed: () => showAiConfigDialog(
-                      context: context,
-                      ref: ref,
-                      isAdmin: isAdmin,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppTheme.sheetRadius),
             ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  4,
-                  16,
-                  MediaQuery.of(context).viewInsets.bottom + 20,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.92),
+              width: 1.1,
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.textTertiary.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.chips.isNotEmpty) ...[
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: widget.chips.map((c) {
-                          final isSelected = _selectedTask == c.taskType;
-                          return ChoiceChip(
-                            label: Text(c.label),
-                            selected: isSelected,
-                            onSelected: (_) {
-                              setState(() => _selectedTask = c.taskType);
-                            },
-                            selectedColor: AppTheme.obsidian,
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.85),
-                            labelStyle: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isSelected
-                                  ? AppTheme.solarGold
-                                  : AppTheme.obsidian,
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.8),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
-                          onPressed: _pickDateRange,
-                          icon: const Icon(Icons.date_range_rounded, size: 16),
-                          label: Text(
-                            _dateRange == null
-                                ? 'Chọn khoảng ngày'
-                                : '${df.format(_dateRange!.start)} - ${df.format(_dateRange!.end)}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        if (_dateRange != null) ...[
-                          const SizedBox(width: 6),
-                          IconButton(
-                            tooltip: 'Xóa khoảng ngày',
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () => setState(() => _dateRange = null),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _promptController,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        labelText: 'Yêu cầu riêng cho AI (tùy chọn)',
-                        hintText: 'Nhập câu hỏi hoặc mục tiêu phân tích...',
-                        filled: true,
-                        fillColor: Colors.white.withValues(alpha: 0.88),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.obsidian,
-                          foregroundColor: AppTheme.solarGold,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                        onPressed: _isLoading ? null : _runAnalysis,
-                        icon: _isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppTheme.solarGold,
-                                ),
-                              )
-                            : const Icon(Icons.auto_awesome_rounded),
-                        label: Text(
-                          _isLoading ? 'Đang phân tích...' : 'Phân tích với AI',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+                  child: Row(
+                    children: [
                       Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
+                        width: 36,
+                        height: 36,
                         decoration: BoxDecoration(
-                          color: AppTheme.error.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _errorMessage!,
-                          style: const TextStyle(
-                            color: AppTheme.error,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                          gradient: AppTheme.primaryGradient,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppTheme.solarGold.withValues(alpha: 0.55),
                           ),
+                        ),
+                        child: const Icon(
+                          Icons.auto_awesome_rounded,
+                          color: AppTheme.solarGold,
+                          size: 18,
                         ),
                       ),
-                    ],
-                    if (_response != null) ...[
-                      const SizedBox(height: 14),
-                      if (_response!.notice != null &&
-                          _response!.notice!.isNotEmpty)
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          margin: const EdgeInsets.only(bottom: 8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.solarGold.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            _response!.notice!,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.obsidian,
-                            ),
-                          ),
-                        ),
-                      GlassCard(
-                        padding: const EdgeInsets.all(14),
+                      const SizedBox(width: 10),
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${_response!.modelUsed} • ${_response!.usedLiveAi ? 'Live AI' : 'SQL Fallback'}',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: () {
-                                    Clipboard.setData(
-                                      ClipboardData(
-                                        text: _response!.analysisMarkdown,
-                                      ),
-                                    );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Đã sao chép kết quả AI!'),
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.copy_rounded, size: 16),
-                                  label: const Text('Sao chép'),
-                                ),
-                              ],
-                            ),
-                            if (_response!.contextMetricsSummary.isNotEmpty) ...[
-                              Text(
-                                _response!.contextMetricsSummary,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.solarGoldDeep,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                            ],
-                            const Divider(height: 12),
-                            SelectableText(
-                              _response!.analysisMarkdown,
+                            Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 13,
-                                height: 1.5,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
                                 color: AppTheme.obsidian,
                               ),
                             ),
-                            if (_response!.quickActions.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: _response!.quickActions.map((qa) {
-                                  return ActionChip(
-                                    label: Text(qa.label),
-                                    backgroundColor: AppTheme.solarGoldSoft,
-                                    labelStyle: const TextStyle(
+                            Text(
+                              widget.filterSummary ??
+                                  'Phân tích dữ liệu trực tiếp từ SQL Server',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Cấu hình API AI',
+                        icon: const Icon(Icons.key_rounded, size: 20),
+                        onPressed: () => showAiConfigDialog(
+                          context: context,
+                          ref: ref,
+                          isAdmin: isAdmin,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      12,
+                      16,
+                      MediaQuery.of(context).viewInsets.bottom + 24,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (widget.chips.isNotEmpty) ...[
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: widget.chips.map((c) {
+                                final isSelected = _selectedTask == c.taskType;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(c.label),
+                                    selected: isSelected,
+                                    showCheckmark: false,
+                                    onSelected: (_) {
+                                      setState(() => _selectedTask = c.taskType);
+                                    },
+                                    selectedColor: AppTheme.obsidian,
+                                    backgroundColor: Colors.white,
+                                    side: BorderSide(
+                                      color: isSelected
+                                          ? AppTheme.amberAccent
+                                          : AppTheme.border,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    labelStyle: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
-                                      color: AppTheme.obsidian,
+                                      color: isSelected
+                                          ? AppTheme.solarGold
+                                          : AppTheme.obsidian,
                                     ),
-                                    onPressed: () {
-                                      if (widget.onQuickAction != null) {
-                                        Navigator.pop(context);
-                                        widget.onQuickAction!(qa);
-                                      }
-                                    },
-                                  );
-                                }).toList(),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        Row(
+                          children: [
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                backgroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              onPressed: _pickDateRange,
+                              icon: const Icon(
+                                Icons.date_range_rounded,
+                                size: 16,
+                                color: AppTheme.amberAccent,
+                              ),
+                              label: Text(
+                                _dateRange == null
+                                    ? 'Chọn khoảng ngày'
+                                    : '${df.format(_dateRange!.start)} - ${df.format(_dateRange!.end)}',
+                                style: AppTheme.numericStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.obsidian,
+                                ),
+                              ),
+                            ),
+                            if (_dateRange != null) ...[
+                              const SizedBox(width: 6),
+                              IconButton(
+                                tooltip: 'Xóa khoảng ngày',
+                                icon: const Icon(Icons.clear_rounded, size: 18),
+                                onPressed: () =>
+                                    setState(() => _dateRange = null),
                               ),
                             ],
                           ],
                         ),
-                      ),
-                    ],
-                  ],
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _promptController,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'Yêu cầu riêng cho AI (tùy chọn)',
+                            hintText: 'Nhập câu hỏi hoặc mục tiêu phân tích...',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.obsidian,
+                              foregroundColor: AppTheme.solarGold,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _isLoading ? null : _runAnalysis,
+                            icon: _isLoading
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppTheme.solarGold,
+                                    ),
+                                  )
+                                : const Icon(Icons.auto_awesome_rounded),
+                            label: Text(
+                              _isLoading
+                                  ? 'Đang phân tích...'
+                                  : 'Phân tích với AI',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppTheme.errorLight,
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.inputRadius),
+                              border: Border.all(
+                                color: AppTheme.error.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Text(
+                              _errorMessage!,
+                              style: const TextStyle(
+                                color: AppTheme.error,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_response != null) ...[
+                          const SizedBox(height: 16),
+                          if (_response!.notice != null &&
+                              _response!.notice!.isNotEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: AppTheme.amberSoft,
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.inputRadius),
+                                border: Border.all(
+                                  color: AppTheme.amberAccent
+                                      .withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Text(
+                                _response!.notice!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.obsidian,
+                                ),
+                              ),
+                            ),
+                          GlassCard(
+                            variant: GlassCardVariant.milky,
+                            borderRadius: AppTheme.cardRadius,
+                            customBorderColor:
+                                AppTheme.amberAccent.withValues(alpha: 0.35),
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${_response!.modelUsed} • ${_response!.usedLiveAi ? 'Live AI' : 'SQL Fallback'}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                      ),
+                                      onPressed: () {
+                                        Clipboard.setData(
+                                          ClipboardData(
+                                            text: _response!.analysisMarkdown,
+                                          ),
+                                        );
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Đã sao chép kết quả AI!',
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.copy_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Sao chép'),
+                                    ),
+                                  ],
+                                ),
+                                if (_response!
+                                    .contextMetricsSummary.isNotEmpty) ...[
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.amberSoft
+                                          .withValues(alpha: 0.55),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      _response!.contextMetricsSummary,
+                                      style: AppTheme.numericStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.warning,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                                const Divider(height: 14),
+                                SelectableText(
+                                  _response!.analysisMarkdown,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.58,
+                                    color: AppTheme.obsidian,
+                                    fontFeatures: AppTheme.tabularFigures,
+                                  ),
+                                ),
+                                if (_response!.quickActions.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: _response!.quickActions.map((qa) {
+                                      return ActionChip(
+                                        label: Text(qa.label),
+                                        backgroundColor: AppTheme.amberSoft,
+                                        side: BorderSide(
+                                          color: AppTheme.amberAccent
+                                              .withValues(alpha: 0.38),
+                                        ),
+                                        labelStyle: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.obsidian,
+                                        ),
+                                        onPressed: () {
+                                          if (widget.onQuickAction != null) {
+                                            Navigator.pop(context);
+                                            widget.onQuickAction!(qa);
+                                          }
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

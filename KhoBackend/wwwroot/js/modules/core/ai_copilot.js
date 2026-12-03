@@ -2,42 +2,74 @@ import { api } from './api.js';
 import { chatState } from './state.js';
 import { escapeHtml } from './utils.js';
 import { showToast } from './ui.js';
-import { openAiConfigModal, openChatbotPanel } from '../features/chat.js?v=20261202_v20';
+import { openAiConfigModal, openChatbotPanel } from '../features/chat.js?v=20261203_v27';
 
 function renderSafeMarkdown(text) {
   const safe = escapeHtml(text || '');
   const lines = safe.split(/\r?\n/);
   const parts = [];
   let inList = false;
+  let tableRows = [];
 
   const formatInline = (line) => line
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code style="background:rgba(30,29,27,0.08);padding:1px 5px;border-radius:6px;font-size:12px;">$1</code>');
+    .replace(/`([^`]+)`/g, '<code style="background:rgba(28,25,23,0.07);padding:1px 6px;border-radius:6px;font-family:var(--font-mono);font-size:12px;">$1</code>');
+
+  const flushList = () => {
+    if (inList) {
+      parts.push('</ul>');
+      inList = false;
+    }
+  };
+
+  const flushTable = () => {
+    if (!tableRows.length) return;
+    const isSeparatorRow = (cells) => cells.every(c => /^:?-{2,}:?$/.test(c.trim()));
+    const headerCells = tableRows[0];
+    const startBodyIdx = tableRows.length > 1 && isSeparatorRow(tableRows[1]) ? 2 : 1;
+    let html = '<div class="khoxr-cp-md-table-wrap"><table class="khoxr-cp-md-table"><thead><tr>';
+    headerCells.forEach(c => { html += `<th>${formatInline(c.trim())}</th>`; });
+    html += '</tr></thead><tbody>';
+    for (let i = startBodyIdx; i < tableRows.length; i += 1) {
+      html += '<tr>';
+      tableRows[i].forEach(c => { html += `<td>${formatInline(c.trim())}</td>`; });
+      html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+    parts.push(html);
+    tableRows = [];
+  };
 
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) {
-      if (inList) {
-        parts.push('</ul>');
-        inList = false;
-      }
+      flushList();
+      flushTable();
       continue;
     }
+    if (line.startsWith('|') && line.endsWith('|') && line.length > 2) {
+      flushList();
+      const cells = line.slice(1, -1).split('|');
+      tableRows.push(cells);
+      continue;
+    }
+    flushTable();
     if (line.startsWith('### ')) {
-      if (inList) { parts.push('</ul>'); inList = false; }
+      flushList();
       parts.push(`<h4>${formatInline(line.slice(4))}</h4>`);
     } else if (line.startsWith('## ')) {
-      if (inList) { parts.push('</ul>'); inList = false; }
+      flushList();
       parts.push(`<h3>${formatInline(line.slice(3))}</h3>`);
     } else if (line.startsWith('- ') || line.startsWith('* ')) {
       if (!inList) { parts.push('<ul>'); inList = true; }
       parts.push(`<li>${formatInline(line.slice(2))}</li>`);
     } else {
-      if (inList) { parts.push('</ul>'); inList = false; }
+      flushList();
       parts.push(`<p style="margin:4px 0;">${formatInline(line)}</p>`);
     }
   }
-  if (inList) parts.push('</ul>');
+  flushList();
+  flushTable();
   return parts.join('');
 }
 
@@ -125,11 +157,18 @@ export function mountCopilotBar(containerId, config = {}) {
 
     runBtn.disabled = true;
     runBtn.textContent = 'Đang phân tích...';
+    root.classList.add('is-analyzing');
     resultBox.style.display = 'block';
     noticeEl.style.display = 'none';
     actionsEl.style.display = 'none';
     metaEl.textContent = 'Đang tổng hợp dữ liệu SQL Server...';
-    bodyEl.innerHTML = '<p style="color:#78716C;">Đang phân tích dữ liệu thực tế...</p>';
+    bodyEl.innerHTML = `
+      <div class="khoxr-cp-shimmer-wrap">
+        <div class="khoxr-cp-shimmer" style="width: 62%;"></div>
+        <div class="khoxr-cp-shimmer" style="width: 94%;"></div>
+        <div class="khoxr-cp-shimmer" style="width: 78%;"></div>
+      </div>
+    `;
 
     try {
       const res = await api('/api/chat/copilot', 'POST', {
@@ -176,6 +215,7 @@ export function mountCopilotBar(containerId, config = {}) {
       resultBox.style.display = 'none';
       showToast(`Lỗi AI Copilot: ${err.message}`, 'error');
     } finally {
+      root.classList.remove('is-analyzing');
       runBtn.disabled = false;
       runBtn.textContent = '✨ AI Phân tích';
     }
