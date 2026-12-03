@@ -71,6 +71,144 @@ void main() {
         throwsA(predicate((e) => e.toString().contains('Không đủ tồn kho'))),
       );
     });
+
+    test('getOrderPayments calls GET /Orders/{id}/payments and parses ledger', () async {
+      late http.Request capturedRequest;
+      setHttpClientForTest(MockClient((request) async {
+        capturedRequest = request;
+        return http.Response.bytes(
+          utf8.encode(jsonEncode([
+            {
+              'id': 10,
+              'orderId': 42,
+              'amount': 300000,
+              'paymentMethod': 'Cash',
+              'note': 'Đợt 1',
+              'collectedByUserId': 2,
+              'collectedByUsername': 'staff01',
+              'createdAt': '2026-12-03T08:00:00Z',
+            },
+            {
+              'id': 11,
+              'orderId': 42,
+              'amount': 200000,
+              'paymentMethod': 'BankTransfer',
+              'referenceCode': 'VCB-8899',
+              'collectedByUserId': 1,
+              'collectedByUsername': 'admin',
+              'createdAt': '2026-12-03T09:00:00Z',
+            },
+          ])),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+
+      final repo = OrderRepository();
+      final payments = await repo.getOrderPayments(42);
+
+      expect(capturedRequest.method, 'GET');
+      expect(capturedRequest.url.path, endsWith('/api/Orders/42/payments'));
+      expect(payments.length, 2);
+      expect(payments[0].amount, 300000.0);
+      expect(payments[1].paymentMethod, 'BankTransfer');
+      expect(payments[1].referenceCode, 'VCB-8899');
+    });
+
+    test('addOrderPayment posts JSON payload and returns created OrderPaymentModel on 201', () async {
+      late http.Request capturedRequest;
+      setHttpClientForTest(MockClient((request) async {
+        capturedRequest = request;
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'id': 15,
+            'orderId': 42,
+            'amount': 450000,
+            'paymentMethod': 'BankTransfer',
+            'referenceCode': 'FT-20261203',
+            'note': 'Thanh toán phần còn lại',
+            'collectedByUserId': 1,
+            'collectedByUsername': 'admin',
+            'createdAt': '2026-12-03T10:30:00Z',
+          })),
+          201,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+
+      final repo = OrderRepository();
+      final created = await repo.addOrderPayment(
+        42,
+        amount: 450000,
+        paymentMethod: 'BankTransfer',
+        referenceCode: 'FT-20261203',
+        note: 'Thanh toán phần còn lại',
+      );
+
+      expect(capturedRequest.method, 'POST');
+      expect(capturedRequest.url.path, endsWith('/api/Orders/42/payments'));
+      final sentBody = jsonDecode(capturedRequest.body) as Map<String, dynamic>;
+      expect(sentBody['amount'], 450000);
+      expect(sentBody['paymentMethod'], 'BankTransfer');
+      expect(sentBody['referenceCode'], 'FT-20261203');
+      expect(sentBody['note'], 'Thanh toán phần còn lại');
+
+      expect(created.id, 15);
+      expect(created.amount, 450000.0);
+      expect(created.collectedByUsername, 'admin');
+    });
+
+    test('addOrderPayment throws server message on 400 overpay', () async {
+      setHttpClientForTest(MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'message': 'Số tiền thu vượt quá tổng giá trị đơn hàng (Còn phải thu: 100,000đ).',
+          })),
+          400,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+
+      final repo = OrderRepository();
+      expect(
+        () => repo.addOrderPayment(42, amount: 500000, paymentMethod: 'Cash'),
+        throwsA(predicate((e) => e.toString().contains('vượt quá tổng giá trị đơn hàng'))),
+      );
+    });
+
+    test('updateOrderPayment throws clear error on 400 and 409 invalid state transitions', () async {
+      final repo = OrderRepository();
+
+      setHttpClientForTest(MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'message': "Đơn hàng đã hoàn thành (COMPLETED) là trạng thái kết thúc, không thể chuyển sang 'PENDING'.",
+          })),
+          400,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+
+      await expectLater(
+        () => repo.updateOrderPayment(42, null, status: 'PENDING'),
+        throwsA(predicate((e) => e.toString().contains('COMPLETED') && e.toString().contains('trạng thái kết thúc'))),
+      );
+
+      setHttpClientForTest(MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'message': 'Xung đột trạng thái: Đơn hàng #42 đã ở trạng thái CANCELLED.',
+          })),
+          409,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+
+      await expectLater(
+        () => repo.updateOrderPayment(42, null, status: 'PROCESSING'),
+        throwsA(predicate((e) => e.toString().contains('Xung đột trạng thái') && e.toString().contains('CANCELLED'))),
+      );
+    });
   });
 
   group('InventoryRepository', () {

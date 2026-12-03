@@ -18,6 +18,7 @@ class OrderModel {
   final String? deliveredByName;
   final String? holdExpiresAt;
   final List<OrderItemModel> items;
+  final List<OrderPaymentModel> payments;
 
   OrderModel({
     this.id,
@@ -39,6 +40,7 @@ class OrderModel {
     this.deliveredByName,
     this.holdExpiresAt,
     this.items = const [],
+    this.payments = const [],
   }) : paidAmount = paidAmount ?? (status == 'CANCELLED' ? 0.0 : totalAmount);
 
   bool get hasDeliveryProof =>
@@ -70,7 +72,9 @@ class OrderModel {
       'paidAmount': paidAmount,
       'shippingAddress': shippingAddress,
       'createdByName': createdByName,
+      if (holdExpiresAt != null) 'holdExpiresAt': holdExpiresAt,
       if (items.isNotEmpty) 'orderItems': items.map((i) => i.toMap()).toList(),
+      if (payments.isNotEmpty) 'payments': payments.map((p) => p.toMap()).toList(),
     };
   }
 
@@ -86,6 +90,14 @@ class OrderModel {
     if (map['orderItems'] != null && map['orderItems'] is List) {
       itemsList = (map['orderItems'] as List)
           .map((item) => OrderItemModel.fromMap(item as Map<String, dynamic>))
+          .toList();
+    }
+
+    List<OrderPaymentModel> paymentsList = [];
+    final rawPayments = map['payments'] ?? map['orderPayments'];
+    if (rawPayments != null && rawPayments is List) {
+      paymentsList = rawPayments
+          .map((p) => OrderPaymentModel.fromMap(p as Map<String, dynamic>))
           .toList();
     }
 
@@ -113,6 +125,7 @@ class OrderModel {
       deliveredByName: map['deliveredByName'] as String?,
       holdExpiresAt: map['holdExpiresAt'] as String?,
       items: itemsList,
+      payments: paymentsList,
     );
   }
 
@@ -136,6 +149,7 @@ class OrderModel {
     String? deliveredByName,
     String? holdExpiresAt,
     List<OrderItemModel>? items,
+    List<OrderPaymentModel>? payments,
   }) {
     return OrderModel(
       id: id ?? this.id,
@@ -157,6 +171,7 @@ class OrderModel {
       deliveredByName: deliveredByName ?? this.deliveredByName,
       holdExpiresAt: holdExpiresAt ?? this.holdExpiresAt,
       items: items ?? this.items,
+      payments: payments ?? this.payments,
     );
   }
 }
@@ -274,4 +289,23 @@ class OrderPaymentModel {
       createdAt: (map['createdAt'] as String?) ?? '',
     );
   }
+
+  factory OrderPaymentModel.fromJson(Map<String, dynamic> json) =>
+      OrderPaymentModel.fromMap(json);
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'orderId': orderId,
+      'amount': amount,
+      'paymentMethod': paymentMethod,
+      if (referenceCode != null) 'referenceCode': referenceCode,
+      if (note != null) 'note': note,
+      if (collectedByUserId != null) 'collectedByUserId': collectedByUserId,
+      'collectedByUsername': collectedByUsername,
+      'createdAt': createdAt,
+    };
+  }
+
+  Map<String, dynamic> toJson() => toMap();
 }

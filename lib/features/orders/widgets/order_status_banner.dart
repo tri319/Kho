@@ -77,6 +77,29 @@ class OrderStatusBanner extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
+                if (order.status == 'PENDING' &&
+                    order.holdExpiresAt != null &&
+                    order.holdExpiresAt!.isNotEmpty) ...[
+                  (() {
+                    DateTime? exp;
+                    try {
+                      exp = DateTime.parse(order.holdExpiresAt!).toLocal();
+                    } catch (_) {}
+                    final isExpired = exp != null && exp.isBefore(DateTime.now());
+                    final formattedExp = exp != null ? dateFormat.format(exp) : order.holdExpiresAt!;
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      child: GlassStatusPill(
+                        label: isExpired
+                            ? 'Quá hạn giữ hàng: $formattedExp'
+                            : 'Hạn giữ tồn đến: $formattedExp',
+                        tone: isExpired ? GlassPillTone.coral : GlassPillTone.gold,
+                        icon: Icons.schedule_rounded,
+                      ),
+                    );
+                  })(),
+                  const SizedBox(height: 10),
+                ],
                 if (order.status == 'PENDING' && onMarkProcessing != null) ...[
                   OutlinedButton.icon(
                     onPressed: onMarkProcessing,

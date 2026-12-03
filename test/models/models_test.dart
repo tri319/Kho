@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kho/core/constants/api_constants.dart';
 import 'package:kho/data/models/inventory_voucher_model.dart';
 import 'package:kho/data/models/order_model.dart';
 import 'package:kho/data/models/product_model.dart';
 import 'package:kho/data/models/report_model.dart';
+import 'package:kho/data/models/user_model.dart';
 
 void main() {
   group('ProductModel JSON serialization', () {
@@ -93,6 +95,158 @@ void main() {
       expect(order.paidAmount, 0.0);
       expect(order.debtAmount, 0.0);
       expect(order.paymentStatusText, 'Đã hủy');
+    });
+
+    test('parses payments ledger, holdExpiresAt and computes remaining debt', () {
+      final order = OrderModel.fromMap({
+        'id': 88,
+        'customerId': 3,
+        'orderDate': '2026-12-03T08:00:00Z',
+        'status': 'PENDING',
+        'totalAmount': 1500000,
+        'paidAmount': 900000,
+        'holdExpiresAt': '2026-12-04T08:00:00Z',
+        'payments': [
+          {
+            'id': 1,
+            'orderId': 88,
+            'amount': 500000,
+            'paymentMethod': 'Cash',
+            'collectedByUsername': 'sales01',
+            'createdAt': '2026-12-03T08:05:00Z',
+          },
+          {
+            'id': 2,
+            'orderId': 88,
+            'amount': 400000,
+            'paymentMethod': 'BankTransfer',
+            'referenceCode': 'FT26337001',
+            'note': 'Đợt 2',
+            'collectedByUsername': 'admin',
+            'createdAt': '2026-12-03T09:10:00Z',
+          },
+        ],
+      });
+
+      expect(order.holdExpiresAt, '2026-12-04T08:00:00Z');
+      expect(order.payments.length, 2);
+      expect(order.payments[1].paymentMethod, 'BankTransfer');
+      expect(order.payments[1].referenceCode, 'FT26337001');
+      expect(order.debtAmount, 600000.0);
+      expect(order.isFullyPaid, isFalse);
+
+      final out = order.toMap();
+      expect(out['holdExpiresAt'], '2026-12-04T08:00:00Z');
+      expect(out['payments'], isA<List>());
+      expect((out['payments'] as List).length, 2);
+    });
+  });
+
+  group('OrderPaymentModel JSON serialization', () {
+    test('fromJson and toJson round-trip preserves ledger fields and labels', () {
+      final rawJson = {
+        'id': 12,
+        'orderId': 99,
+        'amount': 750000.0,
+        'paymentMethod': 'BankTransfer',
+        'referenceCode': 'VCB-998877',
+        'note': 'Thu tiền chuyển khoản đợt 1',
+        'collectedByUserId': 5,
+        'collectedByUsername': 'ketoan@kho.vn',
+        'createdAt': '2026-12-03T10:15:30Z',
+      };
+
+      final payment = OrderPaymentModel.fromJson(rawJson);
+      expect(payment.id, 12);
+      expect(payment.orderId, 99);
+      expect(payment.amount, 750000.0);
+      expect(payment.paymentMethod, 'BankTransfer');
+      expect(payment.paymentMethodLabel, 'Chuyển khoản');
+      expect(payment.referenceCode, 'VCB-998877');
+      expect(payment.note, 'Thu tiền chuyển khoản đợt 1');
+      expect(payment.collectedByUserId, 5);
+      expect(payment.collectedByUsername, 'ketoan@kho.vn');
+      expect(payment.createdAt, '2026-12-03T10:15:30Z');
+
+      final serialized = payment.toJson();
+      expect(serialized['id'], 12);
+      expect(serialized['orderId'], 99);
+      expect(serialized['amount'], 750000.0);
+      expect(serialized['paymentMethod'], 'BankTransfer');
+      expect(serialized['referenceCode'], 'VCB-998877');
+      expect(serialized['collectedByUsername'], 'ketoan@kho.vn');
+      expect(serialized['createdAt'], '2026-12-03T10:15:30Z');
+
+      expect(
+        const OrderPaymentModel(
+          id: 1,
+          orderId: 1,
+          amount: 100,
+          paymentMethod: 'Card',
+          collectedByUsername: 'a',
+          createdAt: '',
+        ).paymentMethodLabel,
+        'Thẻ',
+      );
+      expect(
+        const OrderPaymentModel(
+          id: 2,
+          orderId: 1,
+          amount: 100,
+          paymentMethod: 'Cash',
+          collectedByUsername: 'a',
+          createdAt: '',
+        ).paymentMethodLabel,
+        'Tiền mặt',
+      );
+    });
+  });
+
+  group('UserModel JSON serialization & isActive', () {
+    test('fromMap and toMap preserve isActive true and false', () {
+      final activeUser = UserModel.fromMap({
+        'id': 1,
+        'email': 'manager@kho.vn',
+        'name': 'Quản lý Kho',
+        'role': 'Manager',
+        'isActive': true,
+        'createdAt': '2026-12-01T00:00:00Z',
+      });
+      expect(activeUser.isActive, isTrue);
+      expect(activeUser.isAdmin, isFalse);
+      expect(activeUser.toMap()['isActive'], isTrue);
+
+      final lockedUser = UserModel.fromMap({
+        'id': 2,
+        'email': 'locked@kho.vn',
+        'name': 'Đã khóa',
+        'role': 'SalesStaff',
+        'isActive': false,
+      });
+      expect(lockedUser.isActive, isFalse);
+      expect(lockedUser.toMap()['isActive'], isFalse);
+    });
+  });
+
+  group('ApiConstants security defaults', () {
+    test('defaults do not contain hardcoded private LAN IPs', () {
+      final privateLanIpRegex = RegExp(
+        r'\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b',
+      );
+
+      final defaults = [
+        ApiConstants.defaultBaseUrl,
+        ApiConstants.defaultUsbHost,
+        ApiConstants.defaultLanHost,
+        ApiConstants.host,
+        ApiConstants.baseUrl,
+      ];
+
+      for (final value in defaults) {
+        expect(value, contains('127.0.0.1'));
+        expect(privateLanIpRegex.hasMatch(value), isFalse,
+            reason: 'Không được hardcode IP LAN riêng trong $value');
+      }
     });
   });
 
