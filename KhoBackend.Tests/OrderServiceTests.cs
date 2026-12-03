@@ -34,10 +34,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CreateOrderAsync_ValidOrder_DecrementsStockAndLogsTransactionAndAudit()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedDataAsync(db, initialStock: 10);
                 var service = new OrderService(db.Context, new AuditLogService(db.Context));
 
@@ -76,10 +76,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CreateOrderAsync_ExceedingStock_FailsRollsBackAndKeepsStockUnchanged()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedDataAsync(db, initialStock: 2);
                 var service = new OrderService(db.Context, new AuditLogService(db.Context));
 
@@ -112,10 +112,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task UpdateOrderPaymentAsync_CancelCompletedOrder_RestoresStock()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedDataAsync(db, initialStock: 10);
                 var service = new OrderService(db.Context, new AuditLogService(db.Context));
 
@@ -155,10 +155,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CreateOrderAsync_TamperedClientPriceAndTotal_RecalculatesUsingSqlServerProductPrice()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedDataAsync(db, initialStock: 10);
                 var service = new OrderService(db.Context, new AuditLogService(db.Context));
 
@@ -187,10 +187,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CreateOrderAsync_NegativeQuantity_Returns400AndRollsBack()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedDataAsync(db, initialStock: 10);
                 var service = new OrderService(db.Context, new AuditLogService(db.Context));
 

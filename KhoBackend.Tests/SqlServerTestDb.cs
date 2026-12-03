@@ -6,8 +6,12 @@ using Microsoft.Extensions.Configuration;
 
 namespace KhoBackend.Tests
 {
-    public sealed class SqlServerTestDb : IAsyncLifetime
+    public sealed class SqlServerTestDb : IAsyncLifetime, IAsyncDisposable, IDisposable
     {
+        private static readonly object SweepLock = new();
+        private static Task? _oneTimeSweepTask;
+        private int _disposed;
+
         public AppDbContext Context { get; private set; } = null!;
         public string DatabaseName { get; } = $"KhoDb_Test_{Guid.NewGuid():N}"[..22];
         public string ConnectionString { get; private set; } = string.Empty;
@@ -26,31 +30,238 @@ namespace KhoBackend.Tests
             {
                 Environment.SetEnvironmentVariable("JWT_SECRET_KEY", "TestSecretKeyForUnitTestingWhichIsAtLeast32CharsLong!");
             }
+
             var baseConnStr = ResolveBaseConnectionString();
-            var builder = new SqlConnectionStringBuilder(baseConnStr)
-            {
-                InitialCatalog = DatabaseName,
-                TrustServerCertificate = true,
-                MultipleActiveResultSets = true
-            };
-            ConnectionString = builder.ConnectionString;
+            await EnsureOrphanedTestDatabasesSweptOnceAsync(baseConnStr).ConfigureAwait(false);
+
+            ConnectionString = BuildTestConnectionString(DatabaseName, baseConnStr);
 
             var options = new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlServer(ConnectionString)
                 .Options;
 
             Context = new AppDbContext(options);
-            await Context.Database.MigrateAsync();
-            await SchemaUpgradeHelper.EnsureAdvancedColumnsAsync(Context);
+            await Context.Database.MigrateAsync().ConfigureAwait(false);
+            await SchemaUpgradeHelper.EnsureAdvancedColumnsAsync(Context).ConfigureAwait(false);
         }
 
         public async Task DisposeAsync()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
             if (Context != null)
             {
-                await Context.Database.EnsureDeletedAsync();
-                await Context.DisposeAsync();
+                try
+                {
+                    await Context.Database.CloseConnectionAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore connection close errors during teardown
+                }
+
+                try
+                {
+                    await Context.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore context dispose errors during teardown
+                }
+
+                Context = null!;
             }
+
+            SqlConnection.ClearAllPools();
+
+            if (!string.IsNullOrWhiteSpace(ConnectionString))
+            {
+                await DropDatabaseForceAsync(ConnectionString, DatabaseName).ConfigureAwait(false);
+            }
+        }
+
+        async ValueTask IAsyncDisposable.DisposeAsync()
+        {
+            await DisposeAsync().ConfigureAwait(false);
+        }
+
+        public void Dispose()
+        {
+            DisposeAsync().GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Chạy đúng 1 lần duy nhất mỗi phiên test: quét và xóa các database tạm (KhoDb_Test_%, KhoDb_GL%, ...)
+        /// mồ côi đã tạo quá 15 phút trên master phòng trường hợp lần chạy trước bị tắt ngang.
+        /// </summary>
+        public static Task EnsureOrphanedTestDatabasesSweptOnceAsync(string? baseConnectionString = null)
+        {
+            lock (SweepLock)
+            {
+                _oneTimeSweepTask ??= SweepOrphanedTestDatabasesCoreAsync(
+                    baseConnectionString ?? ResolveBaseConnectionString());
+                return _oneTimeSweepTask;
+            }
+        }
+
+        private static async Task SweepOrphanedTestDatabasesCoreAsync(string baseConnectionString)
+        {
+            try
+            {
+                var masterConnStr = BuildMasterConnectionString(baseConnectionString);
+                await using var conn = new SqlConnection(masterConnStr);
+                await conn.OpenAsync().ConfigureAwait(false);
+
+                const string querySql = @"
+SELECT [name]
+FROM sys.databases
+WHERE database_id > 4
+  AND [name] <> N'KhoAppDB'
+  AND (
+      [name] LIKE N'KhoDb_Test_%'
+      OR [name] LIKE N'KhoDb_GL%'
+      OR [name] LIKE N'KhoDb_Cop_%'
+      OR [name] LIKE N'KhoDb_Dash_%'
+      OR [name] LIKE N'KhoDb_Adv_%'
+      OR [name] LIKE N'KhoDb_Sec_%'
+      OR [name] LIKE N'KhoDb_PagedHttp_%'
+  )
+  AND create_date < DATEADD(MINUTE, -15, GETDATE());";
+
+                var orphanNames = new List<string>();
+                await using (var cmd = new SqlCommand(querySql, conn))
+                await using (var reader = await cmd.ExecuteReaderAsync().ConfigureAwait(false))
+                {
+                    while (await reader.ReadAsync().ConfigureAwait(false))
+                    {
+                        orphanNames.Add(reader.GetString(0));
+                    }
+                }
+
+                foreach (var orphanName in orphanNames)
+                {
+                    try
+                    {
+                        await ExecuteDropDatabaseSqlAsync(conn, orphanName).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of stale orphan DB
+                    }
+                }
+            }
+            catch
+            {
+                // Do not fail test startup if sweep hits transient permissions/timing issue
+            }
+        }
+
+        /// <summary>
+        /// Xóa cưỡng bức database test thông qua kết nối trực tiếp tới master:
+        /// ClearAllPools() -> ALTER DATABASE SET SINGLE_USER WITH ROLLBACK IMMEDIATE -> DROP DATABASE.
+        /// </summary>
+        public static async Task DropDatabaseForceAsync(string targetConnectionString, string? databaseName = null)
+        {
+            if (string.IsNullOrWhiteSpace(targetConnectionString))
+            {
+                return;
+            }
+
+            var targetBuilder = new SqlConnectionStringBuilder(targetConnectionString);
+            var dbName = string.IsNullOrWhiteSpace(databaseName)
+                ? targetBuilder.InitialCatalog
+                : databaseName;
+
+            if (!IsSafeTestDatabaseName(dbName))
+            {
+                return;
+            }
+
+            var masterConnStr = BuildMasterConnectionString(targetBuilder.ConnectionString);
+
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                SqlConnection.ClearAllPools();
+                try
+                {
+                    await using var masterConn = new SqlConnection(masterConnStr);
+                    await masterConn.OpenAsync().ConfigureAwait(false);
+                    await ExecuteDropDatabaseSqlAsync(masterConn, dbName).ConfigureAwait(false);
+                    return;
+                }
+                catch
+                {
+                    if (attempt == 3)
+                    {
+                        return;
+                    }
+                    await Task.Delay(120 * attempt).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static async Task ExecuteDropDatabaseSqlAsync(SqlConnection masterConnection, string dbName)
+        {
+            if (!IsSafeTestDatabaseName(dbName))
+            {
+                return;
+            }
+
+            var escapedBracketName = $"[{dbName.Replace("]", "]]")}]";
+            var sql = $@"
+IF DB_ID(@dbName) IS NOT NULL
+BEGIN
+    ALTER DATABASE {escapedBracketName} SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE {escapedBracketName};
+END;";
+
+            await using var cmd = new SqlCommand(sql, masterConnection)
+            {
+                CommandTimeout = 60
+            };
+            cmd.Parameters.AddWithValue("@dbName", dbName);
+            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        private static bool IsSafeTestDatabaseName(string? dbName)
+        {
+            if (string.IsNullOrWhiteSpace(dbName)) return false;
+            if (dbName.Equals("master", StringComparison.OrdinalIgnoreCase) ||
+                dbName.Equals("model", StringComparison.OrdinalIgnoreCase) ||
+                dbName.Equals("msdb", StringComparison.OrdinalIgnoreCase) ||
+                dbName.Equals("tempdb", StringComparison.OrdinalIgnoreCase) ||
+                dbName.Equals("KhoAppDB", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return dbName.StartsWith("KhoDb_", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string BuildTestConnectionString(string databaseName, string? baseConnectionString = null)
+        {
+            var baseConnStr = baseConnectionString ?? ResolveBaseConnectionString();
+            var builder = new SqlConnectionStringBuilder(baseConnStr)
+            {
+                InitialCatalog = databaseName,
+                TrustServerCertificate = true,
+                MultipleActiveResultSets = true
+            };
+            return builder.ConnectionString;
+        }
+
+        private static string BuildMasterConnectionString(string sourceConnectionString)
+        {
+            var builder = new SqlConnectionStringBuilder(sourceConnectionString)
+            {
+                InitialCatalog = "master",
+                TrustServerCertificate = true,
+                Pooling = false
+            };
+            return builder.ConnectionString;
         }
 
         public static IConfiguration CreateTestConfiguration()
@@ -66,7 +277,7 @@ namespace KhoBackend.Tests
                 .Build();
         }
 
-        private static string ResolveBaseConnectionString()
+        public static string ResolveBaseConnectionString()
         {
             var env = Environment.GetEnvironmentVariable("KHO_TEST_SQLSERVER");
             if (!string.IsNullOrWhiteSpace(env)) return env;

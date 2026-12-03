@@ -8,10 +8,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task GetOverviewReportAsync_ComputesRevenueOrderCountsAndInventoryValue()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var category = new Category { Name = "Gia dụng", Description = "Test" };
                 var customer = new Customer { Name = "Khách A", Phone = "0909000111" };
                 db.Context.Categories.Add(category);

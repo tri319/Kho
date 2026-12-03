@@ -19,12 +19,12 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task InitializeAsync_OnFreshSqlServerDb_SeedsJsonWithoutIdentityErrors()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
-            Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "bootstrap@kho.test");
-            Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "Bootstrap@2026!");
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
+                Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "bootstrap@kho.test");
+                Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "Bootstrap@2026!");
                 await DbInitializer.InitializeAsync(
                     db.Context,
                     new TestHostEnvironment(),

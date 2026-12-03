@@ -30,15 +30,7 @@ namespace KhoBackend.Tests
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "page-admin@kho.test");
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "PageAdmin@2026!");
 
-            var baseConn = Environment.GetEnvironmentVariable("KHO_TEST_SQLSERVER")
-                ?? "Server=KKKK\\SQLEXPRESS;Database=KhoAppDB;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;";
-            var builder = new SqlConnectionStringBuilder(baseConn)
-            {
-                InitialCatalog = dbName,
-                TrustServerCertificate = true,
-                MultipleActiveResultSets = true
-            };
-            connStr = builder.ConnectionString;
+            connStr = SqlServerTestDb.BuildTestConnectionString(dbName);
             var capturedConnStr = connStr;
 
             return new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
@@ -59,18 +51,16 @@ namespace KhoBackend.Tests
 
         private static async Task CleanupDbAsync(string connStr)
         {
-            var opts = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connStr).Options;
-            await using var ctx = new AppDbContext(opts);
-            await ctx.Database.EnsureDeletedAsync();
+            await SqlServerTestDb.DropDatabaseForceAsync(connStr);
         }
 
         [Fact]
         public async Task ProductService_GetPagedAsync_Paginates45ItemsDeterministically_AndClampsPageSize()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var catA = new Category { Name = "Đồ uống" };
                 var catB = new Category { Name = "Bánh kẹo" };
                 db.Context.Categories.AddRange(catA, catB);
@@ -161,10 +151,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task OrderService_GetOrdersPagedAsync_Paginates35Orders_AndComputesDecimalSummary()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var cat = new Category { Name = "Tạp hóa" };
                 var custAlpha = new Customer { Name = "Công ty Alpha", Phone = "0900111222" };
                 var custBeta = new Customer { Name = "Cửa hàng Beta", Phone = "0900333444" };
@@ -277,9 +267,11 @@ namespace KhoBackend.Tests
         public async Task PagedHttpEndpoints_WorkEndToEnd_PreserveLegacyEndpoints_AndEnforceAuditRbac()
         {
             var dbName = $"KhoDb_PagedHttp_{Guid.NewGuid():N}"[..24];
-            using var factory = CreateFactory(dbName, out var connStr);
+            string? connStr = null;
             try
             {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, out connStr);
                 using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
                 var loginResp = await client.PostAsJsonAsync("/api/Auth/Login", new
@@ -429,7 +421,10 @@ namespace KhoBackend.Tests
             }
             finally
             {
-                await CleanupDbAsync(connStr);
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await CleanupDbAsync(connStr);
+                }
             }
         }
     }

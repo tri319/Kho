@@ -33,15 +33,7 @@ namespace KhoBackend.Tests
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "golive-admin@kho.test");
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "GoLiveAdmin@2026!");
 
-            var baseConn = Environment.GetEnvironmentVariable("KHO_TEST_SQLSERVER")
-                ?? "Server=KKKK\\SQLEXPRESS;Database=KhoAppDB;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;";
-            var builder = new SqlConnectionStringBuilder(baseConn)
-            {
-                InitialCatalog = dbName,
-                TrustServerCertificate = true,
-                MultipleActiveResultSets = true
-            };
-            connStr = builder.ConnectionString;
+            connStr = SqlServerTestDb.BuildTestConnectionString(dbName);
             var capturedConnStr = connStr;
 
             var keysDir = Path.Combine(tempRoot, "keys");
@@ -66,12 +58,11 @@ namespace KhoBackend.Tests
             });
         }
 
-        private static async Task CleanupAsync(string connStr, string tempRoot)
+        private static async Task CleanupAsync(string? connStr, string tempRoot)
         {
-            var opts = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connStr).Options;
-            await using (var ctx = new AppDbContext(opts))
+            if (!string.IsNullOrWhiteSpace(connStr))
             {
-                await ctx.Database.EnsureDeletedAsync();
+                await SqlServerTestDb.DropDatabaseForceAsync(connStr);
             }
 
             try
@@ -92,9 +83,11 @@ namespace KhoBackend.Tests
         {
             var dbName = $"KhoDb_GL1_{Guid.NewGuid():N}"[..22];
             var tempRoot = Path.Combine(Path.GetTempPath(), $"KhoGoLiveTest_{Guid.NewGuid():N}");
-            using var factory = CreateFactory(dbName, tempRoot, out var connStr);
+            string? connStr = null;
             try
             {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, tempRoot, out connStr);
                 var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
                 // 1. GET /health
@@ -142,9 +135,11 @@ namespace KhoBackend.Tests
         {
             var dbName = $"KhoDb_GL2_{Guid.NewGuid():N}"[..22];
             var tempRoot = Path.Combine(Path.GetTempPath(), $"KhoGoLiveTest_{Guid.NewGuid():N}");
-            using var factory = CreateFactory(dbName, tempRoot, out var connStr);
+            string? connStr = null;
             try
             {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, tempRoot, out connStr);
                 var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
                 var loginResp = await client.PostAsJsonAsync("/api/Auth/Login", new
@@ -219,9 +214,11 @@ namespace KhoBackend.Tests
         {
             var dbName = $"KhoDb_GL3_{Guid.NewGuid():N}"[..22];
             var tempRoot = Path.Combine(Path.GetTempPath(), $"KhoGoLiveTest_{Guid.NewGuid():N}");
-            using var factory = CreateFactory(dbName, tempRoot, out var connStr, aiRequestsPerMinute: 3);
+            string? connStr = null;
             try
             {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, tempRoot, out connStr, aiRequestsPerMinute: 3);
                 var adminClient = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
                 var loginResp = await adminClient.PostAsJsonAsync("/api/Auth/Login", new

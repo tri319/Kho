@@ -22,10 +22,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task LoginAsync_ValidCredentials_ReturnsTokenAndSafeUserDto()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var audit = new AuditLogService(db.Context);
                 var authService = new AuthService(db.Context, SqlServerTestDb.CreateTestConfiguration(), audit);
 
@@ -61,10 +61,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task LoginAsync_WrongPassword_Returns400()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var audit = new AuditLogService(db.Context);
                 var authService = new AuthService(db.Context, SqlServerTestDb.CreateTestConfiguration(), audit);
 
@@ -94,10 +94,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task UpdatePasswordAsync_ValidCurrentPassword_ChangesPassword()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var audit = new AuditLogService(db.Context);
                 var authService = new AuthService(db.Context, SqlServerTestDb.CreateTestConfiguration(), audit);
 

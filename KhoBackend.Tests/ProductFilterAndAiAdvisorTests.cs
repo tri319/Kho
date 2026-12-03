@@ -27,15 +27,7 @@ namespace KhoBackend.Tests
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "adv-admin@kho.test");
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "AdvAdmin@2026!");
 
-            var baseConn = Environment.GetEnvironmentVariable("KHO_TEST_SQLSERVER")
-                ?? "Server=KKKK\\SQLEXPRESS;Database=KhoAppDB;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;";
-            var builder = new SqlConnectionStringBuilder(baseConn)
-            {
-                InitialCatalog = dbName,
-                TrustServerCertificate = true,
-                MultipleActiveResultSets = true
-            };
-            connStr = builder.ConnectionString;
+            connStr = SqlServerTestDb.BuildTestConnectionString(dbName);
             var capturedConnStr = connStr;
 
             return new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
@@ -56,18 +48,16 @@ namespace KhoBackend.Tests
 
         private static async Task CleanupDbAsync(string connStr)
         {
-            var opts = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connStr).Options;
-            await using var ctx = new AppDbContext(opts);
-            await ctx.Database.EnsureDeletedAsync();
+            await SqlServerTestDb.DropDatabaseForceAsync(connStr);
         }
 
         [Fact]
         public async Task ProductService_CustomDaysDateRangeAndSort_FiltersAccuratelyOnSqlServer()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var cat = new Category { Name = "Thực phẩm & Đồ uống" };
                 db.Context.Categories.Add(cat);
                 await db.Context.SaveChangesAsync();
@@ -176,9 +166,11 @@ namespace KhoBackend.Tests
         public async Task ProductAdvisorEndpoint_RequiresAuth_AndComputesDecimalSummaryAndAdvice()
         {
             var dbName = $"KhoDb_Adv_{Guid.NewGuid():N}"[..22];
-            using var factory = CreateFactory(dbName, out var connStr);
+            string? connStr = null;
             try
             {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, out connStr);
                 var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
                 // 1. Unauthenticated -> 401
@@ -425,7 +417,10 @@ namespace KhoBackend.Tests
             }
             finally
             {
-                await CleanupDbAsync(connStr);
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await CleanupDbAsync(connStr);
+                }
             }
         }
     }

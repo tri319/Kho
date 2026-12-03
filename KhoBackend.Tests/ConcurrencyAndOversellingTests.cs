@@ -39,10 +39,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task ConcurrentOrders_ShouldNeverOversell_OrGoNegative()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedSingleProductAsync(db, initialStock: 5, sku: "OVERSELL-01");
 
                 // Phần A: Bắn 12 luồng song song cùng đặt mua Quantity = 1 trên kho chỉ có 5
@@ -109,10 +109,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task ConcurrentImportAndExport_ShouldNeverLoseUpdates()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedSingleProductAsync(db, initialStock: 20, sku: "LOST-UPD-01");
                 var startGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -171,10 +171,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CrossOrderMultiItem_OppositeOrder_ShouldNotDeadlock()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var category = new Category { Name = "Chống Deadlock", Description = "Test AB-BA" };
                 var customer = new Customer { Name = "Khách AB-BA", Phone = "0911222333", Address = "HN" };
                 db.Context.Categories.Add(category);
@@ -252,10 +252,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task ConcurrentCancelSameOrder_ShouldRestoreStockOnlyOnce()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (customer, product) = await SeedSingleProductAsync(db, initialStock: 10, sku: "CANCEL-RACE-01");
 
                 int orderId;
@@ -314,10 +314,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task SchemaConstraints_AndRowVersion_EnforceNonNegativeStockAndOptimisticConcurrency()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var (_, product) = await SeedSingleProductAsync(db, initialStock: 5, sku: "SCHEMA-GUARD-01");
 
                 // 1. CHECK Constraint CK_Products_Stock_NonNegative chặn tuyệt đối mọi cập nhật tồn kho < 0 ở tầng DB

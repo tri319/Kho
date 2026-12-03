@@ -30,10 +30,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CreateVoucherAsync_InVoucher_IncreasesProductStock()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var product = await SeedProductAsync(db, initialStock: 10);
                 var service = new InventoryService(db.Context);
 
@@ -64,10 +64,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CreateVoucherAsync_OutVoucherExceedingStock_FailsAndRollsBack()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var product = await SeedProductAsync(db, initialStock: 5);
                 var service = new InventoryService(db.Context);
 
@@ -99,10 +99,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task CreateVoucherAsync_NegativeUnitPrice_Returns400()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var product = await SeedProductAsync(db, initialStock: 10);
                 var service = new InventoryService(db.Context);
 

@@ -27,15 +27,7 @@ namespace KhoBackend.Tests
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "dash-admin@kho.test");
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "DashAdmin@2026!");
 
-            var baseConn = Environment.GetEnvironmentVariable("KHO_TEST_SQLSERVER")
-                ?? "Server=KKKK\\SQLEXPRESS;Database=KhoAppDB;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;";
-            var builder = new SqlConnectionStringBuilder(baseConn)
-            {
-                InitialCatalog = dbName,
-                TrustServerCertificate = true,
-                MultipleActiveResultSets = true
-            };
-            connStr = builder.ConnectionString;
+            connStr = SqlServerTestDb.BuildTestConnectionString(dbName);
             var capturedConnStr = connStr;
 
             return new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
@@ -56,18 +48,16 @@ namespace KhoBackend.Tests
 
         private static async Task CleanupDbAsync(string connStr)
         {
-            var opts = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connStr).Options;
-            await using var ctx = new AppDbContext(opts);
-            await ctx.Database.EnsureDeletedAsync();
+            await SqlServerTestDb.DropDatabaseForceAsync(connStr);
         }
 
         [Fact]
         public async Task GetSummaryAsync_ComputesExactDecimalMetrics_ExcludesCancelled_AndLimitsTop8()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var cat = new Category { Name = "Thực phẩm & Công nghệ" };
                 var cust = new Customer { Name = "Công ty ABC", Phone = "0901234567" };
                 db.Context.Categories.Add(cat);
@@ -188,10 +178,10 @@ namespace KhoBackend.Tests
         [Fact]
         public async Task GetSummaryAsync_WithDateRange_FiltersOrdersAndChartPointsAccurately()
         {
-            var db = new SqlServerTestDb();
-            await db.InitializeAsync();
+            await using var db = new SqlServerTestDb();
             try
             {
+                await db.InitializeAsync();
                 var cust = new Customer { Name = "Khách Filter", Phone = "0908889999" };
                 db.Context.Customers.Add(cust);
                 await db.Context.SaveChangesAsync();
@@ -228,9 +218,11 @@ namespace KhoBackend.Tests
         public async Task HttpEndpoint_GetDashboardSummary_RequiresAuth_AndReturnsJsonSummary()
         {
             var dbName = $"KhoDb_Dash_{Guid.NewGuid():N}"[..22];
-            using var factory = CreateFactory(dbName, out var connStr);
+            string? connStr = null;
             try
             {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, out connStr);
                 var client = factory.CreateClient();
 
                 // 1. Không có JWT -> 401
@@ -296,7 +288,10 @@ namespace KhoBackend.Tests
             }
             finally
             {
-                await CleanupDbAsync(connStr);
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await CleanupDbAsync(connStr);
+                }
             }
         }
     }

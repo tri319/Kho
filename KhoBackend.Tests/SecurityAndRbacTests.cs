@@ -23,15 +23,7 @@ namespace KhoBackend.Tests
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_USER", "sec-admin@kho.test");
             Environment.SetEnvironmentVariable("KHO_BOOTSTRAP_ADMIN_PASSWORD", "SecAdmin@2026!");
 
-            var baseConn = Environment.GetEnvironmentVariable("KHO_TEST_SQLSERVER")
-                ?? "Server=KKKK\\SQLEXPRESS;Database=KhoAppDB;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;";
-            var builder = new SqlConnectionStringBuilder(baseConn)
-            {
-                InitialCatalog = dbName,
-                TrustServerCertificate = true,
-                MultipleActiveResultSets = true
-            };
-            connStr = builder.ConnectionString;
+            connStr = SqlServerTestDb.BuildTestConnectionString(dbName);
             var capturedConnStr = connStr;
 
             return new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
@@ -52,18 +44,18 @@ namespace KhoBackend.Tests
 
         private static async Task CleanupDbAsync(string connStr)
         {
-            var opts = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connStr).Options;
-            await using var ctx = new AppDbContext(opts);
-            await ctx.Database.EnsureDeletedAsync();
+            await SqlServerTestDb.DropDatabaseForceAsync(connStr);
         }
 
         [Fact]
         public async Task SecurityControls_Rbac_PublicRegisterLocked_HttpOnlyCookie_AndLoginRateLimit()
         {
             var dbName = $"KhoDb_Sec_{Guid.NewGuid():N}"[..22];
-            using var factory = CreateFactory(dbName, out var connStr);
+            string? connStr = null;
             try
             {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, out connStr);
                 var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
                 // 1. Unauthenticated access to Admin endpoint -> 401
@@ -133,7 +125,10 @@ namespace KhoBackend.Tests
             }
             finally
             {
-                await CleanupDbAsync(connStr);
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await CleanupDbAsync(connStr);
+                }
             }
         }
     }
