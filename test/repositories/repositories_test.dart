@@ -213,6 +213,77 @@ void main() {
         throwsA(predicate((e) => e.toString().contains('Xung đột trạng thái') && e.toString().contains('CANCELLED'))),
       );
     });
+
+    test('getOrderReturns and createOrderReturn work with Idempotency-Key and surface 400 errors', () async {
+      late http.Request capturedReq;
+      setHttpClientForTest(MockClient((request) async {
+        capturedReq = request;
+        if (request.method == 'GET') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode([
+              {
+                'id': 1,
+                'returnCode': 'RET-20261208-001',
+                'orderId': 42,
+                'reason': 'Khách đổi size',
+                'totalRefundAmount': 100000,
+                'refundedCashAmount': 0,
+                'processedByUsername': 'admin',
+                'createdAt': '2026-12-08T00:00:00Z',
+                'items': [],
+              },
+            ])),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'id': 2,
+            'returnCode': 'RET-20261208-002',
+            'orderId': 42,
+            'reason': 'Hư hỏng vận chuyển',
+            'totalRefundAmount': 200000,
+            'refundedCashAmount': 200000,
+            'processedByUsername': 'admin',
+            'createdAt': '2026-12-08T01:00:00Z',
+            'items': [],
+          })),
+          201,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+
+      final repo = OrderRepository();
+      final list = await repo.getOrderReturns(42);
+      expect(list.length, 1);
+      expect(list.first.returnCode, 'RET-20261208-001');
+
+      final created = await repo.createOrderReturn(
+        42,
+        reason: 'Hư hỏng vận chuyển',
+        items: [
+          {'productId': 5, 'quantity': 2, 'restockToInventory': false},
+        ],
+      );
+      expect(capturedReq.method, 'POST');
+      expect(capturedReq.url.path, endsWith('/api/Orders/42/returns'));
+      expect(capturedReq.headers['Idempotency-Key'], isNotNull);
+      expect(created.refundedCashAmount, 200000.0);
+
+      setHttpClientForTest(MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({'message': 'Số lượng hoàn trả vượt quá số lượng đã mua'})),
+          400,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+
+      expect(
+        () => repo.createOrderReturn(42, reason: 'Lố SL', items: [{'productId': 5, 'quantity': 99}]),
+        throwsA(predicate((e) => e.toString().contains('vượt quá số lượng đã mua'))),
+      );
+    });
   });
 
   group('InventoryRepository', () {

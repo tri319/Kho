@@ -145,7 +145,46 @@ namespace KhoBackend.Services.Implementations
             DeliveredAt = o.DeliveredAt,
             DeliveredByName = o.DeliveredByName,
             HoldExpiresAt = o.HoldExpiresAt,
+            ReturnedAmount = o.Returns != null && o.Returns.Count > 0 ? o.Returns.Sum(r => r.TotalRefundAmount) : 0m,
             OrderItems = o.OrderItems.Select(ToOrderItemDto).ToList()
+        };
+
+        public static ProductBatchDto ToProductBatchDto(ProductBatch b) => new()
+        {
+            Id = b.Id,
+            ProductId = b.ProductId,
+            BatchNumber = b.BatchNumber,
+            ManufacturingDate = b.ManufacturingDate,
+            ExpiryDate = b.ExpiryDate,
+            Quantity = b.Quantity,
+            InitialQuantity = b.InitialQuantity,
+            UnitCost = b.UnitCost,
+            CreatedAt = b.CreatedAt
+        };
+
+        public static OrderReturnDto ToOrderReturnDto(OrderReturn r) => new()
+        {
+            Id = r.Id,
+            ReturnCode = r.ReturnCode,
+            OrderId = r.OrderId,
+            Reason = r.Reason,
+            TotalRefundAmount = r.TotalRefundAmount,
+            RefundedCashAmount = r.RefundedCashAmount,
+            ProcessedByUserId = r.ProcessedByUserId,
+            ProcessedByUsername = r.ProcessedByUsername,
+            CreatedAt = r.CreatedAt,
+            Items = r.Items.Select(i => new OrderReturnItemDto
+            {
+                Id = i.Id,
+                OrderReturnId = i.OrderReturnId,
+                ProductId = i.ProductId,
+                ProductName = i.Product?.Name ?? $"Sản phẩm #{i.ProductId}",
+                ProductSku = i.Product?.Sku ?? string.Empty,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice,
+                LineTotal = i.UnitPrice * i.Quantity,
+                RestockToInventory = i.RestockToInventory
+            }).ToList()
         };
 
         public static OrderPaymentDto ToOrderPaymentDto(OrderPayment p) => new()

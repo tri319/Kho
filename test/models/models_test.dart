@@ -140,6 +140,60 @@ void main() {
       expect(out['payments'], isA<List>());
       expect((out['payments'] as List).length, 2);
     });
+
+    test('parses OrderReturnModel and adjusts netTotalAmount and debtAmount after returns', () {
+      final order = OrderModel.fromMap({
+        'id': 91,
+        'customerId': 5,
+        'orderDate': '2026-12-08T00:00:00Z',
+        'status': 'COMPLETED',
+        'totalAmount': 250000,
+        'returnedAmount': 100000,
+        'paidAmount': 50000,
+      });
+
+      expect(order.returnedAmount, 100000.0);
+      expect(order.netTotalAmount, 150000.0);
+      expect(order.debtAmount, 100000.0);
+
+      final ret = OrderReturnModel.fromMap({
+        'id': 3,
+        'returnCode': 'RET-20261208-AB12CD',
+        'orderId': 91,
+        'reason': 'Đổi trả lỗi vỏ hộp',
+        'totalRefundAmount': 100000,
+        'refundedCashAmount': 0,
+        'processedByUsername': 'admin',
+        'createdAt': '2026-12-08T01:00:00Z',
+        'items': [
+          {
+            'id': 8,
+            'orderReturnId': 3,
+            'productId': 12,
+            'productName': 'Hộp Sữa 1L',
+            'productSku': 'MILK-1L',
+            'quantity': 2,
+            'unitPrice': 50000,
+            'restockToInventory': true,
+          },
+        ],
+      });
+
+      expect(ret.returnCode, 'RET-20261208-AB12CD');
+      expect(ret.items.length, 1);
+      expect(ret.items.first.lineTotal, 100000.0);
+      expect(
+        const OrderPaymentModel(
+          id: 9,
+          orderId: 91,
+          amount: -50000,
+          paymentMethod: 'Refund',
+          collectedByUsername: 'admin',
+          createdAt: '',
+        ).paymentMethodLabel,
+        'Hoàn tiền',
+      );
+    });
   });
 
   group('OrderPaymentModel JSON serialization', () {

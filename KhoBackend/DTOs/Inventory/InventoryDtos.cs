@@ -68,6 +68,9 @@ namespace KhoBackend.DTOs.Inventory
         public string? ReceiverName { get; set; }
         public string? AccountantName { get; set; }
         public string? ManagerName { get; set; }
+        public string? BatchNumber { get; set; }
+        public DateTime? ManufacturingDate { get; set; }
+        public DateTime? ExpiryDate { get; set; }
     }
 
     public class VoucherItemRequestDto
@@ -77,6 +80,9 @@ namespace KhoBackend.DTOs.Inventory
         public string? Unit { get; set; }
         public decimal UnitPrice { get; set; }
         public string? Note { get; set; }
+        public string? BatchNumber { get; set; }
+        public DateTime? ManufacturingDate { get; set; }
+        public DateTime? ExpiryDate { get; set; }
     }
 
     public class CreateVoucherRequestDto

@@ -380,6 +380,7 @@ const PAYMENT_METHOD_LABELS = {
   Cash: 'Tiền mặt',
   BankTransfer: 'Chuyển khoản',
   Card: 'Thẻ',
+  Refund: 'Hoàn tiền',
   Other: 'Khác'
 };
 
@@ -397,13 +398,16 @@ function getAllowedOrderTransitions(currentStatus, actorRole) {
 export async function viewOrderDetail(orderId) {
   let order = null;
   let payments = [];
+  let returns = [];
   try {
-    const [freshOrder, ledger] = await Promise.all([
+    const [freshOrder, ledger, returnList] = await Promise.all([
       api(`/api/Orders/${orderId}`),
-      api(`/api/Orders/${orderId}/payments`).catch(() => [])
+      api(`/api/Orders/${orderId}/payments`).catch(() => []),
+      api(`/api/Orders/${orderId}/returns`).catch(() => [])
     ]);
     order = freshOrder;
     payments = Array.isArray(ledger) ? ledger : [];
+    returns = Array.isArray(returnList) ? returnList : [];
   } catch {
     order = await resolveOrderById(orderId);
   }
@@ -414,12 +418,70 @@ export async function viewOrderDetail(orderId) {
   const custName = order.customer ? order.customer.name : `Khách #${order.customerId}`;
   const custPhone = order.customer ? order.customer.phone : '--';
   const custEmail = order.customer ? order.customer.email : '--';
-  const paid = order.paidAmount != null ? order.paidAmount : (order.status === 'COMPLETED' ? order.totalAmount : 0);
-  const debt = order.status === 'CANCELLED' ? 0 : Math.max(0, order.totalAmount - paid);
+  const returnedSum = returns.reduce((sum, r) => sum + Number(r.totalRefundAmount || 0), 0);
+  const netTotal = Math.max(0, Number(order.totalAmount || 0) - returnedSum);
+  const paid = order.paidAmount != null ? order.paidAmount : (order.status === 'COMPLETED' ? netTotal : 0);
+  const debt = order.status === 'CANCELLED' ? 0 : Math.max(0, netTotal - paid);
 
   const normalizedStatus = (order.status || 'PENDING').toUpperCase();
   const isTerminal = normalizedStatus === 'COMPLETED' || normalizedStatus === 'CANCELLED';
   const isCancelled = normalizedStatus === 'CANCELLED';
+  const canReturn = normalizedStatus === 'COMPLETED' || normalizedStatus === 'SHIPPED';
+
+  const returnedQtyByProduct = {};
+  returns.forEach(r => {
+    (r.items || []).forEach(it => {
+      returnedQtyByProduct[it.productId] = (returnedQtyByProduct[it.productId] || 0) + Number(it.quantity || 0);
+    });
+  });
+
+  const orderedQtyByProduct = {};
+  const itemMetaByProduct = {};
+  (order.orderItems || []).forEach(oi => {
+    orderedQtyByProduct[oi.productId] = (orderedQtyByProduct[oi.productId] || 0) + Number(oi.quantity || 0);
+    if (!itemMetaByProduct[oi.productId]) {
+      itemMetaByProduct[oi.productId] = {
+        name: oi.product ? oi.product.name : `Sản phẩm #${oi.productId}`,
+        sku: oi.product ? oi.product.sku : '',
+        price: oi.price
+      };
+    }
+  });
+
+  const returnableRowsHtml = Object.keys(orderedQtyByProduct).map(pidStr => {
+    const pid = parseInt(pidStr, 10);
+    const maxRet = Math.max(0, orderedQtyByProduct[pid] - (returnedQtyByProduct[pid] || 0));
+    const meta = itemMetaByProduct[pid];
+    return `
+      <tr class="return-draft-row" data-product-id="${pid}">
+        <td>
+          <strong>${escapeHtml(meta.name)}</strong><br>
+          <small class="mono-tag">${escapeHtml(meta.sku)}</small>
+        </td>
+        <td style="text-align:center; font-variant-numeric: tabular-nums;">${orderedQtyByProduct[pid]} (Còn trả: ${maxRet})</td>
+        <td>
+          <input type="number" class="form-control ret-qty-input" value="0" min="0" max="${maxRet}" ${maxRet === 0 ? 'disabled' : ''} style="width: 82px; font-weight: 700;">
+        </td>
+        <td style="text-align:center;">
+          <input type="checkbox" class="ret-restock-chk" checked ${maxRet === 0 ? 'disabled' : ''}>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  const returnsHistoryHtml = returns.length
+    ? returns.map(r => {
+        const itemsText = (r.items || []).map(i => `${escapeHtml(i.productName)} x${i.quantity}${i.restockToInventory ? '' : ' (Hư hỏng)'}`).join(', ');
+        return `
+          <tr>
+            <td style="font-size: 12px; white-space: nowrap;"><span class="mono-tag">${escapeHtml(r.returnCode)}</span><br><small style="color: var(--text-muted);">${formatDate(r.createdAt)}</small></td>
+            <td style="font-size: 12.5px;">${itemsText}<br><small style="color: var(--text-muted);">Lý do: ${escapeHtml(r.reason)}</small></td>
+            <td style="font-weight: 700; font-variant-numeric: tabular-nums; color: var(--danger); white-space: nowrap;">-${formatCurrency(r.totalRefundAmount)}${r.refundedCashAmount > 0 ? `<br><small style="color: var(--warning);">Hoàn ví/tiền: ${formatCurrency(r.refundedCashAmount)}</small>` : ''}</td>
+            <td style="font-size: 12px;">${escapeHtml(r.processedByUsername || '--')}</td>
+          </tr>
+        `;
+      }).join('')
+    : `<tr><td colspan="4" class="text-center" style="padding: 10px; color: var(--text-muted); font-size: 12px;">Chưa có phiếu hoàn trả nào cho đơn hàng này.</td></tr>`;
   const allowedStatuses = getAllowedOrderTransitions(normalizedStatus, state.user?.role);
   const statusOptionsHtml = allowedStatuses.map(st =>
     `<option value="${st}" ${st === normalizedStatus ? 'selected' : ''}>${escapeHtml(ORDER_STATUS_LABELS[st] || st)}</option>`
@@ -516,11 +578,16 @@ export async function viewOrderDetail(orderId) {
         </tbody>
       </table>
 
-      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; background: #FAF7F2; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--warm-divider);">
+      <div style="display: grid; grid-template-columns: repeat(${returnedSum > 0 ? 4 : 3}, 1fr); gap: 12px; padding: 12px; background: #FAF7F2; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--warm-divider);">
         <div>
           <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Tổng Tiền Đơn:</span>
           <div style="font-size: 16px; font-weight: 800; color: var(--obsidian); font-variant-numeric: tabular-nums; margin-top: 2px;">${formatCurrency(order.totalAmount)}</div>
         </div>
+        ${returnedSum > 0 ? `
+        <div>
+          <span style="font-size: 11px; font-weight: 700; color: var(--danger); text-transform: uppercase;">Đã Hoàn Trả:</span>
+          <div style="font-size: 16px; font-weight: 800; color: var(--danger); font-variant-numeric: tabular-nums; margin-top: 2px;">-${formatCurrency(returnedSum)}</div>
+        </div>` : ''}
         <div>
           <span style="font-size: 11px; font-weight: 700; color: var(--success); text-transform: uppercase;">Đã Thu (Sổ cái):</span>
           <div style="font-size: 16px; font-weight: 800; color: var(--success); font-variant-numeric: tabular-nums; margin-top: 2px;">${formatCurrency(paid)}</div>
@@ -529,6 +596,59 @@ export async function viewOrderDetail(orderId) {
           <span style="font-size: 11px; font-weight: 700; color: var(--warning); text-transform: uppercase;">Công Nợ Còn Lại:</span>
           <div style="font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: ${debt > 0 ? 'var(--danger)' : 'var(--success)'}; margin-top: 2px;">${formatCurrency(debt)}</div>
         </div>
+      </div>
+
+      <div style="padding: 14px; background: rgba(255, 255, 255, 0.72); border: 1px solid var(--warm-divider); border-radius: 12px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
+          <div style="font-size: 13px; font-weight: 800; color: var(--obsidian); display: flex; align-items: center; gap: 7px;">
+            <i class="fa-solid fa-rotate-left" style="color: var(--danger);"></i>
+            Hoàn Trả Hàng Một Phần (OrderReturns)
+          </div>
+          ${canReturn ? `
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleOrderReturnForm()">
+              ↩ Hoàn trả một phần
+            </button>
+          ` : ''}
+        </div>
+        <div style="overflow-x: auto;">
+          <table class="data-table" style="margin-bottom: 0; font-size: 12.5px;">
+            <thead>
+              <tr>
+                <th>Mã / Ngày</th>
+                <th>Mặt Hàng & Lý Do</th>
+                <th>Giảm Trừ / Hoàn Tiền</th>
+                <th>Người Xử Lý</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${returnsHistoryHtml}
+            </tbody>
+          </table>
+        </div>
+        ${canReturn ? `
+          <div id="order-return-form-box" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--warm-divider);">
+            <div style="font-size: 12.5px; font-weight: 700; margin-bottom: 8px; color: var(--obsidian);">Chọn sản phẩm & số lượng khách hoàn trả:</div>
+            <div style="overflow-x: auto; margin-bottom: 8px;">
+              <table class="data-table" style="font-size: 12px; margin-bottom: 0;">
+                <thead>
+                  <tr>
+                    <th>Sản Phẩm</th>
+                    <th style="text-align:center;">Đã Mua</th>
+                    <th>SL Trả</th>
+                    <th style="text-align:center;">Nhập Lại Kho</th>
+                  </tr>
+                </thead>
+                <tbody>${returnableRowsHtml}</tbody>
+              </table>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input type="text" id="detail-return-reason" class="form-control" placeholder="Nhập lý do hoàn trả (bắt buộc)..." style="flex: 1;">
+              <button type="button" id="btn-submit-order-return" class="btn btn-primary" onclick="submitOrderReturn(${order.id})" style="white-space: nowrap;">
+                Xác nhận Hoàn trả
+              </button>
+            </div>
+          </div>
+        ` : ''}
       </div>
 
       <div style="padding: 14px; background: rgba(255, 255, 255, 0.72); border: 1px solid var(--warm-divider); border-radius: 12px; margin-bottom: 16px;">
@@ -654,6 +774,55 @@ export async function viewOrderDetail(orderId) {
   }
 
   openModal('modal-order-detail');
+}
+
+export function toggleOrderReturnForm() {
+  const box = document.getElementById('order-return-form-box');
+  if (!box) return;
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+}
+
+export async function submitOrderReturn(orderId) {
+  const reason = (document.getElementById('detail-return-reason')?.value || '').trim();
+  if (!reason) {
+    showToast('Vui lòng nhập lý do hoàn trả hàng.', 'error');
+    return;
+  }
+
+  const items = [];
+  document.querySelectorAll('#order-return-form-box .return-draft-row').forEach(row => {
+    const productId = parseInt(row.getAttribute('data-product-id') || '0', 10);
+    const qty = parseInt(row.querySelector('.ret-qty-input')?.value || '0', 10);
+    const restockToInventory = Boolean(row.querySelector('.ret-restock-chk')?.checked);
+    if (productId > 0 && qty > 0) {
+      items.push({ productId, quantity: qty, restockToInventory });
+    }
+  });
+
+  if (!items.length) {
+    showToast('Vui lòng chọn ít nhất 1 mặt hàng có số lượng trả > 0.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-submit-order-return');
+  if (btn) btn.disabled = true;
+  const idempotencyKey = createIdempotencyKey();
+  try {
+    const created = await api(`/api/Orders/${orderId}/returns`, 'POST', { reason, items }, {
+      'Idempotency-Key': idempotencyKey
+    });
+    showToast(`Đã tạo phiếu hoàn trả ${created.returnCode}!`, 'success');
+    await viewOrderDetail(orderId);
+    await loadOrders(true);
+    loadProducts(true);
+    loadTransactions(true);
+    loadCustomers(true);
+    if (state.currentView === 'reports') loadReports(true);
+    if (state.currentView === 'dashboard') loadDashboard(true);
+  } catch (err) {
+    showToast(`Lỗi hoàn trả hàng: ${err.message}`, 'error');
+    if (btn) btn.disabled = false;
+  }
 }
 
 export async function submitNewOrderPayment(orderId) {

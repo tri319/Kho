@@ -17,6 +17,9 @@ namespace KhoBackend.Data
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<OrderPayment> OrderPayments { get; set; }
+        public DbSet<OrderReturn> OrderReturns { get; set; }
+        public DbSet<OrderReturnItem> OrderReturnItems { get; set; }
+        public DbSet<ProductBatch> ProductBatches { get; set; }
         public DbSet<User> Users { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<IdempotencyRecord> IdempotencyRecords { get; set; }
@@ -149,6 +152,55 @@ namespace KhoBackend.Data
                 e.HasIndex(ir => new { ir.UserId, ir.IdempotencyKey, ir.RequestPath })
                     .IsUnique()
                     .HasDatabaseName("IX_IdempotencyRecords_UserId_Key_Path");
+            });
+
+            modelBuilder.Entity<OrderReturn>(e =>
+            {
+                e.Property(r => r.ReturnCode).HasMaxLength(64);
+                e.Property(r => r.Reason).HasMaxLength(500);
+                e.Property(r => r.TotalRefundAmount).HasColumnType("decimal(18,2)");
+                e.Property(r => r.RefundedCashAmount).HasColumnType("decimal(18,2)");
+                e.Property(r => r.ProcessedByUsername).HasMaxLength(150);
+                e.HasIndex(r => r.ReturnCode)
+                    .IsUnique()
+                    .HasDatabaseName("IX_OrderReturns_ReturnCode");
+                e.HasIndex(r => new { r.OrderId, r.CreatedAt })
+                    .HasDatabaseName("IX_OrderReturns_OrderId_CreatedAt");
+                e.HasOne(r => r.Order)
+                    .WithMany(o => o.Returns)
+                    .HasForeignKey(r => r.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<OrderReturnItem>(e =>
+            {
+                e.Property(i => i.UnitPrice).HasColumnType("decimal(18,2)");
+                e.ToTable(t => t.HasCheckConstraint("CK_OrderReturnItems_Quantity_Positive", "[Quantity] > 0"));
+                e.HasOne(i => i.OrderReturn)
+                    .WithMany(r => r.Items)
+                    .HasForeignKey(i => i.OrderReturnId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(i => i.Product)
+                    .WithMany()
+                    .HasForeignKey(i => i.ProductId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<ProductBatch>(e =>
+            {
+                e.Property(b => b.BatchNumber).HasMaxLength(64);
+                e.Property(b => b.UnitCost).HasColumnType("decimal(18,2)");
+                e.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_ProductBatches_Quantity_NonNegative", "[Quantity] >= 0");
+                    t.HasCheckConstraint("CK_ProductBatches_InitialQuantity_NonNegative", "[InitialQuantity] >= 0");
+                });
+                e.HasIndex(b => new { b.ProductId, b.ExpiryDate, b.Id })
+                    .HasDatabaseName("IX_ProductBatches_ProductId_ExpiryDate_Id");
+                e.HasOne(b => b.Product)
+                    .WithMany()
+                    .HasForeignKey(b => b.ProductId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

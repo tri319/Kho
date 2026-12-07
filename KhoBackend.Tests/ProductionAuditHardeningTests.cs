@@ -984,6 +984,9 @@ namespace KhoBackend.Tests
             public Task<ServiceResult<ProductDto>> GetByIdAsync(int id)
                 => throw new NotImplementedException();
 
+            public Task<ServiceResult<List<ProductBatchDto>>> GetBatchesAsync(int productId)
+                => throw new NotImplementedException();
+
             public Task<ServiceResult<ProductDto>> CreateAsync(CreateProductDto request, string actorEmail, string actorName)
                 => throw new NotImplementedException();
 

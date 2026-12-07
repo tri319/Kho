@@ -25,6 +25,7 @@ namespace KhoBackend.Models
 
         public List<OrderItem> OrderItems { get; set; } = new();
         public List<OrderPayment> Payments { get; set; } = new();
+        public List<OrderReturn> Returns { get; set; } = new();
     }
 
     public class OrderItem

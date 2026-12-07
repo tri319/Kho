@@ -536,6 +536,91 @@ namespace KhoBackend.Migrations
                         });
                 });
 
+            modelBuilder.Entity("KhoBackend.Models.OrderReturn", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProcessedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProcessedByUsername")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("RefundedCashAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ReturnCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal>("TotalRefundAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReturnCode")
+                        .IsUnique()
+                        .HasDatabaseName("IX_OrderReturns_ReturnCode");
+
+                    b.HasIndex("OrderId", "CreatedAt")
+                        .HasDatabaseName("IX_OrderReturns_OrderId_CreatedAt");
+
+                    b.ToTable("OrderReturns");
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.OrderReturnItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("OrderReturnId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RestockToInventory")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderReturnId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("OrderReturnItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderReturnItems_Quantity_Positive", "[Quantity] > 0");
+                        });
+                });
+
             modelBuilder.Entity("KhoBackend.Models.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -615,6 +700,53 @@ namespace KhoBackend.Migrations
                     b.ToTable("Products", t =>
                         {
                             t.HasCheckConstraint("CK_Products_Stock_NonNegative", "[StockQuantity] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.ProductBatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BatchNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExpiryDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("InitialQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ManufacturingDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId", "ExpiryDate", "Id")
+                        .HasDatabaseName("IX_ProductBatches_ProductId_ExpiryDate_Id");
+
+                    b.ToTable("ProductBatches", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductBatches_InitialQuantity_NonNegative", "[InitialQuantity] >= 0");
+
+                            t.HasCheckConstraint("CK_ProductBatches_Quantity_NonNegative", "[Quantity] >= 0");
                         });
                 });
 
@@ -835,6 +967,47 @@ namespace KhoBackend.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("KhoBackend.Models.OrderReturn", b =>
+                {
+                    b.HasOne("KhoBackend.Models.Order", "Order")
+                        .WithMany("Returns")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.OrderReturnItem", b =>
+                {
+                    b.HasOne("KhoBackend.Models.OrderReturn", "OrderReturn")
+                        .WithMany("Items")
+                        .HasForeignKey("OrderReturnId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("KhoBackend.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrderReturn");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.ProductBatch", b =>
+                {
+                    b.HasOne("KhoBackend.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("KhoBackend.Models.RefreshToken", b =>
                 {
                     b.HasOne("KhoBackend.Models.User", "User")
@@ -856,6 +1029,13 @@ namespace KhoBackend.Migrations
                     b.Navigation("OrderItems");
 
                     b.Navigation("Payments");
+
+                    b.Navigation("Returns");
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.OrderReturn", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

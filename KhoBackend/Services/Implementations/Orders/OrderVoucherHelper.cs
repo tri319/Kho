@@ -87,7 +87,10 @@ namespace KhoBackend.Services.Implementations.Orders
             foreach (var item in order.OrderItems)
             {
                 if (lockedProducts.TryGetValue(item.ProductId, out var prod))
+                {
                     prod.StockQuantity += item.Quantity;
+                    await KhoBackend.Helpers.ProductBatchHelper.RestockToBatchesAsync(context, prod, item.Quantity, restoreVoucher.VoucherDate);
+                }
 
                 context.InventoryTransactions.Add(new InventoryTransaction
                 {

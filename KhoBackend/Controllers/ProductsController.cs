@@ -35,6 +35,12 @@ namespace KhoBackend.Controllers
             return FromServiceResult(await _productService.GetByIdAsync(id));
         }
 
+        [HttpGet("{id}/batches")]
+        public async Task<IActionResult> GetProductBatches(int id)
+        {
+            return FromServiceResult(await _productService.GetBatchesAsync(id));
+        }
+
         [HttpPut("{id}")]
         public async Task<IActionResult> PutProduct(int id, UpdateProductDto request)
         {

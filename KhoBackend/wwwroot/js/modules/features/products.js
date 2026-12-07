@@ -379,6 +379,9 @@ export function openAddProductModal() {
   document.getElementById('prod-mfg-date').value = '';
   setProductImagePreview('');
 
+  const batchSec = document.getElementById('product-batches-section');
+  if (batchSec) batchSec.style.display = 'none';
+
   const catSelect = document.getElementById('prod-category');
   catSelect.innerHTML = state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
@@ -413,7 +416,46 @@ export async function openEditProductModal(id) {
   catSelect.innerHTML = state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   catSelect.value = prod.categoryId;
 
+  loadAndRenderProductBatches(prod.id);
+
   openModal('modal-product');
+}
+
+async function loadAndRenderProductBatches(productId) {
+  const sec = document.getElementById('product-batches-section');
+  const tbody = document.getElementById('product-batches-tbody');
+  const countEl = document.getElementById('product-batches-count');
+  if (!sec || !tbody) return;
+
+  sec.style.display = 'block';
+  tbody.innerHTML = `<tr><td colspan="4" class="text-center" style="color: var(--text-muted); padding: 10px;">Đang tải danh sách lô...</td></tr>`;
+  try {
+    const batches = await api(`/api/Products/${productId}/batches`);
+    const list = Array.isArray(batches) ? batches : [];
+    if (countEl) countEl.textContent = `${list.length} lô`;
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center" style="color: var(--text-muted); padding: 10px;">Sản phẩm chưa phát sinh lô nhập (đang dùng tồn tổng).</td></tr>`;
+      return;
+    }
+
+    let highlightedNextFefo = false;
+    tbody.innerHTML = list.map(b => {
+      const expText = b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('vi-VN') : 'Không HSD';
+      const isFefoNext = !highlightedNextFefo && b.quantity > 0;
+      if (isFefoNext) highlightedNextFefo = true;
+      const fefoBadge = isFefoNext ? ` <span class="badge badge-warning" style="font-size: 10px;">Xuất tiếp FEFO</span>` : '';
+      return `
+        <tr>
+          <td><span class="mono-tag">${escapeHtml(b.batchNumber)}</span>${fefoBadge}</td>
+          <td style="font-weight: 700; font-variant-numeric: tabular-nums;">${b.quantity} / ${b.initialQuantity}</td>
+          <td>${escapeHtml(expText)}</td>
+          <td style="font-variant-numeric: tabular-nums;">${formatCurrency(b.unitCost || 0)}</td>
+        </tr>
+      `;
+    }).join('');
+  } catch {
+    tbody.innerHTML = `<tr><td colspan="4" class="text-center" style="color: var(--danger); padding: 10px;">Không tải được dữ liệu lô.</td></tr>`;
+  }
 }
 
 export async function deleteProduct(id) {

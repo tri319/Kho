@@ -137,6 +137,7 @@ namespace KhoBackend.Services.Implementations
                                 if (lockedProducts.TryGetValue(item.ProductId, out var prod))
                                 {
                                     prod.StockQuantity += item.Quantity;
+                                    await ProductBatchHelper.RestockToBatchesAsync(db, prod, item.Quantity, restoreVoucher.VoucherDate, cancellationToken);
                                 }
 
                                 db.InventoryTransactions.Add(new InventoryTransaction

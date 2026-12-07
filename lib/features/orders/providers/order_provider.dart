@@ -88,6 +88,32 @@ class OrderListNotifier extends AsyncNotifier<List<OrderModel>> {
     return payment;
   }
 
+  Future<List<OrderReturnModel>> getOrderReturns(int orderId) async {
+    final repo = ref.read(orderRepositoryProvider);
+    return await repo.getOrderReturns(orderId);
+  }
+
+  Future<OrderReturnModel> createOrderReturn(
+    int orderId, {
+    required String reason,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final repo = ref.read(orderRepositoryProvider);
+    final created = await repo.createOrderReturn(orderId, reason: reason, items: items);
+    ref.invalidate(productListProvider);
+    ref.invalidate(customerListProvider);
+    ref.invalidate(inventoryListProvider);
+    ref.invalidate(voucherListProvider);
+    ref.invalidate(dashboardSummaryProvider);
+    ref.invalidate(pagedOrderListProvider);
+    ref.invalidate(pagedProductListProvider);
+    ref.invalidate(pagedCustomerListProvider);
+    ref.invalidate(pagedVoucherListProvider);
+    final orders = await _loadOrders();
+    state = AsyncValue.data(orders);
+    return created;
+  }
+
   Future<OrderModel> updateOrderPayment(
     int orderId,
     double? paidAmount, {

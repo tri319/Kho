@@ -17,6 +17,7 @@ class OrderModel {
   final String? deliveredAt;
   final String? deliveredByName;
   final String? holdExpiresAt;
+  final double returnedAmount;
   final List<OrderItemModel> items;
   final List<OrderPaymentModel> payments;
 
@@ -39,6 +40,7 @@ class OrderModel {
     this.deliveredAt,
     this.deliveredByName,
     this.holdExpiresAt,
+    this.returnedAmount = 0.0,
     this.items = const [],
     this.payments = const [],
   }) : paidAmount = paidAmount ?? (status == 'CANCELLED' ? 0.0 : totalAmount);
@@ -47,9 +49,14 @@ class OrderModel {
       (deliveryProofImageUrl != null && deliveryProofImageUrl!.isNotEmpty) ||
       (deliveryLatitude != null && deliveryLongitude != null);
 
+  double get netTotalAmount {
+    final net = totalAmount - returnedAmount;
+    return net > 0.0 ? net : 0.0;
+  }
+
   double get debtAmount {
     if (status == 'CANCELLED') return 0.0;
-    final diff = totalAmount - paidAmount;
+    final diff = netTotalAmount - paidAmount;
     return diff > 0.01 ? diff : 0.0;
   }
 
@@ -124,6 +131,7 @@ class OrderModel {
       deliveredAt: map['deliveredAt'] as String?,
       deliveredByName: map['deliveredByName'] as String?,
       holdExpiresAt: map['holdExpiresAt'] as String?,
+      returnedAmount: (map['returnedAmount'] as num?)?.toDouble() ?? 0.0,
       items: itemsList,
       payments: paymentsList,
     );
@@ -148,6 +156,7 @@ class OrderModel {
     String? deliveredAt,
     String? deliveredByName,
     String? holdExpiresAt,
+    double? returnedAmount,
     List<OrderItemModel>? items,
     List<OrderPaymentModel>? payments,
   }) {
@@ -170,6 +179,7 @@ class OrderModel {
       deliveredAt: deliveredAt ?? this.deliveredAt,
       deliveredByName: deliveredByName ?? this.deliveredByName,
       holdExpiresAt: holdExpiresAt ?? this.holdExpiresAt,
+      returnedAmount: returnedAmount ?? this.returnedAmount,
       items: items ?? this.items,
       payments: payments ?? this.payments,
     );
@@ -268,6 +278,8 @@ class OrderPaymentModel {
         return 'Chuyển khoản';
       case 'Card':
         return 'Thẻ';
+      case 'Refund':
+        return 'Hoàn tiền';
       case 'Other':
         return 'Khác';
       case 'Cash':
@@ -308,4 +320,85 @@ class OrderPaymentModel {
   }
 
   Map<String, dynamic> toJson() => toMap();
+}
+
+class OrderReturnItemModel {
+  final int id;
+  final int orderReturnId;
+  final int productId;
+  final String productName;
+  final String productSku;
+  final int quantity;
+  final double unitPrice;
+  final double lineTotal;
+  final bool restockToInventory;
+
+  const OrderReturnItemModel({
+    required this.id,
+    required this.orderReturnId,
+    required this.productId,
+    required this.productName,
+    required this.productSku,
+    required this.quantity,
+    required this.unitPrice,
+    required this.lineTotal,
+    required this.restockToInventory,
+  });
+
+  factory OrderReturnItemModel.fromMap(Map<String, dynamic> map) {
+    final qty = (map['quantity'] as num?)?.toInt() ?? 0;
+    final price = (map['unitPrice'] as num?)?.toDouble() ?? 0.0;
+    return OrderReturnItemModel(
+      id: (map['id'] as num?)?.toInt() ?? 0,
+      orderReturnId: (map['orderReturnId'] as num?)?.toInt() ?? 0,
+      productId: (map['productId'] as num?)?.toInt() ?? 0,
+      productName: (map['productName'] as String?) ?? 'Sản phẩm',
+      productSku: (map['productSku'] as String?) ?? '',
+      quantity: qty,
+      unitPrice: price,
+      lineTotal: (map['lineTotal'] as num?)?.toDouble() ?? (price * qty),
+      restockToInventory: map['restockToInventory'] as bool? ?? true,
+    );
+  }
+}
+
+class OrderReturnModel {
+  final int id;
+  final String returnCode;
+  final int orderId;
+  final String reason;
+  final double totalRefundAmount;
+  final double refundedCashAmount;
+  final String processedByUsername;
+  final String createdAt;
+  final List<OrderReturnItemModel> items;
+
+  const OrderReturnModel({
+    required this.id,
+    required this.returnCode,
+    required this.orderId,
+    required this.reason,
+    required this.totalRefundAmount,
+    required this.refundedCashAmount,
+    required this.processedByUsername,
+    required this.createdAt,
+    this.items = const [],
+  });
+
+  factory OrderReturnModel.fromMap(Map<String, dynamic> map) {
+    final rawItems = map['items'] as List<dynamic>? ?? const [];
+    return OrderReturnModel(
+      id: (map['id'] as num?)?.toInt() ?? 0,
+      returnCode: (map['returnCode'] as String?) ?? '',
+      orderId: (map['orderId'] as num?)?.toInt() ?? 0,
+      reason: (map['reason'] as String?) ?? '',
+      totalRefundAmount: (map['totalRefundAmount'] as num?)?.toDouble() ?? 0.0,
+      refundedCashAmount: (map['refundedCashAmount'] as num?)?.toDouble() ?? 0.0,
+      processedByUsername: (map['processedByUsername'] as String?) ?? 'Nhân viên',
+      createdAt: (map['createdAt'] as String?) ?? '',
+      items: rawItems
+          .map((e) => OrderReturnItemModel.fromMap(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+    );
+  }
 }

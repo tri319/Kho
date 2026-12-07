@@ -91,6 +91,7 @@ namespace KhoBackend.Services.Implementations.Orders
                                 $"Sản phẩm '{product.Name}' không đủ số lượng tồn kho (Tồn kho: {product.StockQuantity}, Cần bán: {totalRequestedQty}).");
                         }
                         product.StockQuantity -= totalRequestedQty;
+                        await ProductBatchHelper.DeductFefoBatchesAsync(_context, product, totalRequestedQty);
                     }
 
                     decimal calculatedTotal = 0m;
@@ -252,6 +253,7 @@ namespace KhoBackend.Services.Implementations.Orders
                                         $"Sản phẩm '{prod.Name}' không đủ tồn kho để xuất (Tồn: {prod.StockQuantity}, Cần: {totalQty}).");
                                 }
                                 prod.StockQuantity -= totalQty;
+                                await ProductBatchHelper.DeductFefoBatchesAsync(_context, prod, totalQty);
                             }
 
                             await OrderVoucherHelper.CreateExportVoucherForOrderAsync(_context, order, order.CustomerId, customer?.Name, actorName,

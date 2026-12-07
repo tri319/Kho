@@ -1495,6 +1495,30 @@
               </div>
             </div>
           </div>
+
+          <div id="product-batches-section" style="display: none; margin-top: 16px; padding: 12px 14px; background: #FAF7F2; border: 1px solid var(--warm-divider); border-radius: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px;">
+              <span style="font-size: 13px; font-weight: 800; color: var(--obsidian);">
+                <i class="fa-solid fa-boxes-stacked" style="color: var(--solar-gold-deep);"></i> Danh Sách Lô Hàng (Chuẩn Xuất FEFO)
+              </span>
+              <span id="product-batches-count" class="mono-tag" style="font-size: 11px;">0 lô</span>
+            </div>
+            <div style="overflow-x: auto;">
+              <table class="data-table" style="margin-bottom: 0; font-size: 12px;">
+                <thead>
+                  <tr>
+                    <th>Mã Lô</th>
+                    <th>Tồn / Nhập</th>
+                    <th>Hạn Dùng (HSD)</th>
+                    <th>Giá Nhập</th>
+                  </tr>
+                </thead>
+                <tbody id="product-batches-tbody">
+                  <tr><td colspan="4" class="text-center" style="color: var(--text-muted);">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" onclick="closeModal('modal-product')">Hủy Bỏ</button>

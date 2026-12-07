@@ -68,6 +68,23 @@ namespace KhoBackend.Services.Implementations.Inventory
                     var lineTotal = Math.Abs(request.Quantity) * unitPrice;
                     var warehouseName = string.IsNullOrWhiteSpace(request.WarehouseName) ? "Kho chính" : request.WarehouseName.Trim();
 
+                    if (typeUpper == "IN" || (typeUpper == "ADJUST" && request.Quantity > 0))
+                    {
+                        await ProductBatchHelper.ImportToBatchAsync(
+                            _context,
+                            product,
+                            request.Quantity,
+                            unitPrice,
+                            request.BatchNumber,
+                            request.ManufacturingDate,
+                            request.ExpiryDate,
+                            txDate);
+                    }
+                    else if (typeUpper == "OUT" || (typeUpper == "ADJUST" && request.Quantity < 0))
+                    {
+                        await ProductBatchHelper.DeductFefoBatchesAsync(_context, product, Math.Abs(request.Quantity));
+                    }
+
                     int? voucherId = request.VoucherId;
                     string? voucherNumber = request.VoucherNumber;
 
@@ -253,6 +270,19 @@ namespace KhoBackend.Services.Implementations.Inventory
                         totalQty += itemReq.Quantity;
                         totalAmt += lineTotal;
 
+                        if (typeUpper == "IN" || (typeUpper == "ADJUST" && itemReq.Quantity > 0))
+                        {
+                            await ProductBatchHelper.ImportToBatchAsync(
+                                _context,
+                                product,
+                                itemReq.Quantity,
+                                unitPrice,
+                                itemReq.BatchNumber,
+                                itemReq.ManufacturingDate,
+                                itemReq.ExpiryDate,
+                                voucherDate);
+                        }
+
                         itemEntities.Add(new InventoryTransaction
                         {
                             ProductId = product.Id,
@@ -281,6 +311,24 @@ namespace KhoBackend.Services.Implementations.Inventory
 
                     _context.InventoryVouchers.Add(voucher);
                     await _context.SaveChangesAsync();
+
+                    if (typeUpper == "OUT")
+                    {
+                        foreach (var (productId, outQty) in aggregatedQuantities)
+                        {
+                            await ProductBatchHelper.DeductFefoBatchesAsync(_context, lockedProducts[productId], outQty);
+                        }
+                    }
+                    else if (typeUpper == "ADJUST")
+                    {
+                        foreach (var (productId, netQty) in aggregatedQuantities)
+                        {
+                            if (netQty < 0)
+                            {
+                                await ProductBatchHelper.DeductFefoBatchesAsync(_context, lockedProducts[productId], Math.Abs(netQty));
+                            }
+                        }
+                    }
 
                     if (string.IsNullOrWhiteSpace(voucher.VoucherNumber))
                         voucher.VoucherNumber = voucher.Id.ToString("D7");

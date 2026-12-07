@@ -40,6 +40,19 @@ namespace KhoBackend.DTOs.Catalog
         public DateTime CreatedAt { get; set; }
     }
 
+    public class ProductBatchDto
+    {
+        public int Id { get; set; }
+        public int ProductId { get; set; }
+        public string BatchNumber { get; set; } = string.Empty;
+        public DateTime? ManufacturingDate { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public int Quantity { get; set; }
+        public int InitialQuantity { get; set; }
+        public decimal UnitCost { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
     public class CreateProductDto
     {
         public string Sku { get; set; } = string.Empty;

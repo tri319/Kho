@@ -289,6 +289,27 @@ namespace KhoBackend.Services.Implementations
             return ServiceResult<ProductDto>.Ok(DtoMapper.ToProductDto(product));
         }
 
+        public async Task<ServiceResult<List<ProductBatchDto>>> GetBatchesAsync(int productId)
+        {
+            var exists = await _context.Products.AsNoTracking().AnyAsync(p => p.Id == productId);
+            if (!exists)
+            {
+                return ServiceResult<List<ProductBatchDto>>.Fail(404, "Sản phẩm không tồn tại.");
+            }
+
+            var batches = await _context.ProductBatches
+                .AsNoTracking()
+                .Where(b => b.ProductId == productId)
+                .OrderBy(b => b.Quantity > 0 ? 0 : 1)
+                .ThenBy(b => b.ExpiryDate.HasValue ? 0 : 1)
+                .ThenBy(b => b.ExpiryDate)
+                .ThenBy(b => b.CreatedAt)
+                .ThenBy(b => b.Id)
+                .ToListAsync();
+
+            return ServiceResult<List<ProductBatchDto>>.Ok(batches.Select(DtoMapper.ToProductBatchDto).ToList());
+        }
+
         public async Task<ServiceResult<ProductDto>> CreateAsync(CreateProductDto request, string actorEmail, string actorName)
         {
             var sku = (request.Sku ?? string.Empty).Trim();

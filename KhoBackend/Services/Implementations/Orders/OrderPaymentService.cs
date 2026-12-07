@@ -99,6 +99,11 @@ namespace KhoBackend.Services.Implementations.Orders
                         return ServiceResult<OrderPaymentDto>.Fail(400, "Đơn hàng đã hủy không thể ghi nhận thanh toán.");
                     }
 
+                    var returnedTotal = await _context.OrderReturns
+                        .Where(r => r.OrderId == order.Id)
+                        .SumAsync(r => (decimal?)r.TotalRefundAmount) ?? 0m;
+                    var netTotal = Math.Max(0m, order.TotalAmount - returnedTotal);
+
                     var currentPaid = await _context.OrderPayments
                         .Where(p => p.OrderId == order.Id)
                         .SumAsync(p => (decimal?)p.Amount) ?? 0m;
@@ -110,10 +115,10 @@ namespace KhoBackend.Services.Implementations.Orders
                         return ServiceResult<OrderPaymentDto>.Fail(400, $"Số tiền hoàn trả vượt quá số tiền đã thu ({currentPaid:N0}đ).");
                     }
 
-                    if (newTotalPaid > order.TotalAmount)
+                    if (newTotalPaid > netTotal)
                     {
                         await dbTransaction.RollbackAsync();
-                        return ServiceResult<OrderPaymentDto>.Fail(400, $"Số tiền thu vượt quá tổng giá trị đơn hàng (Còn phải thu: {Math.Max(0m, order.TotalAmount - currentPaid):N0}đ).");
+                        return ServiceResult<OrderPaymentDto>.Fail(400, $"Số tiền thu vượt quá tổng giá trị đơn hàng (Còn phải thu: {Math.Max(0m, netTotal - currentPaid):N0}đ).");
                     }
 
                     var collector = string.IsNullOrWhiteSpace(actorName) ? actorEmail : actorName.Trim();

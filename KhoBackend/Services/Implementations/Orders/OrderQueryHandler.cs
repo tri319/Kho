@@ -24,6 +24,7 @@ namespace KhoBackend.Services.Implementations.Orders
                 .Include(o => o.OrderItems)
                     .ThenInclude(oi => oi.Product)
                 .Include(o => o.Customer)
+                .Include(o => o.Returns)
                 .OrderByDescending(o => o.OrderDate)
                 .ThenByDescending(o => o.Id);
 
@@ -130,6 +131,7 @@ namespace KhoBackend.Services.Implementations.Orders
                     .Include(o => o.OrderItems)
                         .ThenInclude(oi => oi.Product)
                     .Include(o => o.Customer)
+                    .Include(o => o.Returns)
                     .AsSplitQuery()
                     .ToListAsync();
 
@@ -165,6 +167,7 @@ namespace KhoBackend.Services.Implementations.Orders
                 .Include(o => o.OrderItems)
                     .ThenInclude(oi => oi.Product)
                 .Include(o => o.Customer)
+                .Include(o => o.Returns)
                 .FirstOrDefaultAsync(o => o.Id == id);
         }
     }

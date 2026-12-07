@@ -74,6 +74,26 @@ namespace KhoBackend.Controllers
             return FromServiceResult(result, nameof(GetOrderPayments), p => new { id = p.OrderId });
         }
 
+        [HttpGet("{id}/returns")]
+        public async Task<IActionResult> GetOrderReturns(int id)
+        {
+            return FromServiceResult(await _orderService.GetOrderReturnsAsync(id));
+        }
+
+        [HttpPost("{id}/returns")]
+        [IdempotentEndpoint]
+        public async Task<IActionResult> CreateOrderReturn(int id, [FromBody] CreateOrderReturnDto request)
+        {
+            if (!ModelState.IsValid) return ModelStateBadRequest();
+            var result = await _orderService.CreateOrderReturnAsync(
+                id,
+                request,
+                GetCurrentUserId(),
+                GetActorEmail(),
+                GetActorName());
+            return FromServiceResult(result, nameof(GetOrderReturns), r => new { id = r.OrderId });
+        }
+
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin,Manager")]
         public async Task<IActionResult> DeleteOrder(int id)

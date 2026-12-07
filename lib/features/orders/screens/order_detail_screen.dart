@@ -29,6 +29,7 @@ class OrderDetailScreen extends ConsumerStatefulWidget {
 class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   late OrderModel _currentOrder;
   List<OrderPaymentModel> _payments = const [];
+  List<OrderReturnModel> _returns = const [];
   bool _isLoading = false;
   bool _isLoadingPayments = false;
   final _currencyFormat = NumberFormat('#,###', 'vi_VN');
@@ -53,11 +54,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       final results = await Future.wait<dynamic>([
         repo.getOrderById(orderId),
         repo.getOrderPayments(orderId).catchError((_) => <OrderPaymentModel>[]),
+        repo.getOrderReturns(orderId).catchError((_) => <OrderReturnModel>[]),
       ]);
       if (mounted) {
         setState(() {
           _currentOrder = results[0] as OrderModel;
           _payments = results[1] as List<OrderPaymentModel>;
+          _returns = results[2] as List<OrderReturnModel>;
           _isLoading = false;
           _isLoadingPayments = false;
         });
@@ -403,6 +406,298 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     }
   }
 
+  void _showCreateReturnSheet() {
+    if (_currentOrder.id == null) return;
+    final returnedQtyByProduct = <int, int>{};
+    for (final ret in _returns) {
+      for (final item in ret.items) {
+        returnedQtyByProduct[item.productId] =
+            (returnedQtyByProduct[item.productId] ?? 0) + item.quantity;
+      }
+    }
+
+    final orderedQtyByProduct = <int, int>{};
+    final metaByProduct = <int, OrderItemModel>{};
+    for (final oi in _currentOrder.items) {
+      orderedQtyByProduct[oi.productId] = (orderedQtyByProduct[oi.productId] ?? 0) + oi.quantity;
+      metaByProduct.putIfAbsent(oi.productId, () => oi);
+    }
+
+    final qtyDraft = <int, int>{};
+    final restockDraft = <int, bool>{};
+    final maxReturnableByProduct = <int, int>{};
+    for (final pid in orderedQtyByProduct.keys) {
+      final rem = (orderedQtyByProduct[pid]! - (returnedQtyByProduct[pid] ?? 0)).clamp(0, 999999);
+      maxReturnableByProduct[pid] = rem;
+      qtyDraft[pid] = 0;
+      restockDraft[pid] = true;
+    }
+
+    final reasonCtrl = TextEditingController();
+    bool isSubmitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(18, 16, 18, 18 + bottomInset),
+            decoration: const BoxDecoration(
+              color: Color(0xFFFBF9F5),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: const BoxDecoration(color: AppTheme.obsidian, shape: BoxShape.circle),
+                        child: const Icon(Icons.assignment_return_rounded, color: AppTheme.solarGold, size: 19),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Hoàn trả hàng một phần',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ...orderedQtyByProduct.keys.map((pid) {
+                    final item = metaByProduct[pid]!;
+                    final maxQty = maxReturnableByProduct[pid] ?? 0;
+                    final currQty = qtyDraft[pid] ?? 0;
+                    return GlassCard(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.productName ?? 'Sản phẩm #$pid',
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                    ),
+                                    Text(
+                                      'Đã mua: ${orderedQtyByProduct[pid]} • Còn trả tối đa: $maxQty',
+                                      style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.remove_circle_outline),
+                                    onPressed: isSubmitting || currQty <= 0
+                                        ? null
+                                        : () => setSheetState(() => qtyDraft[pid] = currQty - 1),
+                                  ),
+                                  Text(
+                                    '$currQty',
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.add_circle_outline),
+                                    onPressed: isSubmitting || currQty >= maxQty
+                                        ? null
+                                        : () => setSheetState(() => qtyDraft[pid] = currQty + 1),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          if (currQty > 0)
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              title: const Text('Nhập lại tồn kho bán được', style: TextStyle(fontSize: 12.5)),
+                              value: restockDraft[pid] ?? true,
+                              onChanged: isSubmitting
+                                  ? null
+                                  : (v) => setSheetState(() => restockDraft[pid] = v ?? true),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: reasonCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Lý do hoàn trả (Bắt buộc) *',
+                      prefixIcon: Icon(Icons.edit_note_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton.icon(
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            final reason = reasonCtrl.text.trim();
+                            if (reason.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Vui lòng nhập lý do hoàn trả.')),
+                              );
+                              return;
+                            }
+                            final itemsPayload = qtyDraft.entries
+                                .where((e) => e.value > 0)
+                                .map((e) => {
+                                      'productId': e.key,
+                                      'quantity': e.value,
+                                      'restockToInventory': restockDraft[e.key] ?? true,
+                                    })
+                                .toList();
+                            if (itemsPayload.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Vui lòng chọn ít nhất 1 sản phẩm cần trả.')),
+                              );
+                              return;
+                            }
+
+                            setSheetState(() => isSubmitting = true);
+                            try {
+                              final created = await ref.read(orderListProvider.notifier).createOrderReturn(
+                                    _currentOrder.id!,
+                                    reason: reason,
+                                    items: itemsPayload,
+                                  );
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              await _refreshOrder();
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Đã tạo phiếu hoàn trả ${created.returnCode}!')),
+                                );
+                              }
+                            } catch (e) {
+                              setSheetState(() => isSubmitting = false);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Lỗi: ${e.toString().replaceFirst("Exception: ", "")}')),
+                                );
+                              }
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                    icon: isSubmitting
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.solarGold),
+                          )
+                        : const Icon(Icons.assignment_return_rounded, size: 18, color: AppTheme.solarGold),
+                    label: Text(
+                      isSubmitting ? 'Đang xử lý...' : 'Xác nhận hoàn trả hàng',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      reasonCtrl.dispose();
+    });
+  }
+
+  Widget _buildReturnsSection() {
+    final canReturn = _currentOrder.status == 'COMPLETED' || _currentOrder.status == 'SHIPPED';
+    if (!canReturn && _returns.isEmpty) return const SizedBox.shrink();
+
+    return GlassCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.assignment_return_rounded, size: 18, color: AppTheme.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Hoàn trả hàng (${_returns.length} phiếu)',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.obsidian),
+                ),
+              ),
+              if (canReturn)
+                OutlinedButton(
+                  onPressed: _showCreateReturnSheet,
+                  child: const Text('↩ Hoàn trả một phần', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+            ],
+          ),
+          if (_returns.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Chưa có yêu cầu hoàn trả nào cho đơn hàng này.',
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              ),
+            )
+          else
+            ..._returns.map((ret) {
+              final itemsSummary = ret.items
+                  .map((i) => '${i.productName} x${i.quantity}${i.restockToInventory ? '' : ' (Hỏng)'}')
+                  .join(', ');
+              return Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(ret.returnCode, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                        Text(
+                          '-${_currencyFormat.format(ret.totalRefundAmount)}đ',
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.error, fontSize: 12.5),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(itemsSummary, style: const TextStyle(fontSize: 12)),
+                    Text('Lý do: ${ret.reason}', style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                    if (ret.refundedCashAmount > 0)
+                      Text(
+                        'Đã ghi hoàn tiền sổ cái: -${_currencyFormat.format(ret.refundedCashAmount)}đ',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.warning),
+                      ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     DateTime parsedDate;
@@ -458,6 +753,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   OrderCustomerInfoCard(order: _currentOrder),
                   const SizedBox(height: 12),
                   OrderItemsSection(order: _currentOrder, currencyFormat: _currencyFormat),
+                  const SizedBox(height: 12),
+                  _buildReturnsSection(),
                   const SizedBox(height: 18),
                   OrderActionBottomBar(
                     isAdmin: ref.read(authProvider).isAdmin,

@@ -184,6 +184,55 @@ class OrderRepository {
     }
   }
 
+  /// Lấy danh sách phiếu hoàn trả hàng của đơn
+  Future<List<OrderReturnModel>> getOrderReturns(int orderId) async {
+    final response = await http.get(Uri.parse('$baseUrl/$orderId/returns'));
+    if (response.statusCode == 200) {
+      final list = jsonDecode(response.body) as Iterable;
+      return List<OrderReturnModel>.from(
+        list.map((item) => OrderReturnModel.fromMap(item as Map<String, dynamic>)),
+      );
+    } else {
+      throw Exception('Không thể tải lịch sử hoàn trả (${response.statusCode})');
+    }
+  }
+
+  /// Tạo phiếu hoàn trả hàng từng phần (POST /api/Orders/{id}/returns)
+  Future<OrderReturnModel> createOrderReturn(
+    int orderId, {
+    required String reason,
+    required List<Map<String, dynamic>> items,
+    String? idempotencyKey,
+  }) async {
+    final key = idempotencyKey ?? http.generateIdempotencyKey();
+    final response = await http.post(
+      Uri.parse('$baseUrl/$orderId/returns'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: jsonEncode({
+        'reason': reason.trim(),
+        'items': items,
+      }),
+    );
+
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return OrderReturnModel.fromMap(data);
+    } else {
+      try {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Không thể tạo phiếu hoàn trả hàng');
+      } catch (e) {
+        if (e is Exception && !e.toString().contains('FormatException')) {
+          rethrow;
+        }
+        throw Exception('Lỗi tạo phiếu hoàn trả (Mã lỗi: ${response.statusCode})');
+      }
+    }
+  }
+
   /// Cập nhật trạng thái đơn hàng & Xác thực giao hàng (POD)
   Future<OrderModel> updateOrderPayment(
     int orderId,

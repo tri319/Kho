@@ -11,6 +11,7 @@ namespace KhoBackend.Services.Implementations
         private readonly OrderQueryHandler _queryHandler;
         private readonly OrderCommandHandler _commandHandler;
         private readonly OrderPaymentService _paymentService;
+        private readonly OrderReturnService _returnService;
 
         public OrderService(
             AppDbContext context,
@@ -23,6 +24,7 @@ namespace KhoBackend.Services.Implementations
             _queryHandler = new OrderQueryHandler(context, maxUnpagedItems);
             _commandHandler = new OrderCommandHandler(context, auditLogService, _queryHandler, pendingHoldHours);
             _paymentService = new OrderPaymentService(context, auditLogService);
+            _returnService = new OrderReturnService(context, auditLogService);
         }
 
         public Task<List<OrderDto>> GetOrdersAsync(int? page, int? pageSize)
@@ -60,6 +62,17 @@ namespace KhoBackend.Services.Implementations
             string actorName,
             string actorRole)
             => _paymentService.AddOrderPaymentAsync(orderId, request, actorUserId, actorEmail, actorName, actorRole);
+
+        public Task<ServiceResult<List<OrderReturnDto>>> GetOrderReturnsAsync(int orderId)
+            => _returnService.GetOrderReturnsAsync(orderId);
+
+        public Task<ServiceResult<OrderReturnDto>> CreateOrderReturnAsync(
+            int orderId,
+            CreateOrderReturnDto request,
+            int? actorUserId,
+            string actorEmail,
+            string actorName)
+            => _returnService.CreateOrderReturnAsync(orderId, request, actorUserId, actorEmail, actorName);
 
         public Task<ServiceResult<ApiMessageDto>> DeleteOrderAsync(int id, string actorEmail, string actorName)
             => _commandHandler.DeleteOrderAsync(id, actorEmail, actorName);
