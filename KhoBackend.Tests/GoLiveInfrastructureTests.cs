@@ -108,18 +108,31 @@ namespace KhoBackend.Tests
                 Assert.Equal("Ready", readyJson.GetProperty("status").GetString());
                 Assert.Equal("Connected", readyJson.GetProperty("database").GetString());
 
-                // 3. Static JS & HTML return no-cache, must-revalidate
-                var jsResp = await client.GetAsync("/app.js");
-                Assert.Equal(HttpStatusCode.OK, jsResp.StatusCode);
-                Assert.True(jsResp.Headers.CacheControl != null);
-                Assert.True(jsResp.Headers.CacheControl!.NoCache);
-                Assert.True(jsResp.Headers.CacheControl!.MustRevalidate);
+                // 3. Static JS & HTML (including /views/*.html and split sub-modules) return no-cache, must-revalidate
+                var cacheCheckedPaths = new[]
+                {
+                    "/app.js",
+                    "/index.html",
+                    "/views/login.html",
+                    "/views/dashboard.html",
+                    "/views/orders.html",
+                    "/views/products.html",
+                    "/views/inventory.html",
+                    "/views/modals_orders_inventory.html",
+                    "/js/modules/core/view_loader.js",
+                    "/js/modules/features/orders/orders_helpers.js",
+                    "/js/modules/features/products/products_helpers.js",
+                    "/js/modules/features/inventory/inventory_helpers.js"
+                };
 
-                var htmlResp = await client.GetAsync("/index.html");
-                Assert.Equal(HttpStatusCode.OK, htmlResp.StatusCode);
-                Assert.True(htmlResp.Headers.CacheControl != null);
-                Assert.True(htmlResp.Headers.CacheControl!.NoCache);
-                Assert.True(htmlResp.Headers.CacheControl!.MustRevalidate);
+                foreach (var assetPath in cacheCheckedPaths)
+                {
+                    var assetResp = await client.GetAsync(assetPath);
+                    Assert.Equal(HttpStatusCode.OK, assetResp.StatusCode);
+                    Assert.True(assetResp.Headers.CacheControl != null, $"Missing CacheControl for {assetPath}");
+                    Assert.True(assetResp.Headers.CacheControl!.NoCache, $"Expected NoCache for {assetPath}");
+                    Assert.True(assetResp.Headers.CacheControl!.MustRevalidate, $"Expected MustRevalidate for {assetPath}");
+                }
 
                 // Verify rolling log file was initialized inside temp logsDir
                 Assert.True(Directory.Exists(Path.Combine(tempRoot, "logs")));

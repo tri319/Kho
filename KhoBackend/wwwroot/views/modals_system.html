@@ -1,0 +1,184 @@
+  <!-- MODAL: CUSTOMER (ADD / EDIT) -->
+  <div class="modal-overlay" id="modal-customer">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-customer-title">Thêm Khách Hàng</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-customer')">&times;</button>
+      </div>
+      <form id="form-customer">
+        <input type="hidden" id="cust-id">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Họ Và Tên / Tên Doanh Nghiệp *</label>
+            <input type="text" class="form-control" id="cust-name" required placeholder="Nguyễn Văn A">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Số Điện Thoại *</label>
+              <input type="tel" class="form-control" id="cust-phone" required placeholder="0912345678">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Địa Chỉ Email</label>
+              <input type="email" class="form-control" id="cust-email" placeholder="email@gmail.com">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Địa Chỉ Nhận Hàng</label>
+            <textarea class="form-control" id="cust-address" rows="2"
+              placeholder="Số nhà, tên đường, quận/huyện, thành phố..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-customer')">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu Khách Hàng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SUPPLIER (ADD / EDIT) -->
+  <div class="modal-overlay" id="modal-supplier">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-supplier-title">Thêm Nhà Cung Cấp</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-supplier')">&times;</button>
+      </div>
+      <form id="form-supplier">
+        <input type="hidden" id="sup-id">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Tên Nhà Cung Cấp *</label>
+            <input type="text" class="form-control" id="sup-name" required placeholder="Công ty TNHH Phân Phối...">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Số Điện Thoại *</label>
+              <input type="tel" class="form-control" id="sup-phone" required placeholder="0903111222">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Email Doanh Nghiệp</label>
+              <input type="email" class="form-control" id="sup-email" placeholder="contact@supplier.vn">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Địa Chỉ Trụ Sở / Tổng Kho</label>
+            <textarea class="form-control" id="sup-address" rows="2" placeholder="Địa chỉ..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-supplier')">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu Nhà Cung Cấp</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: USER (ADD) -->
+  <div class="modal-overlay" id="modal-user">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">Thêm Tài Khoản Người Dùng Mới</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-user')">&times;</button>
+      </div>
+      <form id="form-user">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Họ Và Tên *</label>
+            <input type="text" class="form-control" id="user-name" required placeholder="Nguyễn Văn A">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Địa Chỉ Email *</label>
+            <input type="email" class="form-control" id="user-email" required placeholder="nhanvien@kho.com">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Mật Khẩu *</label>
+              <input type="password" class="form-control" id="user-password" required placeholder="Tối thiểu 6 ký tự">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Vai Trò Phân Quyền *</label>
+              <select class="form-control" id="user-role" required>
+                <option value="Employee">Nhân viên (Employee)</option>
+                <option value="Admin">Quản trị viên (Admin)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-user')">Hủy</button>
+          <button type="submit" class="btn btn-primary">Tạo Tài Khoản</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOMER PURCHASE HISTORY & DEBT AUDIT -->
+  <div class="modal-overlay" id="modal-customer-history">
+    <div class="modal-container" style="max-width: 820px;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="cust-history-name">Lịch Sử Mua Hàng & Công Nợ</h3>
+          <p style="font-size: 12px; color: var(--text-secondary); margin: 2px 0 0 0;" id="cust-history-phone-email">--
+          </p>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('modal-customer-history')">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <!-- Summary stats bar -->
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px;">
+          <div
+            style="background: rgba(42, 32, 21, 0.04); padding: 14px; border-radius: 12px; border: 1px solid var(--warm-divider);">
+            <div style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">
+              Tổng Mua Tích Lũy</div>
+            <div style="font-size: 20px; font-weight: 800; color: var(--obsidian); margin-top: 4px;"
+              id="cust-history-total">0 ₫</div>
+          </div>
+          <div
+            style="background: rgba(31, 157, 99, 0.08); padding: 14px; border-radius: 12px; border: 1px solid rgba(31, 157, 99, 0.2);">
+            <div style="font-size: 11px; font-weight: 700; color: var(--success); text-transform: uppercase;">Đã Thanh
+              Toán</div>
+            <div style="font-size: 20px; font-weight: 800; color: var(--success); margin-top: 4px;"
+              id="cust-history-paid">0 ₫</div>
+          </div>
+          <div
+            style="background: rgba(245, 158, 11, 0.08); padding: 14px; border-radius: 12px; border: 1px solid rgba(245, 158, 11, 0.2);">
+            <div style="font-size: 11px; font-weight: 700; color: var(--warning); text-transform: uppercase;">Công Nợ
+              Hiện Tại</div>
+            <div style="font-size: 20px; font-weight: 800; color: var(--warning); margin-top: 4px;"
+              id="cust-history-debt">0 ₫</div>
+          </div>
+        </div>
+
+        <!-- Orders Table -->
+        <h4 style="font-size: 14px; font-weight: 700; color: var(--obsidian); margin-bottom: 10px;">Danh Sách Đơn Hàng
+          Của Khách</h4>
+        <div class="table-responsive" style="max-height: 340px; overflow-y: auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Mã Đơn</th>
+                <th>Ngày Đặt</th>
+                <th>Tổng Tiền</th>
+                <th>Đã Trả</th>
+                <th>Còn Nợ</th>
+                <th>Trạng Thái</th>
+                <th>Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="table-cust-history-body">
+              <!-- Injected via app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-customer-history')">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print Invoice Clean Container (Only shown when printing invoice) -->
+  <div id="print-invoice-area" class="print-only"></div>
+
+  <!-- Print Barcode Labels Container (Only shown when printing barcode sheets) -->
+  <div id="print-barcode-area" class="print-only"></div>

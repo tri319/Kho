@@ -1,0 +1,76 @@
+        <!-- ================= 8. VIEW: USERS ================= -->
+        <section class="view-section" id="view-users">
+          <div class="action-bar">
+            <div>
+              <h3 class="card-title">Danh Sách Người Dùng & Phân Quyền</h3>
+              <span class="card-subtitle">Quản lý quyền hạn truy cập hệ thống (Admin & Nhân viên)</span>
+            </div>
+            <button class="btn btn-primary" id="btn-add-user">
+              <i class="fa-solid fa-user-shield"></i>
+              <span>Thêm Người Dùng Mới</span>
+            </button>
+          </div>
+
+          <div class="table-card" style="margin-bottom: 20px;">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Họ Tên</th>
+                    <th>Email</th>
+                    <th>Vai Trò (Role)</th>
+                    <th>Ngày Tạo</th>
+                    <th>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody id="table-users-body">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="action-bar" style="margin-top: 8px; gap: 10px; flex-wrap: wrap;">
+            <div>
+              <h3 class="card-title">Nhật Ký Thao Tác Hệ Thống (Audit Log)</h3>
+              <span class="card-subtitle">Theo dõi thay đổi giá sản phẩm, đơn hàng, phân quyền & cấu hình API</span>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <div class="khoxr-cp-date-pair" id="audit-date-filter-wrap" style="display: none;">
+                <input type="date" class="form-control" id="audit-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
+                <span style="color: #78716C; font-weight: 700;">&rarr;</span>
+                <input type="date" class="form-control" id="audit-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-audit-logs" style="height: 40px;">
+                <i class="fa-solid fa-arrows-rotate"></i>
+                <span>Làm Mới Nhật Ký</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="security-audit-copilot-mount" style="display: none;"></div>
+
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Thời Gian</th>
+                    <th>Người Thực Hiện</th>
+                    <th>Hành Động</th>
+                    <th>Đối Tượng</th>
+                    <th>Chi Tiết</th>
+                  </tr>
+                </thead>
+                <tbody id="table-audit-logs-body">
+                  <tr>
+                    <td colspan="5" class="text-center" style="padding: 24px; color: var(--text-muted);">Đang tải nhật
+                      ký...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div id="audit-logs-pagination"></div>
+        </section>

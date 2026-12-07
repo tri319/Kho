@@ -1,0 +1,230 @@
+  <!-- MODAL: PRODUCT (ADD / EDIT) -->
+  <div class="modal-overlay" id="modal-product">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-product-title">Thêm Sản Phẩm Mới</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-product')">&times;</button>
+      </div>
+      <form id="form-product">
+        <input type="hidden" id="prod-id">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Mã SKU Sản Phẩm *</label>
+              <input type="text" class="form-control" id="prod-sku" placeholder="VD: TECH-MACBOOK-M3" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Danh Mục Hàng Hóa *</label>
+              <select class="form-control" id="prod-category" required></select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Tên Sản Phẩm *</label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input type="text" class="form-control" id="prod-name"
+                placeholder="VD: Trà Ô Long Hạt Chia Không Đường 450ml" required style="flex: 1;">
+              <button type="button" class="khoxr-cp-btn-run" id="btn-ai-autofill-product"
+                style="height: 38px; padding: 0 14px; font-size: 12px;"
+                title="Tự động gợi ý SKU, Danh mục, Giá bán & HSD">
+                ✨ AI Tự điền nhanh
+              </button>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Đơn Vị Tính</label>
+              <input type="text" class="form-control" id="prod-unit" placeholder="VD: Chai, Hộp, Túi, Cái">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Mô Tả Ngắn (AI Gợi ý)</label>
+              <input type="text" class="form-control" id="prod-desc-note"
+                placeholder="Mô tả sản phẩm chuẩn bán hàng...">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Đơn Giá Bán (VNĐ) *</label>
+              <input type="number" class="form-control" id="prod-price" min="0" placeholder="0" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Giá Vốn / Giá Nhập (VNĐ)</label>
+              <input type="number" class="form-control" id="prod-cost-price" min="0"
+                placeholder="Tự ước tính 78% nếu để trống">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Số Lượng Tồn Kho Ban Đầu</label>
+              <input type="number" class="form-control" id="prod-stock" min="0" value="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Mức Tồn Tối Thiểu (Cảnh báo) *</label>
+              <input type="number" class="form-control" id="prod-min-stock" min="0" value="5" required>
+            </div>
+          </div>
+
+          <!-- Shelf Life & Expiration Settings -->
+          <div class="form-group"
+            style="background: #F8FAFC; border: 1px solid var(--border-color); padding: 12px 14px; border-radius: var(--radius-sm); margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+              <label for="prod-has-expiry"
+                style="font-size: 13.5px; font-weight: 600; color: var(--text-main); cursor: pointer; display: flex; align-items: center; gap: 8px; margin-bottom: 0;">
+                <input type="checkbox" id="prod-has-expiry"
+                  style="width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer;"
+                  onchange="toggleProductExpiryFields()">
+                <span>Sản phẩm có Hạn Sử Dụng (Thực phẩm, đồ uống, mỹ phẩm...)</span>
+              </label>
+              <span id="expiry-type-hint" style="font-size: 11.5px; color: var(--text-muted); font-style: italic;">(Mặc
+                định: Tự động tính thời gian lưu kho)</span>
+            </div>
+
+            <div id="prod-expiry-fields" class="form-row" style="display: none; margin-top: 12px; margin-bottom: 0;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label">Hạn Sử Dụng (HSD) *</label>
+                <input type="date" class="form-control" id="prod-expiry-date">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label">Ngày Sản Xuất (NSX)</label>
+                <input type="date" class="form-control" id="prod-mfg-date">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Hình Ảnh Sản Phẩm (Tải lên từ máy tính)</label>
+            <div class="image-upload-wrapper">
+              <!-- Hidden file input -->
+              <input type="file" id="prod-image-file" accept="image/*" style="display:none"
+                onchange="handleProductImageUpload(event)">
+              <input type="hidden" id="prod-image" value="">
+
+              <div class="image-upload-dropzone" id="prod-dropzone"
+                onclick="document.getElementById('prod-image-file').click()">
+                <div id="image-preview-box" class="image-preview-box" style="display:none;">
+                  <img id="image-preview-img" src="" alt="Xem trước ảnh">
+                  <button type="button" class="btn-remove-image"
+                    onclick="event.stopPropagation(); removeProductImage();" title="Xóa ảnh">&times;</button>
+                </div>
+                <div id="image-upload-placeholder" class="image-upload-placeholder">
+                  <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+                  <div class="upload-text">
+                    <strong>Bấm để chọn ảnh</strong> hoặc kéo thả file vào đây
+                  </div>
+                  <span class="upload-hint">Hỗ trợ JPG, PNG, WEBP, GIF (Tự động lưu vào máy chủ)</span>
+                </div>
+              </div>
+
+              <div id="upload-status-indicator"
+                style="display:none; font-size:12px; margin-top:8px; color:var(--primary); font-weight:600;">
+                <i class="fa-solid fa-spinner fa-spin"></i> Đang tải ảnh lên máy chủ...
+              </div>
+            </div>
+          </div>
+
+          <div id="product-batches-section" style="display: none; margin-top: 16px; padding: 12px 14px; background: #FAF7F2; border: 1px solid var(--warm-divider); border-radius: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px;">
+              <span style="font-size: 13px; font-weight: 800; color: var(--obsidian);">
+                <i class="fa-solid fa-boxes-stacked" style="color: var(--solar-gold-deep);"></i> Danh Sách Lô Hàng (Chuẩn Xuất FEFO)
+              </span>
+              <span id="product-batches-count" class="mono-tag" style="font-size: 11px;">0 lô</span>
+            </div>
+            <div style="overflow-x: auto;">
+              <table class="data-table" style="margin-bottom: 0; font-size: 12px;">
+                <thead>
+                  <tr>
+                    <th>Mã Lô</th>
+                    <th>Tồn / Nhập</th>
+                    <th>Hạn Dùng (HSD)</th>
+                    <th>Giá Nhập</th>
+                  </tr>
+                </thead>
+                <tbody id="product-batches-tbody">
+                  <tr><td colspan="4" class="text-center" style="color: var(--text-muted);">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-product')">Hủy Bỏ</button>
+          <button type="submit" class="btn btn-primary">Lưu Sản Phẩm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CATEGORY (ADD / EDIT) -->
+  <div class="modal-overlay" id="modal-category">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-category-title">Thêm Danh Mục Hàng Hóa</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-category')">&times;</button>
+      </div>
+      <form id="form-category">
+        <input type="hidden" id="cat-id">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Tên Danh Mục *</label>
+            <input type="text" class="form-control" id="cat-name" required
+              placeholder="VD: Thiết bị Điện tử & Công nghệ">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mô Tả Danh Mục</label>
+            <textarea class="form-control" id="cat-desc" rows="3" placeholder="Mô tả nhóm sản phẩm..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-category')">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu Danh Mục</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PRODUCT BARCODE LABEL PRINTING -->
+  <div class="modal-overlay" id="modal-barcode-print">
+    <div class="modal-container" style="max-width: 600px;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">In Tem Nhãn Mã Vạch Sản Phẩm</h3>
+          <p style="font-size: 12px; color: var(--text-secondary); margin: 2px 0 0 0;" id="barcode-modal-subtitle">--
+          </p>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('modal-barcode-print')">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <!-- Preview Single Label Card -->
+        <div style="display: flex; justify-content: center; margin-bottom: 20px;">
+          <div id="barcode-single-preview"
+            style="background: white; border: 2px dashed #D0C9BE; border-radius: 12px; padding: 16px; width: 320px; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.06);">
+            <!-- Injected via app.js -->
+          </div>
+        </div>
+
+        <div
+          style="background: #FDFBF7; padding: 14px; border-radius: 12px; border: 1px solid var(--warm-divider); display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <label style="font-weight: 700; font-size: 13px; color: var(--obsidian); display: block;">Số lượng tem nhãn
+              cần in:</label>
+            <span style="font-size: 12px; color: var(--text-muted);">Tự động dàn trang theo khổ A4 tiêu chuẩn</span>
+          </div>
+          <select class="form-control" id="barcode-copies-select" style="width: 130px; font-weight: 700;">
+            <option value="6">6 tem</option>
+            <option value="12" selected>12 tem</option>
+            <option value="24">24 tem</option>
+            <option value="48">48 tem</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-barcode-print')">Hủy</button>
+        <button type="button" class="btn btn-primary" onclick="printBarcodeLabels()">
+          <i class="fa-solid fa-print"></i> In Tem Ngay
+        </button>
+      </div>
+    </div>
+  </div>

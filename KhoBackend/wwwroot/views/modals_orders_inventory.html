@@ -1,0 +1,250 @@
+  <!-- MODAL: INVENTORY TRANSACTION / VOUCHER -->
+  <div class="modal-overlay" id="modal-transaction">
+    <div class="modal-container" style="max-width: 860px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-tx-title">Lập Phiếu Nhập / Xuất Kho</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-transaction')">&times;</button>
+      </div>
+      <form id="form-transaction">
+        <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
+          <div class="form-row" style="grid-template-columns: 1.2fr 1fr 1fr;">
+            <div class="form-group">
+              <label class="form-label">Loại Phiếu *</label>
+              <select class="form-control" id="tx-type" required onchange="onTxTypeChange()">
+                <option value="IN">Phiếu Nhập Kho (IN)</option>
+                <option value="OUT">Phiếu Xuất Kho (OUT)</option>
+                <option value="ADJUST">Phiếu Kiểm Kê (ADJUST)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Số Phiếu (Tự động hoặc nhập)</label>
+              <input type="text" class="form-control" id="tx-voucher-number" placeholder="0000001"
+                style="font-family: monospace; font-weight: 700; color: #D92D20;">
+            </div>
+            <div class="form-group">
+              <label class="form-label" id="label-tx-warehouse">Nhập Tại Kho *</label>
+              <input type="text" class="form-control" id="tx-warehouse" value="Kho chính" required
+                placeholder="Kho chính">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group" id="group-tx-supplier">
+              <label class="form-label">Chọn Nhà Cung Cấp</label>
+              <select class="form-control" id="tx-supplier" onchange="onTxPartnerSelectChange()"></select>
+            </div>
+            <div class="form-group" id="group-tx-customer" style="display: none;">
+              <label class="form-label">Chọn Khách Hàng / Nơi Nhận</label>
+              <select class="form-control" id="tx-customer" onchange="onTxPartnerSelectChange()"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" id="label-tx-partner">Tên Nhà Cung Cấp (Hoặc nhập tay)</label>
+              <input type="text" class="form-control" id="tx-partner" placeholder="Nhập tên nhà cung cấp / nơi nhận...">
+            </div>
+          </div>
+
+          <!-- Bảng nhiều mặt hàng -->
+          <div
+            style="margin: 10px 0 14px 0; padding: 12px; border: 1px solid var(--warm-divider); border-radius: 14px; background: rgba(250, 247, 242, 0.7);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <div style="font-weight: 800; font-size: 13.5px; color: var(--obsidian);">
+                <i class="fa-solid fa-boxes-stacked" style="color: var(--solar-gold-deep); margin-right: 6px;"></i>
+                Chi Tiết Hàng Hóa Trong Phiếu
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addTxItemRow()">
+                <i class="fa-solid fa-plus"></i> Thêm Dòng Hàng
+              </button>
+            </div>
+            <div
+              style="display: grid; grid-template-columns: 2.3fr 0.75fr 0.7fr 1.1fr 1.1fr 1.2fr 36px; gap: 6px; font-size: 11px; font-weight: 700; color: var(--text-secondary); padding: 0 4px 6px 4px; text-transform: uppercase;">
+              <div>Tên hàng *</div>
+              <div>ĐVT</div>
+              <div>SL *</div>
+              <div>Đơn giá</div>
+              <div>Thành tiền</div>
+              <div>Ghi chú dòng</div>
+              <div></div>
+            </div>
+            <div id="tx-items-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            <div
+              style="display: flex; justify-content: flex-end; gap: 24px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--warm-divider); font-size: 14px;">
+              <div>Tổng SL: <strong id="tx-total-qty" style="color: var(--obsidian);">0</strong></div>
+              <div>Tổng Thành Tiền: <strong id="tx-total-amount" style="color: #D92D20; font-size: 16px;">0 ₫</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5 vai trò ký nhận theo mẫu -->
+          <div style="margin-bottom: 12px;">
+            <div
+              style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase;">
+              Thông Tin Nhân Sự Ký Nhận (Hiển thị trên phiếu in)
+            </div>
+            <div class="form-row" style="grid-template-columns: repeat(5, 1fr); gap: 8px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="font-size: 11.5px;">Người giao</label>
+                <input type="text" class="form-control" id="tx-deliverer" placeholder="Họ tên...">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="font-size: 11.5px;">Thủ kho</label>
+                <input type="text" class="form-control" id="tx-keeper" placeholder="Họ tên...">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="font-size: 11.5px;">Người nhận</label>
+                <input type="text" class="form-control" id="tx-receiver" placeholder="Họ tên...">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="font-size: 11.5px;">Kế toán</label>
+                <input type="text" class="form-control" id="tx-accountant" placeholder="Họ tên...">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="font-size: 11.5px;">Quản lý kho</label>
+                <input type="text" class="form-control" id="tx-manager" placeholder="Họ tên...">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label">Ghi Chú Chung / Diễn Giải Phiếu</label>
+            <input type="text" class="form-control" id="tx-note"
+              placeholder="Ví dụ: Nhập hàng định kỳ tháng 11, số hợp đồng...">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-transaction')">Hủy Bỏ</button>
+          <button type="submit" class="btn btn-primary">
+            <i class="fa-solid fa-check"></i> Lưu & Xem Phiếu
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: VOUCHER DETAIL & PRINT PREVIEW -->
+  <div class="modal-overlay" id="modal-voucher-detail">
+    <div class="modal-container" style="max-width: 900px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="voucher-detail-title">Chi Tiết Phiếu Kho</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-voucher-detail')">&times;</button>
+      </div>
+      <div class="modal-body" id="voucher-detail-content"
+        style="max-height: 75vh; overflow-y: auto; background: #FAF8F5;">
+        <!-- Injected via app.js -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-print-voucher">
+          <i class="fa-solid fa-print"></i> In Phiếu Ngay
+        </button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-voucher-detail')">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE ORDER -->
+  <div class="modal-overlay" id="modal-order">
+    <div class="modal-container" style="max-width: 720px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Tạo Đơn Hàng Mới & Xuất Kho Tự Động</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-order')">&times;</button>
+      </div>
+      <form id="form-create-order">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Khách Hàng Mua Hàng *</label>
+              <select class="form-control" id="order-customer" required onchange="onOrderCustomerChange()"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Trạng Thái Đơn Hàng *</label>
+              <select class="form-control" id="order-status" required>
+                <option value="COMPLETED">Hoàn Thành (Xuất kho ngay)</option>
+                <option value="PENDING">Chờ Xử Lý (Chưa trừ tồn)</option>
+                <option value="SHIPPED">Đang Giao Hàng (Xuất kho)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Địa Chỉ Giao Hàng</label>
+            <input type="text" class="form-control" id="order-shipping-address" placeholder="Nhập địa chỉ nhận hàng...">
+          </div>
+
+          <!-- Dynamic Items -->
+          <div style="margin-top: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <label class="form-label" style="margin-bottom: 0;">Danh Sách Mặt Hàng Đặt Mua *</label>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addOrderItemRow()">
+                <i class="fa-solid fa-plus"></i> Thêm Sản Phẩm
+              </button>
+            </div>
+
+            <div id="order-items-container">
+              <!-- Dynamic rows injected here -->
+            </div>
+
+            <!-- AI Cart Upsell Strip -->
+            <div id="order-upsell-box" style="margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #FFFBEB; border: 1px dashed rgba(217, 119, 6, 0.4);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <span style="font-size: 12.5px; font-weight: 800; color: #92400E;">✨ AI Gợi ý mua kèm (Upsell)</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-order-upsell" style="padding: 3px 10px; font-size: 11.5px;">
+                  <i class="fa-solid fa-arrows-rotate"></i> Làm mới
+                </button>
+              </div>
+              <div id="order-upsell-cards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; font-size: 12px; color: #78716C;">
+                Chọn khách hàng hoặc thêm sản phẩm để AI gợi ý bán kèm...
+              </div>
+            </div>
+
+            <div
+              style="margin-top: 16px; padding: 14px; background: #F8FAFC; border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-weight: 700; font-size: 15px;">Tổng Tiền Đơn Hàng:</span>
+              <span style="font-family: var(--font-heading); font-size: 20px; font-weight: 800; color: var(--primary);"
+                id="order-total-amount">0 ₫</span>
+            </div>
+
+            <div
+              style="margin-top: 12px; padding: 12px 14px; background: rgba(255,255,255,0.75); border: 1px solid var(--warm-divider); border-radius: var(--radius-md);">
+              <div
+                style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                <label for="order-pay-full"
+                  style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer;">
+                  <input type="checkbox" id="order-pay-full" checked
+                    style="width: 16px; height: 16px; accent-color: var(--obsidian); cursor: pointer;">
+                  <span>Khách thanh toán đủ 100%</span>
+                </label>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <label for="order-paid-amount"
+                    style="font-size: 12.5px; font-weight: 700; color: var(--text-secondary);">Đã trả (VNĐ):</label>
+                  <input type="number" class="form-control" id="order-paid-amount" min="0" value="0"
+                    style="width: 170px; font-weight: 700;">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-order')">Hủy Bỏ</button>
+          <button type="submit" class="btn btn-primary">Xác Nhận Tạo Đơn Hàng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ORDER DETAIL & INVOICE -->
+  <div class="modal-overlay" id="modal-order-detail">
+    <div class="modal-container" style="max-width: 760px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="order-detail-title">Chi Tiết Đơn Hàng #0</h3>
+        <button class="modal-close-btn" onclick="closeModal('modal-order-detail')">&times;</button>
+      </div>
+      <div class="modal-body" id="order-detail-content">
+        <!-- Injected via app.js -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="window.print()">
+          <i class="fa-solid fa-print"></i> In Hóa Đơn
+        </button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-order-detail')">Đóng</button>
+      </div>
+    </div>
+  </div>

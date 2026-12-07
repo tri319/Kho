@@ -1,0 +1,55 @@
+  <!-- MODAL: LOGIN -->
+  <div class="modal-overlay" id="modal-login">
+    <div class="modal-container" style="max-width: 440px;">
+      <div class="modal-header" style="text-align: center; display: block; border-bottom: none; padding-bottom: 0;">
+        <div class="brand-pill-spatial" style="margin: 0 auto 12px;">
+          <img src="images/logo.svg" alt="KhoXR Logo"
+            style="width: 24px; height: 24px; border-radius: 6px; object-fit: cover; box-shadow: 0 2px 6px rgba(0,0,0,0.25);">
+          <span class="brand-title-spatial" style="font-size: 18px;">KhoXR Pro</span>
+          <span class="brand-dot-gold"></span>
+        </div>
+        <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px; font-weight: 500;">Đăng nhập hệ thống
+          quản lý kho vận & bán hàng</p>
+      </div>
+
+      <div class="modal-body" style="padding-top: 16px;">
+        <form id="form-login">
+          <div class="form-group">
+            <label class="form-label">Email tài khoản</label>
+            <input type="email" class="form-control" id="login-email" placeholder="email@congty.vn" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mật khẩu</label>
+            <input type="password" class="form-control" id="login-password" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px; margin-top: 8px;">
+            <i class="fa-solid fa-right-to-bracket"></i>
+            <span>Đăng Nhập</span>
+          </button>
+        </form>
+
+        <!-- Google Sign-In Section -->
+        <div class="auth-divider">
+          <span>HOẶC TIẾP TỤC VỚI</span>
+        </div>
+
+        <div class="google-auth-wrapper">
+          <div id="g_id_onload"
+            data-client_id="859134073878-kr4krund30dmhbv4q5oaepjegvt3fgu7.apps.googleusercontent.com"
+            data-callback="handleGoogleCredentialResponse" data-auto_prompt="false" data-context="signin">
+          </div>
+          <div class="g_id_signin" data-type="standard" data-shape="rectangular" data-theme="outline"
+            data-text="signin_with" data-size="large" data-logo_alignment="left" data-width="360">
+          </div>
+        </div>
+
+        <div
+          style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color); text-align: center;">
+          <span style="font-size: 12px; color: var(--text-muted);">
+            <i class="fa-solid fa-lock" style="margin-right: 4px;"></i>
+            Chưa có tài khoản? Vui lòng liên hệ Quản trị viên để được cấp quyền truy cập.
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>

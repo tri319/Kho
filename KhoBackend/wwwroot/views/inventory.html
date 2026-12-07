@@ -1,0 +1,56 @@
+        <!-- ================= 3. VIEW: INVENTORY TRANSACTIONS ================= -->
+        <section class="view-section" id="view-inventory">
+          <div class="action-bar" style="gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <div class="search-input-wrapper">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" class="search-input" id="search-transaction"
+                  placeholder="Tìm theo ghi chú, mã phiếu..." style="height: 40px;">
+              </div>
+              <div class="btn-group" id="filter-tx-type">
+                <button class="btn btn-secondary btn-sm active" data-type="ALL">Tất Cả</button>
+                <button class="btn btn-secondary btn-sm" data-type="IN">Nhập Kho</button>
+                <button class="btn btn-secondary btn-sm" data-type="OUT">Xuất Kho</button>
+                <button class="btn btn-secondary btn-sm" data-type="ADJUST">Kiểm Kê</button>
+              </div>
+              <div class="khoxr-cp-date-pair">
+                <input type="date" class="form-control" id="inv-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
+                <span style="color: #78716C; font-weight: 700;">&rarr;</span>
+                <input type="date" class="form-control" id="inv-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button type="button" class="khoxr-cp-btn-run" id="btn-ai-restock-draft" style="height: 40px; padding: 0 14px; font-size: 12.5px;">
+                ✨ Lập nháp Phiếu Nhập từ AI
+              </button>
+              <button class="btn btn-primary" id="btn-add-transaction" style="height: 40px;">
+                <i class="fa-solid fa-plus"></i>
+                <span>Tạo Phiếu Kho Mới</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="inventory-copilot-mount"></div>
+
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Số Phiếu</th>
+                    <th>Loại Phiếu</th>
+                    <th>Kho & Đối Tác</th>
+                    <th>Mặt Hàng / SL</th>
+                    <th class="num-col">Tổng Tiền</th>
+                    <th>Thời Gian & Nhân Sự</th>
+                    <th>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody id="table-transactions-body">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div id="inventory-pagination"></div>
+        </section>

@@ -1,0 +1,151 @@
+  <!-- ==================== AI CHATBOT FLOATING WIDGET & API CONFIG MODAL ==================== -->
+  <button type="button" class="chatbot-fab" id="chatbot-fab" title="Mở Trợ lý AI dữ liệu KhoXR">
+    <span class="chatbot-fab-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+    <span class="chatbot-fab-label">Trợ lý AI</span>
+  </button>
+
+  <section class="chatbot-panel" id="chatbot-panel" aria-hidden="true" aria-label="Trợ lý AI KhoXR">
+    <div class="chatbot-header">
+      <div class="chatbot-header-left">
+        <div class="chatbot-avatar"><i class="fa-solid fa-robot"></i></div>
+        <div>
+          <div class="chatbot-title">Trợ lý AI KhoXR</div>
+          <div class="chatbot-subtitle" id="chatbot-model-subtitle">Gemini • Dữ liệu máy chủ trực tiếp</div>
+        </div>
+      </div>
+      <div class="chatbot-header-actions">
+        <button type="button" class="chatbot-icon-btn" id="btn-chat-open-config" title="Quản lý kết nối API Gemini">
+          <i class="fa-solid fa-sliders"></i>
+        </button>
+        <button type="button" class="chatbot-icon-btn" id="btn-chat-clear" title="Xóa đoạn hội thoại">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+        <button type="button" class="chatbot-icon-btn" id="btn-chat-close" title="Thu gọn">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="chatbot-quick-chips" id="chatbot-quick-chips">
+      <button type="button" class="chatbot-chip" data-prompt="Thống kê tồn kho thấp và sản phẩm cần nhập thêm?">Tồn kho
+        thấp?</button>
+      <button type="button" class="chatbot-chip" data-prompt="Có sản phẩm nào sắp hết hạn hoặc đã hết hạn không?">Hàng
+        hết hạn?</button>
+      <button type="button" class="chatbot-chip"
+        data-prompt="Tóm tắt doanh thu, lợi nhuận gộp và công nợ hiện tại?">Doanh thu & nợ?</button>
+      <button type="button" class="chatbot-chip" data-prompt="Các đơn hàng đang chờ xử lý và phiếu kho gần nhất?">Đơn
+        chờ & phiếu?</button>
+    </div>
+
+    <div class="chatbot-messages" id="chatbot-messages">
+      <div class="chat-msg bot">
+        <div class="chat-bubble">
+          Xin chào! Tôi là <strong>Trợ lý AI KhoXR</strong> kết nối trực tiếp dữ liệu SQL Server trên máy chủ.<br>
+          Bạn có thể hỏi về tồn kho, hạn sử dụng, đơn hàng, công nợ, doanh thu, khách hàng hoặc nhà cung cấp.
+        </div>
+      </div>
+    </div>
+
+    <form class="chatbot-input-bar" id="form-chatbot">
+      <input type="text" id="chatbot-input" class="chatbot-input" placeholder="Hỏi dữ liệu kho, đơn hàng, công nợ..."
+        autocomplete="off">
+      <button type="submit" class="chatbot-send-btn" id="btn-chat-send" title="Gửi câu hỏi">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </form>
+  </section>
+
+  <!-- MODAL: QUẢN LÝ KẾT NỐI API GEMINI -->
+  <div class="modal-overlay" id="modal-ai-config">
+    <div class="modal-container" style="max-width: 560px;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div
+            style="width: 34px; height: 34px; border-radius: 50%; background: var(--obsidian); color: var(--solar-gold); display: inline-flex; align-items: center; justify-content: center;">
+            <i class="fa-solid fa-plug-circle-bolt"></i>
+          </div>
+          <div>
+            <h3 class="modal-title" style="margin: 0;">Quản Lý Kết Nối API Gemini</h3>
+            <span style="font-size: 11.5px; color: var(--text-secondary);">Lưu & đồng bộ trực tiếp trong CSDL máy
+              chủ</span>
+          </div>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('modal-ai-config')">&times;</button>
+      </div>
+
+      <form id="form-ai-config">
+        <div class="modal-body">
+          <div
+            style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,0.68); border: 1px solid rgba(255,255,255,0.92); margin-bottom: 14px;">
+            <label for="ai-cfg-enabled"
+              style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; cursor: pointer;">
+              <input type="checkbox" id="ai-cfg-enabled"
+                style="width: 17px; height: 17px; accent-color: var(--obsidian); cursor: pointer;">
+              <span>Kích hoạt Chatbot AI trên hệ thống</span>
+            </label>
+            <span class="badge badge-success" id="ai-config-status-badge">Đang bật</span>
+          </div>
+
+          <div class="form-group">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+              <label class="form-label" style="margin-bottom: 0;">Gemini API Key *</label>
+              <span style="font-size: 11px; color: var(--text-muted);" id="ai-cfg-masked-hint">--</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <input type="password" class="form-control" id="ai-cfg-apikey"
+                placeholder="Nhập API Key mới (hoặc giữ nguyên khóa hiện tại)..." autocomplete="off">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-apikey-visibility"
+                title="Hiện / Ẩn API Key" style="flex-shrink: 0; border-radius: 12px;">
+                <i class="fa-solid fa-eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Model Gemini sử dụng *</label>
+            <select class="form-control" id="ai-cfg-model">
+              <option value="gemini-3.5-flash">gemini-3.5-flash (Khuyên dùng - Nhanh & Chính xác)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhanh)</option>
+              <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+              <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+              <option value="gemini-3.7-flash">gemini-3.7-flash</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+              <option value="gemini-flash-latest">gemini-flash-latest</option>
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+              <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Phân tích sâu)</option>
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Chỉ dẫn hệ thống (System Prompt)</label>
+            <textarea class="form-control" id="ai-cfg-prompt" rows="3"
+              placeholder="Hướng dẫn cách trợ lý AI trả lời..."></textarea>
+          </div>
+
+          <div id="ai-cfg-updated-meta" style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 10px;">
+            Cập nhật lần cuối: --
+          </div>
+
+          <div id="ai-cfg-test-result"
+            style="display: none; padding: 11px 13px; border-radius: 12px; font-size: 12.5px; font-weight: 600; line-height: 1.45;">
+          </div>
+        </div>
+
+        <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" id="btn-test-ai-connection">
+            <i class="fa-solid fa-wave-square"></i>
+            <span>Kiểm tra kết nối API</span>
+          </button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary" onclick="closeModal('modal-ai-config')">Đóng</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-ai-config">
+              <i class="fa-solid fa-floppy-disk"></i>
+              <span>Lưu cấu hình</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>

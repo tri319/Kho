@@ -1,0 +1,96 @@
+        <!-- ================= 5. VIEW: CUSTOMERS ================= -->
+        <section class="view-section" id="view-customers">
+          <div class="action-bar" style="gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <div class="search-input-wrapper">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" class="search-input" id="search-customer"
+                  placeholder="Tìm khách hàng theo tên, số điện thoại..." style="height: 40px;">
+              </div>
+              <select class="form-control" id="filter-customer-behavior" style="width: 220px; height: 40px;">
+                <option value="ALL">Tất cả khách hàng</option>
+                <option value="ACTIVE_30D">Đã mua trong 30 ngày</option>
+                <option value="DORMANT_30D">Ngủ đông &gt; 30 ngày</option>
+                <option value="NO_ORDERS">Chưa từng phát sinh đơn</option>
+              </select>
+              <div class="khoxr-cp-date-pair">
+                <input type="date" class="form-control" id="cust-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
+                <span style="color: #78716C; font-weight: 700;">&rarr;</span>
+                <input type="date" class="form-control" id="cust-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btn-add-customer" style="height: 40px;">
+              <i class="fa-solid fa-user-plus"></i>
+              <span>Thêm Khách Hàng Mới</span>
+            </button>
+          </div>
+
+          <div id="customers-copilot-mount"></div>
+
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Họ Và Tên</th>
+                    <th>Số Điện Thoại</th>
+                    <th>Email</th>
+                    <th>Địa Chỉ</th>
+                    <th class="num-col">Doanh Số Tích Lũy</th>
+                    <th>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody id="table-customers-body">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div id="customers-pagination"></div>
+        </section>
+
+        <!-- ================= 6. VIEW: SUPPLIERS ================= -->
+        <section class="view-section" id="view-suppliers">
+          <div class="action-bar" style="gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <div class="search-input-wrapper">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" class="search-input" id="search-supplier"
+                  placeholder="Tìm nhà cung cấp theo tên, email..." style="height: 40px;">
+              </div>
+              <div class="khoxr-cp-date-pair">
+                <input type="date" class="form-control" id="sup-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
+                <span style="color: #78716C; font-weight: 700;">&rarr;</span>
+                <input type="date" class="form-control" id="sup-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btn-add-supplier" style="height: 40px;">
+              <i class="fa-solid fa-truck-ramp-box"></i>
+              <span>Thêm Nhà Cung Cấp Mới</span>
+            </button>
+          </div>
+
+          <div id="suppliers-copilot-mount"></div>
+
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Tên Nhà Cung Cấp</th>
+                    <th>Số Điện Thoại</th>
+                    <th>Email Liên Hệ</th>
+                    <th>Địa Chỉ Kho / Trụ Sở</th>
+                    <th>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody id="table-suppliers-body">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div id="suppliers-pagination"></div>
+        </section>

@@ -1,0 +1,67 @@
+        <!-- ================= 4. VIEW: ORDERS ================= -->
+        <section class="view-section" id="view-orders">
+          <div class="action-bar" style="gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <div class="search-input-wrapper">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" class="search-input" id="search-orders"
+                  placeholder="Tìm theo mã đơn, tên khách hàng..." style="height: 40px;">
+              </div>
+              <select class="form-control" id="filter-order-status" style="width: 175px; height: 40px;">
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="COMPLETED">Đã Hoàn Thành</option>
+                <option value="SHIPPED">Đang Giao Hàng</option>
+                <option value="PROCESSING">Đang Chuẩn Bị</option>
+                <option value="PENDING">Chờ Xử Lý</option>
+                <option value="CANCELLED">Đã Hủy</option>
+              </select>
+              <select class="form-control" id="filter-order-debt" style="width: 185px; height: 40px;">
+                <option value="ALL">Mọi tình trạng nợ</option>
+                <option value="DEBT">🔴 Còn công nợ</option>
+                <option value="PAID">🟢 Đã thanh toán 100%</option>
+                <option value="UNPAID">⚪ Chưa thanh toán (0đ)</option>
+              </select>
+              <div class="khoxr-cp-date-pair">
+                <input type="date" class="form-control" id="ord-date-from" title="Từ ngày" style="width: 136px; height: 40px;">
+                <span style="color: #78716C; font-weight: 700;">&rarr;</span>
+                <input type="date" class="form-control" id="ord-date-to" title="Đến ngày" style="width: 136px; height: 40px;">
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button type="button" class="btn btn-secondary" id="btn-export-orders-csv" style="height: 40px;">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>Xuất CSV</span>
+              </button>
+              <button class="btn btn-primary" id="btn-create-order" style="height: 40px;">
+                <i class="fa-solid fa-cart-plus"></i>
+                <span>Tạo Đơn Hàng Mới</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="orders-copilot-mount"></div>
+
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Mã Đơn</th>
+                    <th>Khách Hàng</th>
+                    <th>Thời Gian Đặt</th>
+                    <th>Người Lập</th>
+                    <th>Số Lượng SP</th>
+                    <th class="num-col">Tổng Tiền</th>
+                    <th>Thanh Toán / Nợ</th>
+                    <th>Trạng Thái</th>
+                    <th>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody id="table-orders-body">
+                  <!-- Injected via app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div id="orders-pagination"></div>
+        </section>

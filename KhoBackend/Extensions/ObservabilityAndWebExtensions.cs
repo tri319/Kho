@@ -152,7 +152,8 @@ namespace KhoBackend.Extensions
                     {
                         headers["Cache-Control"] = "public, max-age=604800";
                     }
-                    else if (ext is ".html" or ".js" or ".css")
+                    else if (reqPath.StartsWith("/views/", StringComparison.OrdinalIgnoreCase) ||
+                        ext is ".html" or ".js" or ".css")
                     {
                         headers["Cache-Control"] = "no-cache, must-revalidate";
                     }

@@ -1,6 +1,7 @@
 /**
  * KHO PRO - Enterprise Warehouse & Inventory Management System (ES Module Entrypoint)
  */
+import { loadAllViewPartials } from './js/modules/core/view_loader.js?v=20261208_v28';
 import { state } from './js/modules/core/state.js';
 import { showToast, openModal, closeModal, toggleLeftDrawer, closeLeftDrawer, registerViewLoaders, switchView } from './js/modules/core/ui.js';
 import { handleUnauthorized, updateUserUI, handleGoogleCredentialResponse, setOnAuthenticatedHandler, setupAuthEvents } from './js/modules/features/auth.js';
@@ -91,7 +92,13 @@ Object.assign(window, {
   deleteSupplier, askCustomerCrmPitch, draftSupplierPurchaseOrder, openEditCategoryModal, deleteCategory, toggleUserRole, deleteUserAccount
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+async function bootstrapApplication() {
+  if (document.readyState === 'loading') {
+    await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+  }
+
+  await loadAllViewPartials();
+
   setupNavigation();
   setupAuthEvents();
   setupProductAndCategoryEvents();
@@ -107,4 +114,8 @@ document.addEventListener('DOMContentLoaded', () => {
     updateUserUI();
     initializeApp();
   }
+}
+
+bootstrapApplication().catch(err => {
+  console.error('KhoXR bootstrap error:', err);
 });

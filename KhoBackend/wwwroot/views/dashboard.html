@@ -1,0 +1,502 @@
+        <!-- ================= VIEW 1: GLASSY DASHBOARD V4 (Exact Match to Download.mp4) ================= -->
+        <section class="view-section active" id="view-dashboard">
+
+          <!-- A. HERO ROW: Welcome Title + Segmented Capsule Strip + 3 Big Editorial Counters -->
+          <div class="v4-hero-section">
+            <div class="v4-greeting-row">
+              <div>
+                <h1 class="v4-welcome-title" id="editorial-greeting">Welcome in, <strong>KhoXR</strong></h1>
+                <div class="v4-welcome-subtitle" id="editorial-date">Giám sát vận hành kho bãi, doanh thu & công nợ thời
+                  gian thực</div>
+              </div>
+              <div style="display: flex; gap: 10px; align-items: center;">
+                <button class="btn btn-secondary"
+                  onclick="document.getElementById('btn-quick-new-transaction').click()">
+                  <i class="fa-solid fa-dolly"></i>
+                  <span>Tạo Phiếu Kho</span>
+                </button>
+                <button class="btn btn-primary btn-obsidian-gold" id="btn-quick-new-order">
+                  <span class="btn-gold-icon-circle"><i class="fa-solid fa-plus"></i></span>
+                  <span>Bán Hàng / Tạo Đơn</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="v4-strip-and-counters">
+              <!-- Left Segmented Progress Strip (`Interviews 18% | Hired 22% | Project time 60% | Output 10%`) -->
+              <div class="v4-segmented-strip">
+                <div class="v4-seg-labels">
+                  <span>Đơn hoàn tất</span>
+                  <span>Kho an toàn</span>
+                  <span>Tỷ lệ thu tiền thực tế</span>
+                  <span>Công nợ</span>
+                </div>
+                <div class="v4-seg-bars">
+                  <div class="v4-seg-pill obsidian" id="progress-orders-done">
+                    <span id="progress-orders-text">100%</span>
+                  </div>
+                  <div class="v4-seg-pill gold" id="progress-safe-stock">
+                    <span id="progress-stock-text">100%</span>
+                  </div>
+                  <div class="v4-seg-pill striped" id="progress-paid-ratio">
+                    <span id="progress-paid-text">100% Đã thu</span>
+                  </div>
+                  <div class="v4-seg-pill outline">
+                    <span id="progress-debt-text">0%</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right 3 Giant Editorial Numbers (`1,265  •  91  •  $326k`) -->
+              <div class="v4-big-counters">
+                <div class="v4-big-stat" onclick="document.getElementById('nav-products').click()">
+                  <div class="v4-big-stat-top">
+                    <i class="fa-solid fa-cubes-stacked"></i>
+                    <span class="v4-big-stat-num" id="kpi-stock-quantity">0</span>
+                  </div>
+                  <span class="v4-big-stat-label" id="kpi-product-types">Tổng tồn kho sản phẩm</span>
+                </div>
+
+                <div class="v4-big-stat" onclick="document.getElementById('nav-orders').click()">
+                  <div class="v4-big-stat-top">
+                    <i class="fa-solid fa-briefcase"></i>
+                    <span class="v4-big-stat-num" id="kpi-total-orders">0</span>
+                  </div>
+                  <span class="v4-big-stat-label" id="kpi-order-breakdown">Đơn hàng giao dịch</span>
+                </div>
+
+                <div class="v4-big-stat" onclick="document.getElementById('nav-orders').click()">
+                  <div class="v4-big-stat-top">
+                    <i class="fa-solid fa-chart-line"></i>
+                    <span class="v4-big-stat-num" id="headline-revenue">0 ₫</span>
+                  </div>
+                  <span class="v4-big-stat-label">Doanh thu hoàn tất</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dashboard Date Filter & Unified AI Copilot Bar -->
+          <div
+            style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+            <div class="khoxr-cp-chips" id="dash-quick-date-chips">
+              <button type="button" class="khoxr-cp-chip active" data-dash-range="today">Hôm nay</button>
+              <button type="button" class="khoxr-cp-chip" data-dash-range="7d">7 ngày</button>
+              <button type="button" class="khoxr-cp-chip" data-dash-range="30d">30 ngày</button>
+            </div>
+            <div class="khoxr-cp-date-pair">
+              <input type="date" class="form-control khoxr-cp-control" id="dash-date-from" title="Từ ngày"
+                style="width: 135px; height: 36px;">
+              <span style="color: #78716C; font-weight: 700;">&rarr;</span>
+              <input type="date" class="form-control khoxr-cp-control" id="dash-date-to" title="Đến ngày"
+                style="width: 135px; height: 36px;">
+            </div>
+          </div>
+          <div id="dashboard-copilot-mount"></div>
+
+          <!-- B. 4-COLUMN BENTO GRID (Exact match to 00:01 of Download.mp4) -->
+          <div class="v4-bento-grid-4">
+
+            <!-- Col 1: Inventory Value & Financial Stages (`Pipeline Value $427,787` card) -->
+            <div class="v4-glass-card">
+              <div>
+                <div class="v4-card-top">
+                  <div>
+                    <div class="v4-card-label">Giá Trị Tổng Kho Hàng</div>
+                    <div class="v4-card-hero-val" id="kpi-inventory-value">0 ₫</div>
+                  </div>
+                  <button class="v4-corner-arrow" onclick="document.getElementById('nav-products').click()"
+                    title="Xem kho sản phẩm">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                  </button>
+                </div>
+
+                <div class="v4-mini-stage-list">
+                  <div class="v4-mini-stage-item">
+                    <div class="v4-mini-stage-head">
+                      <span>01. Tổng doanh thu bán hàng</span>
+                      <strong id="stage-rev-val">0 ₫</strong>
+                    </div>
+                    <div class="v4-mini-stage-track">
+                      <div class="v4-mini-stage-fill obsidian" id="stage-rev-bar" style="width: 100%;"></div>
+                    </div>
+                  </div>
+
+                  <div class="v4-mini-stage-item">
+                    <div class="v4-mini-stage-head">
+                      <span>02. Lợi nhuận gộp thực tế</span>
+                      <strong id="stage-profit-val">0 ₫</strong>
+                    </div>
+                    <div class="v4-mini-stage-track">
+                      <div class="v4-mini-stage-fill gold" id="stage-profit-bar" style="width: 35%;"></div>
+                    </div>
+                  </div>
+
+                  <div class="v4-mini-stage-item">
+                    <div class="v4-mini-stage-head">
+                      <span>03. Giá vốn hàng bán (COGS)</span>
+                      <strong id="stage-cogs-val">0 ₫</strong>
+                    </div>
+                    <div class="v4-mini-stage-track">
+                      <div class="v4-mini-stage-fill bronze" id="stage-cogs-bar" style="width: 72%;"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="v4-milky-subcard">
+                <div>
+                  <div style="font-size: 12px; font-weight: 700; color: var(--obsidian);">Danh mục SP an toàn</div>
+                  <div style="font-size: 11px; color: var(--text-secondary);">Mặt hàng đủ định mức tồn</div>
+                </div>
+                <span class="badge badge-warning" style="font-size: 13px; padding: 5px 12px;">
+                  <span id="headline-products-count">18</span> SP
+                </span>
+              </div>
+            </div>
+
+            <!-- Col 2: Deal Velocity / 7-Day Capsule Revenue Chart (`Deal Velocity $195.9k` card) -->
+            <div class="v4-glass-card">
+              <div class="v4-card-top">
+                <div>
+                  <div class="v4-card-label">Doanh Thu Bán Hàng (7 Ngày)</div>
+                  <div class="v4-card-hero-val" id="kpi-total-revenue">0 ₫</div>
+                </div>
+                <button class="v4-corner-arrow" onclick="document.getElementById('nav-orders').click()"
+                  title="Xem đơn hàng">
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </button>
+              </div>
+
+              <div style="height: 210px; position: relative; margin-top: 8px;">
+                <canvas id="revenueTrendChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Col 3: Stacked Radial Gauge + Stock Health Conversion (`Sales Dialer` + `Win Conversion 62%`) -->
+            <div class="v4-col-stack">
+              <!-- Top Sub-card: Radial Gauge -->
+              <div class="v4-glass-card" style="padding: 16px 18px;">
+                <div class="v4-card-top">
+                  <div class="v4-card-label">Tỷ Lệ Thu Tiền & Công Nợ</div>
+                  <span class="badge badge-success" id="progress-paid-label">100%</span>
+                </div>
+
+                <div class="v4-radial-box">
+                  <svg class="v4-radial-svg" viewBox="0 0 120 120">
+                    <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(30,29,27,0.09)" stroke-width="10"
+                      stroke-dasharray="4 4"></circle>
+                    <circle id="radial-paid-circle" cx="60" cy="60" r="46" fill="none" stroke="#F5D042"
+                      stroke-width="10" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="28"></circle>
+                  </svg>
+                  <div class="v4-radial-center">
+                    <span class="v4-radial-val" id="radial-paid-value">90%</span>
+                    <span class="v4-radial-sub">ĐÃ THANH TOÁN</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bottom Sub-card: Stock Conversion Bars -->
+              <div class="v4-glass-card" style="padding: 16px 18px;">
+                <div class="v4-card-top">
+                  <div class="v4-card-label">Sức Khỏe Tồn Kho</div>
+                  <div style="font-size: 20px; font-weight: 800; color: var(--obsidian);" id="progress-stock-label">100%
+                  </div>
+                </div>
+                <div class="v4-conv-bars">
+                  <div class="v4-conv-row gold">
+                    <span>Đủ định mức tồn</span>
+                    <strong id="conv-safe-count">18 SP</strong>
+                  </div>
+                  <div class="v4-conv-row obsidian">
+                    <span>Cảnh báo tồn thấp</span>
+                    <strong id="conv-low-count">0 SP</strong>
+                  </div>
+                  <div class="v4-conv-row frosted">
+                    <span>Đơn chờ xử lý</span>
+                    <strong id="headline-pending-orders">0</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Col 4: Tall Signature Obsidian Dark Card (`CRM Deal Tasks 2/8` in Download.mp4) -->
+            <div class="obsidian-task-card">
+              <div>
+                <div class="obsidian-task-header">
+                  <span class="obsidian-task-title">Nghiệp Vụ Kho & Bán Hàng</span>
+                  <span class="obsidian-task-counter" id="progress-orders-label">4/4</span>
+                </div>
+
+                <div class="obsidian-task-list">
+                  <div class="obsidian-task-item gold-active"
+                    onclick="document.getElementById('btn-quick-new-order').click()">
+                    <div class="obsidian-task-icon"><i class="fa-solid fa-cart-shopping"></i></div>
+                    <div class="obsidian-task-info">
+                      <div class="obsidian-task-name">Tạo Đơn Bán Hàng POS</div>
+                      <div class="obsidian-task-desc">Xuất kho, in hóa đơn & theo dõi công nợ</div>
+                    </div>
+                    <div class="obsidian-task-dot"><i class="fa-solid fa-check"></i></div>
+                  </div>
+
+                  <div class="obsidian-task-item gold-active"
+                    onclick="document.getElementById('btn-quick-new-transaction').click()">
+                    <div class="obsidian-task-icon"><i class="fa-solid fa-dolly"></i></div>
+                    <div class="obsidian-task-info">
+                      <div class="obsidian-task-name">Lập Phiếu Nhập Kho</div>
+                      <div class="obsidian-task-desc">Nhập hàng từ Nhà cung cấp vào kho</div>
+                    </div>
+                    <div class="obsidian-task-dot"><i class="fa-solid fa-plus"></i></div>
+                  </div>
+
+                  <div class="obsidian-task-item"
+                    onclick="document.getElementById('btn-quick-new-transaction').click()">
+                    <div class="obsidian-task-icon"><i class="fa-solid fa-sliders"></i></div>
+                    <div class="obsidian-task-info">
+                      <div class="obsidian-task-name">Kiểm Kê & Cân Đối Kho</div>
+                      <div class="obsidian-task-desc">Điều chỉnh chênh lệch tồn thực tế</div>
+                    </div>
+                    <div class="obsidian-task-dot"><i class="fa-solid fa-arrow-right"></i></div>
+                  </div>
+
+                  <div class="obsidian-task-item" onclick="document.getElementById('nav-products').click()">
+                    <div class="obsidian-task-icon"><i class="fa-solid fa-barcode"></i></div>
+                    <div class="obsidian-task-info">
+                      <div class="obsidian-task-name">Danh Mục & Cảnh Báo Date</div>
+                      <div class="obsidian-task-desc">Quản lý SKU, giá vốn, hạn sử dụng</div>
+                    </div>
+                    <div class="obsidian-task-dot"><i class="fa-solid fa-arrow-right"></i></div>
+                  </div>
+
+                  <div class="obsidian-task-item" onclick="document.getElementById('nav-customers').click()">
+                    <div class="obsidian-task-icon"><i class="fa-solid fa-users"></i></div>
+                    <div class="obsidian-task-info">
+                      <div class="obsidian-task-name">Đối Soát Khách Hàng & NCC</div>
+                      <div class="obsidian-task-desc">Quản lý lịch sử mua hàng & đối tác</div>
+                    </div>
+                    <div class="obsidian-task-dot"><i class="fa-solid fa-arrow-right"></i></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- C. ROW 3: REVENUE INTELLIGENCE & CATEGORY DONUT (`00:04` in Download.mp4) -->
+          <div class="v4-analytics-grid-3">
+
+            <!-- Left: Financial Funnel Card (`Pipeline Conversion Funnel` in 00:04) -->
+            <div class="v4-glass-card">
+              <div>
+                <div class="card-header-flex">
+                  <div>
+                    <h3 class="card-title">Phễu Tài Chính & Lợi Nhuận Kho</h3>
+                    <span class="card-subtitle">Tỷ suất lợi nhuận gộp, giá vốn & công nợ khách hàng</span>
+                  </div>
+                  <span class="badge badge-success" id="funnel-margin-badge">Lãi gộp +22%</span>
+                </div>
+
+                <div class="v4-funnel-stage">
+                  <span class="v4-funnel-num">01</span>
+                  <div class="v4-funnel-body">
+                    <div class="v4-funnel-head">
+                      <span>Tổng doanh thu bán hàng</span>
+                      <strong id="funnel-rev-text">0 ₫</strong>
+                    </div>
+                    <div class="v4-funnel-track">
+                      <div class="v4-funnel-bar" style="width: 100%; background: var(--obsidian); color: #FAF6F0;">100%
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="v4-funnel-stage">
+                  <span class="v4-funnel-num">02</span>
+                  <div class="v4-funnel-body">
+                    <div class="v4-funnel-head">
+                      <span>Giá vốn hàng bán (COGS)</span>
+                      <strong id="funnel-cogs-text">0 ₫</strong>
+                    </div>
+                    <div class="v4-funnel-track">
+                      <div class="v4-funnel-bar" id="funnel-cogs-bar"
+                        style="width: 78%; background: #7D7265; color: #FFFFFF;">78%</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="v4-funnel-stage">
+                  <span class="v4-funnel-num">03</span>
+                  <div class="v4-funnel-body">
+                    <div class="v4-funnel-head">
+                      <span>Lợi nhuận gộp thực tế</span>
+                      <strong id="funnel-profit-text">0 ₫</strong>
+                    </div>
+                    <div class="v4-funnel-track">
+                      <div class="v4-funnel-bar" id="funnel-profit-bar"
+                        style="width: 22%; background: var(--solar-gold); color: var(--obsidian);">22%</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="v4-funnel-stage" style="margin-bottom: 0;">
+                  <span class="v4-funnel-num">04</span>
+                  <div class="v4-funnel-body">
+                    <div class="v4-funnel-head">
+                      <span>Công nợ khách hàng phải thu</span>
+                      <strong id="funnel-debt-text">0 ₫</strong>
+                    </div>
+                    <div class="v4-funnel-track">
+                      <div class="v4-funnel-bar" id="funnel-debt-bar"
+                        style="width: 15%; background: var(--danger); color: #FFFFFF;">10%</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="v4-funnel-bottom-pair">
+                <div class="v4-box-light">
+                  <div style="font-size: 11px; color: var(--text-secondary);">Vốn tồn kho hiện tại</div>
+                  <div style="font-size: 16px; font-weight: 800; color: var(--obsidian); margin-top: 2px;"
+                    id="funnel-inv-cost">0 ₫</div>
+                </div>
+                <div class="v4-box-dark">
+                  <div style="font-size: 11px; color: var(--text-on-dark-muted);">Lợi nhuận ròng gộp</div>
+                  <div style="font-size: 16px; font-weight: 800; color: var(--solar-gold); margin-top: 2px;"
+                    id="funnel-net-profit">0 ₫</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Center: Category Distribution Donut (`ROI by Acquisition Channel` in 00:04) -->
+            <div class="v4-glass-card">
+              <div class="card-header-flex">
+                <div>
+                  <h3 class="card-title">Cơ Cấu Kho Hàng</h3>
+                  <span class="card-subtitle">Phân bổ tồn kho theo nhóm danh mục</span>
+                </div>
+              </div>
+              <div style="height: 250px; position: relative;">
+                <canvas id="categoryDistributionChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Right: Top 5 Selling Products -->
+            <div class="table-card" style="display: flex; flex-direction: column;">
+              <div class="modal-header">
+                <h3 class="card-title">
+                  <i class="fa-solid fa-crown" style="margin-right: 8px; color: var(--solar-gold-deep);"></i>
+                  Top 5 Sản Phẩm Bán Chạy
+                </h3>
+                <span class="badge badge-warning">Bán chạy</span>
+              </div>
+              <div class="table-responsive" style="flex: 1;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Sản Phẩm</th>
+                      <th>Đã Bán</th>
+                      <th class="num-col">Doanh Thu</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-top-selling-body">
+                    <tr>
+                      <td colspan="3" class="text-center" style="padding: 24px; color: var(--text-muted);">Đang tải...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- D. ROW 4: WAREHOUSE ALERTS 3-COLUMN BENTO GRID -->
+          <div class="v4-alerts-grid-3">
+            <!-- Expiry Alert Table (Thực phẩm & Hàng Date) -->
+            <div class="table-card">
+              <div class="modal-header">
+                <h3 class="card-title" style="color: var(--danger); font-size: 14.5px;">
+                  <i class="fa-solid fa-clock-rotate-left" style="margin-right: 6px;"></i>
+                  Cảnh Báo Hạn Sử Dụng
+                </h3>
+                <span class="badge badge-danger" id="badge-expiry-count">0 cảnh báo</span>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Sản Phẩm</th>
+                      <th style="text-align: center;">Tồn</th>
+                      <th>Hạn Dùng</th>
+                      <th>Tình Trạng</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-expiry-alerts-body">
+                    <tr>
+                      <td colspan="4" class="text-center" style="padding: 20px; color: var(--text-muted);">Đang phân
+                        tích hạn sử dụng...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Aging & Slow-Moving Stock -->
+            <div class="table-card">
+              <div class="modal-header">
+                <h3 class="card-title" style="font-size: 14.5px;">
+                  <i class="fa-solid fa-hourglass-half" style="margin-right: 6px; color: var(--solar-gold-deep);"></i>
+                  Tuổi Thọ Tồn Kho
+                </h3>
+                <span class="badge badge-warning" id="badge-aging-count">0 mặt hàng</span>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Sản Phẩm</th>
+                      <th style="text-align: center;">Tồn</th>
+                      <th>Ngày Nhập</th>
+                      <th>Thời Gian Tồn</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-aging-stock-body">
+                    <tr>
+                      <td colspan="4" class="text-center" style="padding: 20px; color: var(--text-muted);">Đang tính
+                        toán tuổi thọ kho...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Low Stock Alert -->
+            <div class="table-card">
+              <div class="modal-header">
+                <h3 class="card-title" style="color: var(--danger); font-size: 14.5px;">
+                  <i class="fa-solid fa-triangle-exclamation" style="margin-right: 6px;"></i>
+                  Cảnh Báo Tồn Kho Thấp
+                </h3>
+                <span class="badge badge-danger" id="badge-lowstock-count">0 mặt hàng</span>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Sản Phẩm</th>
+                      <th style="text-align: center;">Hiện Tồn</th>
+                      <th style="text-align: center;">Định Mức</th>
+                      <th>Trạng Thái</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-low-stock-body">
+                    <tr>
+                      <td colspan="4" class="text-center" style="padding: 24px; color: var(--text-muted);">Đang tải...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
