@@ -451,8 +451,16 @@ namespace KhoBackend.Tests
                     return req;
                 }
 
-                // 1. Valid PNG Magic Bytes
-                var validPngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+                // 1. Valid PNG Magic Bytes + IHDR (100x100 px)
+                var validPngBytes = new byte[]
+                {
+                    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                    0x00, 0x00, 0x00, 0x0D,
+                    (byte)'I', (byte)'H', (byte)'D', (byte)'R',
+                    0x00, 0x00, 0x00, 0x64,
+                    0x00, 0x00, 0x00, 0x64,
+                    0x08, 0x06, 0x00, 0x00, 0x00
+                };
                 var validResp = await client.SendAsync(BuildUpload(adminToken, "photo.png", validPngBytes, "image/png"));
                 Assert.Equal(HttpStatusCode.OK, validResp.StatusCode);
 

@@ -35,6 +35,12 @@ Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ 
   - Truy vấn SQL Server không sử dụng `.ToLower()`/`.ToUpper()` trong EF LINQ; khởi động DB fail-fast; `/health/ready` kiểm tra pending migrations và bảng `Users`; `Database:EnableRuntimeSchemaPatch` mặc định `false` và không tự ý sửa dữ liệu nghiệp vụ ngầm.
   - `AiApiConfig.ApiKey` mã hóa qua `IDataProtectionProvider` (`AiApiKeyProtector`, tiền tố `DP1:`) tại `DataProtection:KeysDirectory`.
   - Các API `GET` không phân trang cũ giới hạn trần qua `Pagination:MaxUnpagedItems` (mặc định 1000); bật `ResponseCompression` (Brotli/Gzip), tái kiểm cache `.html`/`.js`/`.css` (`no-cache, must-revalidate`) và rolling daily log (`logs/khoxr-*.log`).
+- **Kiến trúc Enterprise High-Concurrency & Observability**:
+  - **Rotating Refresh Tokens & Reuse Detection**: Chỉ lưu mã băm `SHA-256` (`RefreshTokens`), xoay vòng theo `FamilyId`, phát hiện dùng lại token đã thu hồi sẽ thu hồi cả `FamilyId` và tăng `User.TokenVersion`; quản lý/thu hồi phiên theo thiết bị qua `/api/Auth/sessions`.
+  - **Chống trùng giao dịch (`Idempotency-Key`) & Multi-Node Locking**: Endpoint ghi trọng yếu (`Orders`, `OrderPayments`, `OrderReturns`, `InventoryVouchers`) dùng `[IdempotentEndpoint]` (`IdempotencyRecords`, hoàn trả replay `X-Idempotency-Replayed`, chặn payload lệch `422`); hỗ trợ `IDistributedCache` (`Cache:Provider = "Memory" | "Redis"`) và `MigrationLockHelper` (`sp_getapplock`) khi chạy đa node.
+  - **Hoàn trả hàng từng phần (`OrderReturns`) & Quản lý Lô FEFO (`ProductBatches`)**: Hoàn trả hàng tạo bút toán âm tự động trong `OrderPayments` và phiếu nhập kho `ORDER_RETURN` (nếu hàng lành); xuất kho bán hàng tự động trừ từ các lô còn tồn có hạn sử dụng sớm nhất (FEFO).
+  - **Lưu trữ Ảnh Đám mây (`IFileStorageProvider`) & Chống Image Bomb**: Chuyển đổi linh hoạt `Storage:Provider = "Local" | "S3"` (AWS S3/R2/MinIO), kiểm tra header pixel thực tế via `ImageHeaderInspector` (chặn ảnh vượt `8000x8000 px` hoặc `25 MP`) và rate limit `"upload_quota"`.
+  - **OpenTelemetry, Prometheus `/metrics` & Keyset Pagination**: Thu thập số liệu thời gian thực bằng `KhoTelemetry` (`Meter` `"KhoXR.Enterprise"`, `ActivitySource` `"KhoXR.Tracing"`), xuất `/metrics` chỉ cho `Admin` hoặc `X-Metrics-Key` (`Metrics:ScrapeApiKey`); hỗ trợ Keyset Seek (`AfterId`/`CursorDate`, `NextCursorId`/`NextCursorDate`) trên `/api/Products/paged` và `/api/Orders/paged`.
 
 ## 4. QUY TRÌNH TỰ NGHIỆM THU
 - Sau mỗi giai đoạn chỉnh sửa Backend, bắt buộc chạy `dotnet build KhoBackend/KhoBackend.csproj` và sửa đến khi **0 Error**.

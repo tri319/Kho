@@ -117,40 +117,49 @@ namespace KhoBackend.Services.Implementations.Copilot
                 userPrompt = PiiMasker.MaskPiiInText(userPrompt);
             }
 
-            return provider switch
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
             {
-                "openai" => await CallOpenAiCompatibleAsync(
-                    "https://api.openai.com/v1/chat/completions",
-                    apiKey,
-                    string.IsNullOrWhiteSpace(model) ? "gpt-4o-mini" : model,
-                    systemInstruction,
-                    userPrompt,
-                    maxOutputTokens,
-                    cancellationToken),
-                "deepseek" => await CallOpenAiCompatibleAsync(
-                    "https://api.deepseek.com/v1/chat/completions",
-                    apiKey,
-                    string.IsNullOrWhiteSpace(model) ? "deepseek-chat" : model,
-                    systemInstruction,
-                    userPrompt,
-                    maxOutputTokens,
-                    cancellationToken),
-                "openrouter" => await CallOpenAiCompatibleAsync(
-                    "https://openrouter.ai/api/v1/chat/completions",
-                    apiKey,
-                    string.IsNullOrWhiteSpace(model) ? "google/gemini-2.0-flash-001" : model,
-                    systemInstruction,
-                    userPrompt,
-                    maxOutputTokens,
-                    cancellationToken),
-                _ => await CallGeminiWithFallbackAsync(
-                    apiKey,
-                    model,
-                    systemInstruction,
-                    userPrompt,
-                    maxOutputTokens,
-                    cancellationToken)
-            };
+                return provider switch
+                {
+                    "openai" => await CallOpenAiCompatibleAsync(
+                        "https://api.openai.com/v1/chat/completions",
+                        apiKey,
+                        string.IsNullOrWhiteSpace(model) ? "gpt-4o-mini" : model,
+                        systemInstruction,
+                        userPrompt,
+                        maxOutputTokens,
+                        cancellationToken),
+                    "deepseek" => await CallOpenAiCompatibleAsync(
+                        "https://api.deepseek.com/v1/chat/completions",
+                        apiKey,
+                        string.IsNullOrWhiteSpace(model) ? "deepseek-chat" : model,
+                        systemInstruction,
+                        userPrompt,
+                        maxOutputTokens,
+                        cancellationToken),
+                    "openrouter" => await CallOpenAiCompatibleAsync(
+                        "https://openrouter.ai/api/v1/chat/completions",
+                        apiKey,
+                        string.IsNullOrWhiteSpace(model) ? "google/gemini-2.0-flash-001" : model,
+                        systemInstruction,
+                        userPrompt,
+                        maxOutputTokens,
+                        cancellationToken),
+                    _ => await CallGeminiWithFallbackAsync(
+                        apiKey,
+                        model,
+                        systemInstruction,
+                        userPrompt,
+                        maxOutputTokens,
+                        cancellationToken)
+                };
+            }
+            finally
+            {
+                sw.Stop();
+                KhoTelemetry.RecordAiGatewayDurationMs(sw.Elapsed.TotalMilliseconds, provider);
+            }
         }
 
         private async Task<LlmGatewayResult> CallOpenAiCompatibleAsync(

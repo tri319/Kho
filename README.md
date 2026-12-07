@@ -156,9 +156,18 @@ flutter run
    - `sqlserver` (SQL Server 2022 với persistent volume `sqlserver_data` + healthcheck).
    - `khobackend` (ASP.NET Core 8 với persistent volumes `uploads_data`, `logs_data`, `dataprotection_keys` tại `/app/keys`).
    - `nginx` (`deploy/nginx.conf` cho phép upload 15MB, truyền `X-Forwarded-For`/`X-Forwarded-Proto`, bật nén Gzip).
-3. Kiểm tra tình trạng hệ thống sau triển khai:
+3. Kiểm tra tình trạng hệ thống, Giám sát OpenTelemetry & Prometheus (`/metrics`):
    - `GET /health` -> `200 OK` (tiến trình sống).
-   - `GET /health/ready` -> `200 OK` (xác nhận kết nối thực tế tới SQL Server, trả `503` nếu mất DB).
+   - `GET /health/ready` -> `200 OK` (xác nhận kết nối thực tế tới SQL Server và không còn pending migration, trả `503` nếu lỗi DB/schema).
+   - `GET /metrics` -> Xuất định dạng Prometheus (`text/plain; version=0.0.4`) chứa `khoxr_orders_created_total`, `khoxr_orders_returned_total`, `khoxr_stock_lock_conflicts_total`, `khoxr_auth_failures_total`, `khoxr_token_reuse_alerts_total`, `khoxr_idempotency_hits_total`, histogram `khoxr_http_request_duration_ms` và `khoxr_ai_gateway_duration_ms`. Bảo vệ bắt buộc bằng JWT Role `Admin` hoặc header `X-Metrics-Key` khớp `Metrics:ScrapeApiKey` (mẫu cấu hình Prometheus tại `deploy/prometheus.yml`).
+
+### Kiến trúc Enterprise Multi-Node, Bảo mật & Lưu trữ Đám mây
+- **Rotating Refresh Tokens + Reuse Detection**: Refresh Token lưu mã băm `SHA-256` trong SQL Server; xoay vòng mỗi lần refresh và tự động thu hồi toàn bộ chuỗi phiên (`FamilyId`) + tăng `TokenVersion` ngay lập tức nếu phát hiện dùng lại token cũ. Hỗ trợ quản lý phiên từng thiết bị qua `/api/Auth/sessions`.
+- **Chống trùng giao dịch (`Idempotency-Key`)**: Filter `[IdempotentEndpoint]` dùng bảng SQL Server `IdempotencyRecords` khóa giao dịch trùng lặp khi mạng chập chờn và trả `422` nếu đổi payload trên cùng khóa.
+- **Distributed Cache (`IDistributedCache`) & Migration Lock (`sp_getapplock`)**: Hỗ trợ chuyển `Cache:Provider` sang `"Redis"` khi chạy đa container và tuần tự hóa `Database.MigrateAsync()` giữa nhiều node bằng SQL Server `sp_getapplock`.
+- **Hoàn trả hàng từng phần (`OrderReturns`) & Quản lý Lô/Hạn sử dụng (`ProductBatches` FEFO)**: Hoàn trả từng phần tự động kết chuyển giảm trừ đơn / hoàn tiền âm vào sổ cái `OrderPayments`; xuất kho tự động trừ các lô còn hạn sớm nhất (FEFO).
+- **Trừu tượng hóa Lưu trữ Ảnh (`IFileStorageProvider`) & Chống Pixel Bomb**: Cấu hình `Storage:Provider = "Local" | "S3"` (AWS S3 / Cloudflare R2 / MinIO qua chữ ký AWS SigV4 chuẩn); tự động chặn ảnh vượt `8000x8000 px` / `25 MP` và giới hạn tốc độ `"upload_quota"`.
+- **Phân trang Tốc độ cao (Keyset Cursor Pagination)**: Hỗ trợ `AfterId` & `CursorDate` (`NextCursorId` / `NextCursorDate`) cho `/api/Products/paged` và `/api/Orders/paged` bên cạnh `Page`/`PageSize` truyền thống.
 
 ### 2. Sao lưu & Xác minh SQL Server Tự động
 - **Windows Server / Task Scheduler**:
@@ -189,6 +198,11 @@ Bộ test tự động tạo database tạm `KhoDb_Test_<Guid>`, chạy toàn b�
 ```bash
 dotnet build KhoBackend/KhoBackend.sln
 dotnet test KhoBackend/KhoBackend.sln
+```
+
+### Kiểm thử Chịu tải (Load & Concurrency Stress Test với k6)
+```bash
+k6 run -e BASE_URL=https://localhost:5001 -e EMAIL=admin@khoxr.local -e PASSWORD=YourPassword123! scripts/load-tests/khoxr_k6_stress.js
 ```
 
 ### Flutter (Unit Tests, Repository Mock Tests & Widget Tests)

@@ -44,6 +44,8 @@ namespace KhoBackend.DTOs.Common
 
         public string? Search { get; set; }
         public string? SortBy { get; set; }
+        public int? AfterId { get; set; }
+        public DateTime? CursorDate { get; set; }
     }
 
     public class PagedSummaryDto
@@ -70,6 +72,8 @@ namespace KhoBackend.DTOs.Common
         public int TotalPages { get; set; }
         public bool HasPreviousPage { get; set; }
         public bool HasNextPage { get; set; }
+        public int? NextCursorId { get; set; }
+        public DateTime? NextCursorDate { get; set; }
         public PagedSummaryDto? Summary { get; set; }
 
         public static PagedResultDto<T> Create(
@@ -77,7 +81,10 @@ namespace KhoBackend.DTOs.Common
             int page,
             int pageSize,
             int totalCount,
-            PagedSummaryDto? summary = null)
+            PagedSummaryDto? summary = null,
+            bool? hasNextOverride = null,
+            int? nextCursorId = null,
+            DateTime? nextCursorDate = null)
         {
             var safePageSize = Math.Clamp(pageSize, 1, 100);
             var safePage = Math.Max(1, page);
@@ -91,7 +98,9 @@ namespace KhoBackend.DTOs.Common
                 TotalCount = totalCount,
                 TotalPages = totalPages,
                 HasPreviousPage = safePage > 1 && totalPages > 0,
-                HasNextPage = safePage < totalPages,
+                HasNextPage = hasNextOverride ?? (safePage < totalPages),
+                NextCursorId = nextCursorId,
+                NextCursorDate = nextCursorDate,
                 Summary = summary
             };
         }

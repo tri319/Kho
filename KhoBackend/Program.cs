@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
@@ -8,6 +10,7 @@ using KhoBackend.Data;
 using KhoBackend.Helpers;
 using KhoBackend.Services.Implementations;
 using KhoBackend.Services.Implementations.Copilot;
+using KhoBackend.Services.Implementations.Storage;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -245,9 +248,12 @@ namespace KhoBackend
                     var policyName = context.HttpContext.GetEndpoint()?.Metadata
                         .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
 
-                    var rejectMessage = string.Equals(policyName, "ai_quota", StringComparison.OrdinalIgnoreCase)
-                        ? "Bạn đã vượt quá giới hạn lượt sử dụng AI trong phút. Vui lòng thử lại sau ít phút."
-                        : "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 1 phút.";
+                    var rejectMessage = policyName?.ToLowerInvariant() switch
+                    {
+                        "ai_quota" => "Bạn đã vượt quá giới hạn lượt sử dụng AI trong phút. Vui lòng thử lại sau ít phút.",
+                        "upload_quota" => "Bạn đã vượt quá giới hạn tải ảnh lên (15 ảnh/phút). Vui lòng thử lại sau.",
+                        _ => "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 1 phút."
+                    };
 
                     await context.HttpContext.Response.WriteAsJsonAsync(new
                     {
@@ -263,6 +269,28 @@ namespace KhoBackend
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         }));
+
+                options.AddPolicy("upload_quota", httpContext =>
+                {
+                    var uploadPermitLimit = Math.Clamp(
+                        builder.Configuration.GetValue<int?>("RateLimiting:UploadRequestsPerMinute") ?? 15,
+                        1,
+                        500);
+
+                    var userKey = httpContext.User?.FindFirstValue(ClaimTypes.NameIdentifier)
+                        ?? httpContext.User?.Identity?.Name
+                        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                        ?? "unknown";
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: $"upload:{userKey}",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = uploadPermitLimit,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        });
+                });
 
                 options.AddPolicy("ai_quota", httpContext =>
                 {
@@ -319,6 +347,15 @@ namespace KhoBackend
             builder.Services.AddScoped<IAiChatService, AiChatService>();
             builder.Services.AddScoped<ILlmGatewayService, LlmGatewayService>();
             builder.Services.AddScoped<IAiCopilotService, AiCopilotService>();
+            var storageProvider = (builder.Configuration["Storage:Provider"] ?? "Local").Trim();
+            if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
+            {
+                builder.Services.AddScoped<IFileStorageProvider, S3CompatibleStorageProvider>();
+            }
+            else
+            {
+                builder.Services.AddScoped<IFileStorageProvider, LocalFileStorageProvider>();
+            }
             builder.Services.AddScoped<IFileUploadService, FileUploadService>();
             builder.Services.AddHostedService<ExpiredOrderHoldReleaseWorker>();
 
@@ -411,12 +448,18 @@ namespace KhoBackend
                     return Task.CompletedTask;
                 });
 
+                using var activity = KhoTelemetry.TracingSource.StartActivity($"{context.Request.Method} {context.Request.Path}", ActivityKind.Server);
+                activity?.SetTag("correlation.id", corrId);
+                var sw = Stopwatch.StartNew();
+
                 try
                 {
                     await next();
                 }
                 finally
                 {
+                    sw.Stop();
+                    KhoTelemetry.RecordHttpDurationMs(sw.Elapsed.TotalMilliseconds, context.Request.Method, context.Response.StatusCode);
                     CorrelationContext.CorrelationId = null;
                 }
             });
@@ -562,6 +605,53 @@ namespace KhoBackend
                         timestampUtc = DateTime.UtcNow
                     }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 }
+            })
+            .AllowAnonymous()
+            .DisableRateLimiting();
+
+            app.MapGet("/metrics", (HttpContext httpContext, IConfiguration config) =>
+            {
+                var configuredScrapeKey = (config["Metrics:ScrapeApiKey"] ?? string.Empty).Trim();
+                bool keyAuthorized = false;
+
+                if (!string.IsNullOrEmpty(configuredScrapeKey))
+                {
+                    var headerKey = httpContext.Request.Headers["X-Metrics-Key"].FirstOrDefault();
+                    if (string.IsNullOrWhiteSpace(headerKey))
+                    {
+                        var authHeader = httpContext.Request.Headers.Authorization.FirstOrDefault();
+                        if (!string.IsNullOrWhiteSpace(authHeader) &&
+                            authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                        {
+                            headerKey = authHeader["Bearer ".Length..].Trim();
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(headerKey))
+                    {
+                        var expectedBytes = Encoding.UTF8.GetBytes(configuredScrapeKey);
+                        var providedBytes = Encoding.UTF8.GetBytes(headerKey);
+                        keyAuthorized = expectedBytes.Length == providedBytes.Length &&
+                            CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+                    }
+                }
+
+                if (!keyAuthorized)
+                {
+                    if (httpContext.User?.Identity?.IsAuthenticated != true)
+                    {
+                        return Results.StatusCode(StatusCodes.Status401Unauthorized);
+                    }
+
+                    if (!httpContext.User.IsInRole("Admin"))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+                }
+
+                return Results.Text(
+                    KhoTelemetry.RenderPrometheusMetrics(),
+                    "text/plain; version=0.0.4; charset=utf-8");
             })
             .AllowAnonymous()
             .DisableRateLimiting();

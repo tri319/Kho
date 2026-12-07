@@ -1,0 +1,31 @@
+# Prometheus Scrape Configuration for KhoXR Backend
+# Attach Grafana & Alertmanager to visualize RPS, latency p95, and security/oversell alerts.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "khoxr-backend"
+    metrics_path: "/metrics"
+    scheme: "https"
+    static_configs:
+      - targets: ["khobackend:8080"]
+    # Thiet lap header X-Metrics-Key trung voi Metrics:ScrapeApiKey trong appsettings/env
+    authorization:
+      type: "ApiKey"
+      credentials: "<CHANGE_ME_METRICS_SCRAPE_KEY>"
+    # Hoac dung Prometheus relabeling / proxy header:
+    # X-Metrics-Key: <CHANGE_ME_METRICS_SCRAPE_KEY>
+
+# Goi y Alertmanager Rules (alerts.yml):
+# - alert: KhoXROversellOrLockStorm
+#   expr: increase(khoxr_stock_lock_conflicts_total[5m]) > 25
+#   for: 2m
+#   labels: { severity: warning }
+#   annotations: { summary: "KhoXR dang co xung dot khoa ton kho bat thuong" }
+# - alert: KhoXRTokenReuseTheftDetected
+#   expr: increase(khoxr_token_reuse_alerts_total[5m]) > 0
+#   for: 0m
+#   labels: { severity: critical }
+#   annotations: { summary: "CANH BAO: Phat hien tai su dung Refresh Token (nghi ngo danh cap phien)" }

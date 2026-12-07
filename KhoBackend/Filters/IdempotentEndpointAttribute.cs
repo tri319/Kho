@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Common;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -100,6 +101,7 @@ namespace KhoBackend.Filters
 
                 if (existing != null)
                 {
+                    KhoTelemetry.RecordIdempotencyHit();
                     if (!existing.IsCompleted)
                     {
                         context.Result = new ObjectResult(new ApiMessageDto
@@ -134,6 +136,7 @@ namespace KhoBackend.Filters
                     return;
                 }
 
+                KhoTelemetry.RecordIdempotencyHit();
                 context.Result = new ObjectResult(new ApiMessageDto
                 {
                     Message = "Yêu cầu đang được xử lý, vui lòng không bấm lặp lại."

@@ -56,11 +56,13 @@ namespace KhoBackend.Services.Implementations
 
             if (user == null)
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(400, "Email hoặc mật khẩu không chính xác.");
             }
 
             if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > DateTime.UtcNow)
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(
                     429,
                     $"Tài khoản đã tạm thời bị khóa trong {LockoutDurationMinutes} phút do nhập sai mật khẩu quá {MaxFailedLoginAttempts} lần. Vui lòng thử lại sau.");
@@ -68,11 +70,13 @@ namespace KhoBackend.Services.Implementations
 
             if (string.IsNullOrEmpty(user.PasswordHash))
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(400, "Tài khoản này được đăng ký qua Google. Vui lòng chọn 'Đăng nhập bằng Google'.");
             }
 
             if (!PasswordHelper.VerifyPassword(request.Password, user.PasswordHash))
             {
+                KhoTelemetry.RecordAuthFailure();
                 if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value <= DateTime.UtcNow)
                 {
                     user.FailedLoginCount = 0;
@@ -95,6 +99,7 @@ namespace KhoBackend.Services.Implementations
 
             if (!user.IsActive)
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(403, "Tài khoản này đã bị vô hiệu hóa bởi Quản trị viên.");
             }
 
@@ -177,16 +182,19 @@ namespace KhoBackend.Services.Implementations
                 ex is FormatException)
             {
                 _logger?.LogWarning(ex, "Google ID token validation failed.");
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(401, "Google token không hợp lệ hoặc đã hết hạn.");
             }
 
             if (payload == null)
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(401, "Google token không hợp lệ.");
             }
 
             if (payload.EmailVerified != true || string.IsNullOrWhiteSpace(payload.Email))
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(401, "Email Google chưa được xác minh. Không thể đăng nhập.");
             }
 
@@ -195,6 +203,7 @@ namespace KhoBackend.Services.Implementations
 
             if (user == null)
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(
                     403,
                     "Tài khoản chưa được cấp quyền trong hệ thống. Vui lòng liên hệ Quản trị viên.");
@@ -202,6 +211,7 @@ namespace KhoBackend.Services.Implementations
 
             if (!user.IsActive)
             {
+                KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(403, "Tài khoản này đã bị vô hiệu hóa bởi Quản trị viên.");
             }
 
@@ -255,6 +265,7 @@ namespace KhoBackend.Services.Implementations
                     if (tokenRow == null)
                     {
                         await dbTransaction.RollbackAsync();
+                        KhoTelemetry.RecordAuthFailure();
                         return ServiceResult<LoginResponseDto>.Fail(401, "Refresh token không hợp lệ hoặc không tồn tại.");
                     }
 
@@ -290,6 +301,8 @@ namespace KhoBackend.Services.Implementations
 
                         await _context.SaveChangesAsync();
                         await dbTransaction.CommitAsync();
+                        KhoTelemetry.RecordTokenReuseAlert();
+                        KhoTelemetry.RecordAuthFailure();
 
                         return ServiceResult<LoginResponseDto>.Fail(
                             401,
@@ -302,6 +315,7 @@ namespace KhoBackend.Services.Implementations
                         tokenRow.RevokeReason = "Expired";
                         await _context.SaveChangesAsync();
                         await dbTransaction.CommitAsync();
+                        KhoTelemetry.RecordAuthFailure();
                         return ServiceResult<LoginResponseDto>.Fail(401, "Refresh token đã hết hạn. Vui lòng đăng nhập lại.");
                     }
 
@@ -311,6 +325,7 @@ namespace KhoBackend.Services.Implementations
                         tokenRow.RevokeReason = "UserInactive";
                         await _context.SaveChangesAsync();
                         await dbTransaction.CommitAsync();
+                        KhoTelemetry.RecordAuthFailure();
                         return ServiceResult<LoginResponseDto>.Fail(401, "Tài khoản đã bị vô hiệu hóa hoặc không còn tồn tại.");
                     }
 

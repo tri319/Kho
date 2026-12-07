@@ -1,6 +1,7 @@
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KhoBackend.Controllers
 {
@@ -17,6 +18,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [EnableRateLimiting("upload_quota")]
         public async Task<IActionResult> UploadImage(IFormFile? file, [FromQuery] string? folder = null)
         {
             return FromServiceResult(await _fileUploadService.UploadImageAsync(file, folder));

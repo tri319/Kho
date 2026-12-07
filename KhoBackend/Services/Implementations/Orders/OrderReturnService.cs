@@ -295,6 +295,7 @@ namespace KhoBackend.Services.Implementations.Orders
 
                     await _context.SaveChangesAsync();
                     await dbTransaction.CommitAsync();
+                    KhoTelemetry.RecordOrderReturned();
 
                     var saved = await _context.OrderReturns
                         .AsNoTracking()
@@ -312,6 +313,7 @@ namespace KhoBackend.Services.Implementations.Orders
                 catch (DbUpdateException)
                 {
                     await dbTransaction.RollbackAsync();
+                    KhoTelemetry.RecordStockLockConflict();
                     return ServiceResult<OrderReturnDto>.Fail(400, "Không thể tạo phiếu hoàn trả do vi phạm ràng buộc dữ liệu.");
                 }
                 catch (Exception)

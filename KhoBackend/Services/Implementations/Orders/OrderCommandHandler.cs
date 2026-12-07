@@ -87,6 +87,7 @@ namespace KhoBackend.Services.Implementations.Orders
                         if (product.StockQuantity < totalRequestedQty)
                         {
                             await dbTransaction.RollbackAsync();
+                            KhoTelemetry.RecordStockLockConflict();
                             return ServiceResult<OrderDto>.Fail(400,
                                 $"Sản phẩm '{product.Name}' không đủ số lượng tồn kho (Tồn kho: {product.StockQuantity}, Cần bán: {totalRequestedQty}).");
                         }
@@ -165,6 +166,7 @@ namespace KhoBackend.Services.Implementations.Orders
 
                     await _context.SaveChangesAsync();
                     await dbTransaction.CommitAsync();
+                    KhoTelemetry.RecordOrderCreated();
 
                     var created = await _queryHandler.LoadFullOrderAsync(order.Id);
                     return ServiceResult<OrderDto>.Created(DtoMapper.ToOrderDto(created!));
@@ -172,6 +174,7 @@ namespace KhoBackend.Services.Implementations.Orders
                 catch (DbUpdateException)
                 {
                     await dbTransaction.RollbackAsync();
+                    KhoTelemetry.RecordStockLockConflict();
                     return ServiceResult<OrderDto>.Fail(400, "Không thể tạo đơn hàng do vi phạm ràng buộc tồn kho hoặc dữ liệu không hợp lệ.");
                 }
                 catch (Exception)
@@ -298,6 +301,7 @@ namespace KhoBackend.Services.Implementations.Orders
                 catch (DbUpdateException)
                 {
                     await dbTransaction.RollbackAsync();
+                    KhoTelemetry.RecordStockLockConflict();
                     return ServiceResult<OrderDto>.Fail(400, "Không thể cập nhật đơn hàng do vi phạm ràng buộc tồn kho.");
                 }
                 catch (Exception)

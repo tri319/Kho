@@ -148,9 +148,60 @@ namespace KhoBackend.Services.Implementations
                 .FirstOrDefaultAsync();
 
             var totalCount = agg?.TotalCount ?? 0;
-            var items = totalCount == 0
-                ? new List<ProductDto>()
-                : await filteredQuery
+            List<ProductDto> items;
+            bool? hasNextOverride = null;
+
+            if (totalCount == 0)
+            {
+                items = new List<ProductDto>();
+            }
+            else if (query.AfterId.HasValue && query.AfterId.Value > 0)
+            {
+                var afterId = query.AfterId.Value;
+                var cursorDate = query.CursorDate ?? await _context.Products
+                    .AsNoTracking()
+                    .Where(p => p.Id == afterId)
+                    .Select(p => (DateTime?)p.CreatedAt)
+                    .FirstOrDefaultAsync();
+
+                var keysetQuery = BuildFilteredQuery(query, applyDefaultOrdering: false);
+                if (cursorDate.HasValue)
+                {
+                    var cd = cursorDate.Value;
+                    keysetQuery = keysetQuery.Where(p => p.CreatedAt < cd || (p.CreatedAt == cd && p.Id < afterId));
+                }
+                else
+                {
+                    keysetQuery = keysetQuery.Where(p => p.Id < afterId);
+                }
+
+                var fetched = await keysetQuery
+                    .OrderByDescending(p => p.CreatedAt)
+                    .ThenByDescending(p => p.Id)
+                    .Take(safePageSize + 1)
+                    .Select(p => new ProductDto
+                    {
+                        Id = p.Id,
+                        Sku = p.Sku,
+                        Name = p.Name,
+                        CategoryId = p.CategoryId,
+                        Price = p.Price,
+                        CostPrice = p.CostPrice,
+                        ImageUrl = p.ImageUrl,
+                        StockQuantity = p.StockQuantity,
+                        MinStockLevel = p.MinStockLevel,
+                        ExpiryDate = p.ExpiryDate,
+                        ManufacturingDate = p.ManufacturingDate,
+                        CreatedAt = p.CreatedAt
+                    })
+                    .ToListAsync();
+
+                hasNextOverride = fetched.Count > safePageSize;
+                items = hasNextOverride.Value ? fetched.Take(safePageSize).ToList() : fetched;
+            }
+            else
+            {
+                items = await filteredQuery
                     .Skip((safePage - 1) * safePageSize)
                     .Take(safePageSize)
                     .Select(p => new ProductDto
@@ -169,6 +220,9 @@ namespace KhoBackend.Services.Implementations
                         CreatedAt = p.CreatedAt
                     })
                     .ToListAsync();
+            }
+
+            var lastItem = items.Count > 0 ? items[^1] : null;
 
             return PagedResultDto<ProductDto>.Create(
                 items,
@@ -182,7 +236,10 @@ namespace KhoBackend.Services.Implementations
                     TotalStockRetailValue = agg?.TotalStockRetailValue ?? 0m,
                     LowStockCount = agg?.LowStockCount ?? 0,
                     ExpiringCount = agg?.ExpiringCount ?? 0
-                });
+                },
+                hasNextOverride: hasNextOverride,
+                nextCursorId: lastItem?.Id,
+                nextCursorDate: lastItem?.CreatedAt);
         }
 
         private IQueryable<Product> BuildFilteredQuery(ProductFilterQueryDto? filter, bool applyDefaultOrdering)

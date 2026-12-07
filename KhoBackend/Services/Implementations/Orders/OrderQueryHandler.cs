@@ -115,17 +115,51 @@ namespace KhoBackend.Services.Implementations.Orders
             var totalCount = agg?.TotalCount ?? 0;
 
             var sortBy = (query.SortBy ?? "newest").Trim().ToLowerInvariant();
-            IQueryable<Order> orderedQuery = sortBy switch
-            {
-                "oldest" => baseQuery.OrderBy(o => o.OrderDate).ThenBy(o => o.Id),
-                "amount_desc" => baseQuery.OrderByDescending(o => o.TotalAmount).ThenByDescending(o => o.Id),
-                "amount_asc" => baseQuery.OrderBy(o => o.TotalAmount).ThenBy(o => o.Id),
-                _ => baseQuery.OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id)
-            };
+            List<Order> orders;
+            bool? hasNextOverride = null;
 
-            var orders = totalCount == 0
-                ? new List<Order>()
-                : await orderedQuery
+            if (totalCount == 0)
+            {
+                orders = new List<Order>();
+            }
+            else if (query.AfterId.HasValue && query.AfterId.Value > 0 && (string.IsNullOrEmpty(sortBy) || sortBy == "newest"))
+            {
+                var afterId = query.AfterId.Value;
+                var cursorDate = query.CursorDate ?? await _context.Orders
+                    .AsNoTracking()
+                    .Where(o => o.Id == afterId)
+                    .Select(o => (DateTime?)o.OrderDate)
+                    .FirstOrDefaultAsync();
+
+                var keysetBase = cursorDate.HasValue
+                    ? baseQuery.Where(o => o.OrderDate < cursorDate.Value || (o.OrderDate == cursorDate.Value && o.Id < afterId))
+                    : baseQuery.Where(o => o.Id < afterId);
+
+                var fetched = await keysetBase
+                    .OrderByDescending(o => o.OrderDate)
+                    .ThenByDescending(o => o.Id)
+                    .Take(safePageSize + 1)
+                    .Include(o => o.OrderItems)
+                        .ThenInclude(oi => oi.Product)
+                    .Include(o => o.Customer)
+                    .Include(o => o.Returns)
+                    .AsSplitQuery()
+                    .ToListAsync();
+
+                hasNextOverride = fetched.Count > safePageSize;
+                orders = hasNextOverride.Value ? fetched.Take(safePageSize).ToList() : fetched;
+            }
+            else
+            {
+                IQueryable<Order> orderedQuery = sortBy switch
+                {
+                    "oldest" => baseQuery.OrderBy(o => o.OrderDate).ThenBy(o => o.Id),
+                    "amount_desc" => baseQuery.OrderByDescending(o => o.TotalAmount).ThenByDescending(o => o.Id),
+                    "amount_asc" => baseQuery.OrderBy(o => o.TotalAmount).ThenBy(o => o.Id),
+                    _ => baseQuery.OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id)
+                };
+
+                orders = await orderedQuery
                     .Skip((safePage - 1) * safePageSize)
                     .Take(safePageSize)
                     .Include(o => o.OrderItems)
@@ -134,6 +168,9 @@ namespace KhoBackend.Services.Implementations.Orders
                     .Include(o => o.Returns)
                     .AsSplitQuery()
                     .ToListAsync();
+            }
+
+            var lastOrder = orders.Count > 0 ? orders[^1] : null;
 
             return PagedResultDto<OrderDto>.Create(
                 orders.Select(DtoMapper.ToOrderDto).ToList(),
@@ -146,7 +183,10 @@ namespace KhoBackend.Services.Implementations.Orders
                     TotalPaidAmount = agg?.TotalPaidAmount ?? 0m,
                     TotalDebtAmount = agg?.TotalDebtAmount ?? 0m,
                     PendingCount = agg?.PendingCount ?? 0
-                });
+                },
+                hasNextOverride: hasNextOverride,
+                nextCursorId: lastOrder?.Id,
+                nextCursorDate: lastOrder?.OrderDate);
         }
 
         public async Task<ServiceResult<OrderDto>> GetOrderByIdAsync(int id)

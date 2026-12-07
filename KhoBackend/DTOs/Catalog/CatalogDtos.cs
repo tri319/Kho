@@ -112,5 +112,8 @@ namespace KhoBackend.DTOs.Catalog
             get => _pageSize;
             set => _pageSize = Math.Clamp(value, 1, 100);
         }
+
+        public int? AfterId { get; set; }
+        public DateTime? CursorDate { get; set; }
     }
 }

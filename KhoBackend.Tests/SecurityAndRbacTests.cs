@@ -207,10 +207,18 @@ namespace KhoBackend.Tests
                     Assert.Equal(HttpStatusCode.BadRequest, fakeUploadResp.StatusCode);
                 }
 
-                // 4. Upload valid PNG magic bytes -> accepted (200) and saved with GUID filename
+                // 4. Upload valid PNG magic bytes + IHDR (100x100 px) -> accepted (200) and saved with GUID filename
                 using (var pngForm = new MultipartFormDataContent())
                 {
-                    var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00 };
+                    var pngBytes = new byte[]
+                    {
+                        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                        0x00, 0x00, 0x00, 0x0D,
+                        (byte)'I', (byte)'H', (byte)'D', (byte)'R',
+                        0x00, 0x00, 0x00, 0x64,
+                        0x00, 0x00, 0x00, 0x64,
+                        0x08, 0x06, 0x00, 0x00, 0x00
+                    };
                     pngForm.Add(new ByteArrayContent(pngBytes), "file", "../../my_evil_name.png");
                     var validUploadResp = await client.PostAsync("/api/Upload?folder=products", pngForm);
                     Assert.Equal(HttpStatusCode.OK, validUploadResp.StatusCode);
