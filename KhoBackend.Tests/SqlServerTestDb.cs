@@ -42,7 +42,6 @@ namespace KhoBackend.Tests
 
             Context = new AppDbContext(options);
             await Context.Database.MigrateAsync().ConfigureAwait(false);
-            await SchemaUpgradeHelper.EnsureAdvancedColumnsAsync(Context).ConfigureAwait(false);
         }
 
         public async Task DisposeAsync()

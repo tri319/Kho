@@ -1011,8 +1011,34 @@ namespace KhoBackend.Tests
 
             public Task<AiApiConfig> GetOrCreateConfigAsync() => Task.FromResult(new AiApiConfig());
 
+            public AiConfigSecretStatus GetSecretStatus(AiApiConfig cfg) => new()
+            {
+                HasApiKey = !string.IsNullOrWhiteSpace(cfg.ApiKey),
+                MaskedApiKey = "mock***key"
+            };
+
+            public string ProtectApiKey(string? plainKey) => plainKey ?? string.Empty;
+
+            public Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(
+                TestAiConnectionRequestDto? request,
+                AiApiConfig config,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult(ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
+                {
+                    Ok = true,
+                    Message = "Mock OK"
+                }));
+
             public Task<LlmGatewayResult> GenerateAsync(
                 string systemInstruction,
+                string userPrompt,
+                int maxOutputTokens = 1400,
+                CancellationToken cancellationToken = default)
+                => GenerateAsync(systemInstruction, null, userPrompt, maxOutputTokens, cancellationToken);
+
+            public Task<LlmGatewayResult> GenerateAsync(
+                string systemInstruction,
+                IReadOnlyList<ChatHistoryItemDto>? history,
                 string userPrompt,
                 int maxOutputTokens = 1400,
                 CancellationToken cancellationToken = default)

@@ -124,27 +124,14 @@ namespace KhoBackend.Tests
                 // Verify rolling log file was initialized inside temp logsDir
                 Assert.True(Directory.Exists(Path.Combine(tempRoot, "logs")));
 
-                // 4. GET /health/ready returns 503 if a migration is pending & SchemaUpgradeHelper never mutates data
+                // 4. EF Core Migrations enforces CHECK [StockQuantity] >= 0 natively & GET /health/ready returns 503 if a migration is pending
                 using (var scope = factory.Services.CreateScope())
                 {
                     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-                    // Temporarily drop constraint, insert negative stock, run SchemaUpgradeHelper -> must preserve -5 without silent UPDATE
-                    await db.Database.ExecuteSqlRawAsync(@"
-                        IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Products_Stock_NonNegative')
-                            ALTER TABLE [Products] DROP CONSTRAINT [CK_Products_Stock_NonNegative];
-                        INSERT INTO [Categories] ([Name]) VALUES (N'Cat Patch Check');
-                        DECLARE @cid int = SCOPE_IDENTITY();
-                        INSERT INTO [Products] ([Sku], [Name], [CategoryId], [Price], [CostPrice], [StockQuantity], [MinStockLevel], [CreatedAt])
-                        VALUES (N'NEG-CHK-01', N'SP âm tồn', @cid, 1000, 500, -5, 1, GETUTCDATE());
-                    ");
-
-                    await SchemaUpgradeHelper.EnsureAdvancedColumnsAsync(db);
-                    var stockAfterPatch = await db.Products.AsNoTracking()
-                        .Where(p => p.Sku == "NEG-CHK-01")
-                        .Select(p => p.StockQuantity)
-                        .FirstAsync();
-                    Assert.Equal(-5, stockAfterPatch);
+                    var hasNegativeCheck = await db.Database.SqlQueryRaw<int>(
+                        "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = N'CK_Products_Stock_NonNegative' AND parent_object_id = OBJECT_ID(N'dbo.Products')").FirstAsync();
+                    Assert.Equal(1, hasNegativeCheck);
 
                     // Remove latest migration record from __EFMigrationsHistory -> /health/ready must return 503
                     await db.Database.ExecuteSqlRawAsync(

@@ -1,15 +1,13 @@
+using System.Globalization;
+using System.Text;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Chat;
 using KhoBackend.DTOs.Common;
-using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Implementations.Chat;
+using KhoBackend.Services.Implementations.Copilot;
 using KhoBackend.Services.Interfaces;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using System.Diagnostics;
-using System.Globalization;
-using System.Text;
 
 namespace KhoBackend.Services.Implementations
 {
@@ -17,10 +15,8 @@ namespace KhoBackend.Services.Implementations
     {
         private readonly AppDbContext _context;
         private readonly IConfiguration _config;
-        private readonly IHttpClientFactory _httpClientFactory;
         private readonly IAuditLogService _auditLogService;
-        private readonly IDataProtectionProvider? _dataProtectionProvider;
-        private readonly ILogger<AiChatService>? _logger;
+        private readonly ILlmGatewayService _llmGateway;
 
         private static readonly string[] RecommendedModels =
         {
@@ -44,32 +40,25 @@ namespace KhoBackend.Services.Implementations
         public AiChatService(
             AppDbContext context,
             IConfiguration config,
-            IHttpClientFactory httpClientFactory,
             IAuditLogService auditLogService,
-            IDataProtectionProvider? dataProtectionProvider = null,
-            ILogger<AiChatService>? logger = null)
+            ILlmGatewayService llmGateway)
         {
             _context = context;
             _config = config;
-            _httpClientFactory = httpClientFactory;
             _auditLogService = auditLogService;
-            _dataProtectionProvider = dataProtectionProvider;
-            _logger = logger;
+            _llmGateway = llmGateway;
         }
-
-        private string UnprotectApiKey(string? storedKey)
-            => AiApiKeyProtector.Unprotect(_dataProtectionProvider, storedKey);
 
         public async Task<AiConfigResponseDto> GetConfigAsync(bool isAdmin)
         {
-            var cfg = await GetOrCreateConfigAsync();
-            var plainKey = UnprotectApiKey(cfg.ApiKey);
+            var cfg = await GetOrCreateTrackedConfigAsync();
+            var secretStatus = _llmGateway.GetSecretStatus(cfg);
 
             return new AiConfigResponseDto
             {
                 ProviderName = cfg.ProviderName,
-                HasApiKey = !string.IsNullOrWhiteSpace(plainKey),
-                MaskedApiKey = GeminiChatTransport.MaskApiKey(plainKey),
+                HasApiKey = secretStatus.HasApiKey,
+                MaskedApiKey = secretStatus.MaskedApiKey,
                 ApiKey = null,
                 ModelName = string.IsNullOrWhiteSpace(cfg.ModelName) ? "gemini-3.5-flash" : cfg.ModelName,
                 IsEnabled = cfg.IsEnabled,
@@ -86,15 +75,15 @@ namespace KhoBackend.Services.Implementations
             string actorEmail,
             string actorName)
         {
-            var cfg = await GetOrCreateConfigAsync();
+            var cfg = await GetOrCreateTrackedConfigAsync();
 
             if (!string.IsNullOrWhiteSpace(request.ProviderName))
                 cfg.ProviderName = request.ProviderName.Trim();
 
             if (!string.IsNullOrWhiteSpace(request.ApiKey))
-                cfg.ApiKey = AiApiKeyProtector.Protect(_dataProtectionProvider, request.ApiKey);
-            else if (!string.IsNullOrWhiteSpace(cfg.ApiKey) && !AiApiKeyProtector.IsProtected(cfg.ApiKey))
-                cfg.ApiKey = AiApiKeyProtector.Protect(_dataProtectionProvider, cfg.ApiKey);
+                cfg.ApiKey = _llmGateway.ProtectApiKey(request.ApiKey);
+            else if (!string.IsNullOrWhiteSpace(cfg.ApiKey))
+                cfg.ApiKey = _llmGateway.ProtectApiKey(cfg.ApiKey);
 
             if (!string.IsNullOrWhiteSpace(request.ModelName))
                 cfg.ModelName = request.ModelName.Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase);
@@ -120,13 +109,13 @@ namespace KhoBackend.Services.Implementations
 
             await _context.SaveChangesAsync();
 
-            var plainKey = UnprotectApiKey(cfg.ApiKey);
+            var secretStatus = _llmGateway.GetSecretStatus(cfg);
             return new UpdateAiConfigResponseDto
             {
-                Message = "Đã lưu cấu hình kết nối API Gemini lên máy chủ.",
+                Message = "Đã lưu cấu hình kết nối API AI lên máy chủ.",
                 ProviderName = cfg.ProviderName,
-                HasApiKey = !string.IsNullOrWhiteSpace(plainKey),
-                MaskedApiKey = GeminiChatTransport.MaskApiKey(plainKey),
+                HasApiKey = secretStatus.HasApiKey,
+                MaskedApiKey = secretStatus.MaskedApiKey,
                 ModelName = cfg.ModelName,
                 IsEnabled = cfg.IsEnabled,
                 SystemPrompt = cfg.SystemPrompt,
@@ -137,74 +126,8 @@ namespace KhoBackend.Services.Implementations
 
         public async Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(TestAiConnectionRequestDto? request)
         {
-            var cfg = await GetOrCreateConfigAsync();
-            var keyToTest = !string.IsNullOrWhiteSpace(request?.ApiKey) ? request.ApiKey.Trim() : UnprotectApiKey(cfg.ApiKey);
-            var modelToTest = !string.IsNullOrWhiteSpace(request?.ModelName)
-                ? request.ModelName.Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase)
-                : cfg.ModelName;
-
-            if (string.IsNullOrWhiteSpace(keyToTest))
-                return ServiceResult<TestAiConnectionResponseDto>.Fail(400, "Chưa có API Key Gemini để kiểm tra.");
-
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                var client = _httpClientFactory.CreateClient();
-                client.Timeout = TimeSpan.FromSeconds(20);
-
-                using var req = new HttpRequestMessage(HttpMethod.Get, "https://generativelanguage.googleapis.com/v1beta/models");
-                req.Headers.Add("x-goog-api-key", keyToTest);
-
-                using var resp = await client.SendAsync(req);
-                var body = await resp.Content.ReadAsStringAsync();
-
-                if (!resp.IsSuccessStatusCode)
-                {
-                    sw.Stop();
-                    var errMsg = GeminiChatTransport.ExtractGeminiErrorMessage(body) ?? $"HTTP {(int)resp.StatusCode}";
-                    return ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
-                    {
-                        Ok = false,
-                        Message = $"Kết nối Gemini thất bại: {errMsg}",
-                        LatencyMs = sw.ElapsedMilliseconds
-                    });
-                }
-
-                var availableModels = GeminiChatTransport.ParseAvailableModels(body);
-                string? pingReply = null;
-                string? activeModel = modelToTest;
-
-                if (request?.PingGenerate == true)
-                {
-                    var (okPing, text, usedModel, pingErr) = await GeminiChatTransport.CallGeminiWithFallbackAsync(
-                        _httpClientFactory, _config, _logger, keyToTest, modelToTest, "Trả lời ngắn gọn 2 từ.", null, "Xin chào");
-                    if (okPing) { pingReply = text; activeModel = usedModel; }
-                    else { pingReply = $"Cảnh báo ping model: {pingErr}"; }
-                }
-
-                sw.Stop();
-                return ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
-                {
-                    Ok = true,
-                    Message = $"Kết nối API Gemini thành công! Tìm thấy {availableModels.Count} model hỗ trợ hội thoại.",
-                    ModelsCount = availableModels.Count,
-                    TestedModel = activeModel,
-                    PingReply = pingReply,
-                    AvailableModels = availableModels.Take(25).ToList(),
-                    LatencyMs = sw.ElapsedMilliseconds
-                });
-            }
-            catch (Exception ex)
-            {
-                sw.Stop();
-                _logger?.LogWarning(ex, "Gemini TestConnection failed.");
-                return ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
-                {
-                    Ok = false,
-                    Message = "Không thể kết nối tới Google Gemini API. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau.",
-                    LatencyMs = sw.ElapsedMilliseconds
-                });
-            }
+            var cfg = await GetOrCreateTrackedConfigAsync();
+            return await _llmGateway.TestConnectionAsync(request, cfg);
         }
 
         public async Task<ServiceResult<ChatAskResponseDto>> AskAsync(ChatAskRequestDto request, string actorLabel, bool isAdmin)
@@ -212,13 +135,13 @@ namespace KhoBackend.Services.Implementations
             if (request == null || string.IsNullOrWhiteSpace(request.Message))
                 return ServiceResult<ChatAskResponseDto>.Fail(400, "Nội dung câu hỏi không được để trống.");
 
-            var cfg = await GetOrCreateConfigAsync();
+            var cfg = await GetOrCreateTrackedConfigAsync();
             if (!cfg.IsEnabled)
                 return ServiceResult<ChatAskResponseDto>.Fail(503, "Trợ lý AI Chatbot hiện đang được tắt bởi Quản trị viên.");
 
-            var plainKey = UnprotectApiKey(cfg.ApiKey);
-            if (string.IsNullOrWhiteSpace(plainKey))
-                return ServiceResult<ChatAskResponseDto>.Fail(400, "Chưa cấu hình API Key Gemini trên máy chủ. Vui lòng vào Quản lý API để thiết lập.");
+            var secretStatus = _llmGateway.GetSecretStatus(cfg);
+            if (!secretStatus.HasApiKey)
+                return ServiceResult<ChatAskResponseDto>.Fail(400, "Chưa cấu hình API Key trên máy chủ. Vui lòng vào Quản lý API để thiết lập.");
 
             var trimmedMsg = request.Message.Trim();
             var anonymizePii = _config.GetValue<bool?>("AiSecurity:AnonymizePiiBeforeExternalCall") ?? true;
@@ -237,16 +160,39 @@ namespace KhoBackend.Services.Implementations
                 $"Người hỏi: {actorLabel} ({(isAdmin ? "Admin" : "NV")}) | Giờ VN: {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}.\n" +
                 $"=== DỮ LIỆU MÁY CHỦ KHOXR ===\n{effectiveContext}";
 
-            var (success, replyText, usedModel, errorMessage) = await GeminiChatTransport.CallGeminiWithFallbackAsync(
-                _httpClientFactory, _config, _logger, plainKey, cfg.ModelName, fullSystemInstruction, request.History, trimmedMsg);
+            var llmResult = await _llmGateway.GenerateAsync(
+                fullSystemInstruction,
+                request.History,
+                trimmedMsg,
+                maxOutputTokens: 550);
 
-            if (!success)
-                return ServiceResult<ChatAskResponseDto>.Fail(502, errorMessage ?? "Không thể nhận phản hồi từ Gemini API.");
+            if (!llmResult.Success)
+            {
+                if (llmResult.BudgetExceeded)
+                {
+                    var vi = CultureInfo.GetCultureInfo("vi-VN");
+                    var fallbackReply =
+                        $"[Phản hồi định lượng nội bộ - {llmResult.ErrorMessage}]\n" +
+                        $"• Mặt hàng: {snapshotStats.TotalProducts} SP | Tổng tồn kho: {snapshotStats.TotalStockQty:N0} đơn vị\n" +
+                        $"• Cảnh báo: {snapshotStats.LowStockCount} mã tồn thấp | {snapshotStats.ExpiringCount} mã cận/hết hạn\n" +
+                        $"• Đơn chờ xử lý: {snapshotStats.PendingOrders} | Công nợ phải thu: {snapshotStats.TotalDebt.ToString("N0", vi)} đ";
+
+                    return ServiceResult<ChatAskResponseDto>.Ok(new ChatAskResponseDto
+                    {
+                        Reply = fallbackReply,
+                        ModelUsed = "SQL-Quant-Fallback",
+                        Timestamp = DateTime.UtcNow,
+                        Stats = snapshotStats
+                    });
+                }
+
+                return ServiceResult<ChatAskResponseDto>.Fail(502, llmResult.ErrorMessage ?? "Không thể nhận phản hồi từ AI Gateway.");
+            }
 
             return ServiceResult<ChatAskResponseDto>.Ok(new ChatAskResponseDto
             {
-                Reply = replyText,
-                ModelUsed = usedModel,
+                Reply = llmResult.Content,
+                ModelUsed = llmResult.ModelUsed,
                 Timestamp = DateTime.UtcNow,
                 Stats = snapshotStats
             });
@@ -335,23 +281,22 @@ namespace KhoBackend.Services.Implementations
             }
 
             var userPrompt = $"{ProductAiAdvisorHelper.BuildAdvisorTaskInstruction(taskType, request.CustomPrompt)}\n\n=== DỮ LIỆU TẬP SẢN PHẨM ĐANG LỌC ===\n{sbContext}";
-            var cfg = await GetOrCreateConfigAsync();
-            var plainKey = UnprotectApiKey(cfg.ApiKey);
+            var cfg = await GetOrCreateTrackedConfigAsync();
+            var secretStatus = _llmGateway.GetSecretStatus(cfg);
             var itemTuples = topProducts.Select(p => (p.Sku, p.Name, p.Price, p.CostPrice, p.StockQuantity, p.MinStockLevel, p.ExpiryDate, p.CreatedAt)).ToList();
 
-            if (cfg.IsEnabled && !string.IsNullOrWhiteSpace(plainKey))
+            if (cfg.IsEnabled && secretStatus.HasApiKey)
             {
                 const string sysInstr = "Bạn là Cố vấn Chiến lược Kinh doanh & Vận hành Kho cấp cao của hệ thống KhoXR. Trả lời bằng tiếng Việt rõ ràng, có cấu trúc Markdown (tiêu đề ngắn, gạch đầu dòng, con số cụ thể từ dữ liệu SQL Server được cung cấp, đơn vị VNĐ). Không bịa đặt mã SKU hoặc số liệu ngoài ngữ cảnh.";
-                var (success, replyText, usedModel, errorMessage) = await GeminiChatTransport.CallGeminiWithFallbackAsync(
-                    _httpClientFactory, _config, _logger, plainKey, cfg.ModelName, sysInstr, null, userPrompt, maxOutputTokens: 1400);
+                var llmResult = await _llmGateway.GenerateAsync(sysInstr, null, userPrompt, maxOutputTokens: 1400);
 
-                if (success && !string.IsNullOrWhiteSpace(replyText))
+                if (llmResult.Success && !string.IsNullOrWhiteSpace(llmResult.Content))
                 {
                     return ServiceResult<ProductAiAdvisorResponseDto>.Ok(new ProductAiAdvisorResponseDto
                     {
-                        Advice = replyText,
+                        Advice = llmResult.Content,
                         TaskType = taskType,
-                        ModelUsed = usedModel,
+                        ModelUsed = llmResult.ModelUsed,
                         UsedFallback = false,
                         Timestamp = DateTime.UtcNow,
                         Summary = summaryDto
@@ -364,7 +309,7 @@ namespace KhoBackend.Services.Implementations
                     TaskType = taskType,
                     ModelUsed = "SQL-Quant-Fallback",
                     UsedFallback = true,
-                    Notice = $"Không thể kết nối Gemini ({errorMessage ?? "lỗi mạng/API"}). Đã tự động tạo bản phân tích định lượng từ SQL Server. Admin có thể kiểm tra lại API Key tại Cài đặt AI.",
+                    Notice = $"Không thể kết nối AI Gateway ({llmResult.ErrorMessage ?? "lỗi mạng/API"}). Đã tự động tạo bản phân tích định lượng từ SQL Server. Admin có thể kiểm tra lại API Key tại Cài đặt AI.",
                     Timestamp = DateTime.UtcNow,
                     Summary = summaryDto
                 });
@@ -378,13 +323,13 @@ namespace KhoBackend.Services.Implementations
                 UsedFallback = true,
                 Notice = !cfg.IsEnabled
                     ? "Trợ lý AI đang tắt. Đã tạo bản phân tích định lượng từ SQL Server; Admin có thể bật lại trong Cài đặt API AI."
-                    : "Chưa cấu hình API Key Gemini. Đã tạo bản phân tích định lượng từ SQL Server; Admin có thể nhập API Key tại Cài đặt API AI để dùng Gemini.",
+                    : "Chưa cấu hình API Key AI. Đã tạo bản phân tích định lượng từ SQL Server; Admin có thể nhập API Key tại Cài đặt API AI để dùng AI.",
                 Timestamp = DateTime.UtcNow,
                 Summary = summaryDto
             });
         }
 
-        private async Task<AiApiConfig> GetOrCreateConfigAsync()
+        private async Task<AiApiConfig> GetOrCreateTrackedConfigAsync()
         {
             var cfg = await _context.AiApiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync();
             if (cfg != null) return cfg;
@@ -392,7 +337,7 @@ namespace KhoBackend.Services.Implementations
             cfg = new AiApiConfig
             {
                 ProviderName = "Gemini",
-                ApiKey = AiApiKeyProtector.Protect(_dataProtectionProvider, _config["Gemini:ApiKey"]),
+                ApiKey = _llmGateway.ProtectApiKey(_config["Gemini:ApiKey"]),
                 ModelName = _config["Gemini:DefaultModel"] ?? "gemini-3.5-flash",
                 IsEnabled = true,
                 SystemPrompt = DefaultSystemPrompt,

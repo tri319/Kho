@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using KhoBackend.Data;
+using KhoBackend.DTOs.Chat;
+using KhoBackend.DTOs.Common;
 using KhoBackend.Helpers;
 using KhoBackend.Models;
 using Microsoft.AspNetCore.DataProtection;
@@ -16,13 +19,35 @@ namespace KhoBackend.Services.Implementations.Copilot
         public string Content { get; init; } = string.Empty;
         public string ModelUsed { get; init; } = string.Empty;
         public string? ErrorMessage { get; init; }
+        public int PromptTokens { get; init; }
+        public int CompletionTokens { get; init; }
+        public double EstimatedCostUsd { get; init; }
+        public bool BudgetExceeded { get; init; }
+    }
+
+    public sealed class AiConfigSecretStatus
+    {
+        public bool HasApiKey { get; init; }
+        public string MaskedApiKey { get; init; } = string.Empty;
     }
 
     public interface ILlmGatewayService
     {
         Task<AiApiConfig> GetOrCreateConfigAsync();
+        AiConfigSecretStatus GetSecretStatus(AiApiConfig cfg);
+        string ProtectApiKey(string? plainKey);
+        Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(
+            TestAiConnectionRequestDto? request,
+            AiApiConfig config,
+            CancellationToken cancellationToken = default);
         Task<LlmGatewayResult> GenerateAsync(
             string systemInstruction,
+            string userPrompt,
+            int maxOutputTokens = 1400,
+            CancellationToken cancellationToken = default);
+        Task<LlmGatewayResult> GenerateAsync(
+            string systemInstruction,
+            IReadOnlyList<ChatHistoryItemDto>? history,
             string userPrompt,
             int maxOutputTokens = 1400,
             CancellationToken cancellationToken = default);
@@ -30,10 +55,12 @@ namespace KhoBackend.Services.Implementations.Copilot
 
     public class LlmGatewayService : ILlmGatewayService
     {
+        private const int MaxTransientRetries = 2;
         private readonly AppDbContext _context;
         private readonly IConfiguration _config;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IDataProtectionProvider? _dataProtectionProvider;
+        private readonly AiTokenBudgetTracker? _budgetTracker;
         private readonly ILogger<LlmGatewayService>? _logger;
 
         private static readonly string[] FallbackGeminiFlashModels =
@@ -53,13 +80,15 @@ namespace KhoBackend.Services.Implementations.Copilot
             IConfiguration config,
             IHttpClientFactory httpClientFactory,
             IDataProtectionProvider? dataProtectionProvider = null,
-            ILogger<LlmGatewayService>? logger = null)
+            ILogger<LlmGatewayService>? logger = null,
+            AiTokenBudgetTracker? budgetTracker = null)
         {
             _context = context;
             _config = config;
             _httpClientFactory = httpClientFactory;
             _dataProtectionProvider = dataProtectionProvider;
             _logger = logger;
+            _budgetTracker = budgetTracker;
         }
 
         public async Task<AiApiConfig> GetOrCreateConfigAsync()
@@ -81,8 +110,29 @@ namespace KhoBackend.Services.Implementations.Copilot
             };
         }
 
+        public AiConfigSecretStatus GetSecretStatus(AiApiConfig cfg)
+        {
+            var plainKey = AiApiKeyProtector.Unprotect(_dataProtectionProvider, cfg.ApiKey);
+            return new AiConfigSecretStatus
+            {
+                HasApiKey = !string.IsNullOrWhiteSpace(plainKey),
+                MaskedApiKey = MaskApiKey(plainKey)
+            };
+        }
+
+        public string ProtectApiKey(string? plainKey)
+            => AiApiKeyProtector.Protect(_dataProtectionProvider, plainKey);
+
+        public Task<LlmGatewayResult> GenerateAsync(
+            string systemInstruction,
+            string userPrompt,
+            int maxOutputTokens = 1400,
+            CancellationToken cancellationToken = default)
+            => GenerateAsync(systemInstruction, null, userPrompt, maxOutputTokens, cancellationToken);
+
         public async Task<LlmGatewayResult> GenerateAsync(
             string systemInstruction,
+            IReadOnlyList<ChatHistoryItemDto>? history,
             string userPrompt,
             int maxOutputTokens = 1400,
             CancellationToken cancellationToken = default)
@@ -95,6 +145,25 @@ namespace KhoBackend.Services.Implementations.Copilot
                     Success = false,
                     ErrorMessage = "Trợ lý AI hiện đang được tắt bởi Quản trị viên."
                 };
+            }
+
+            var dailyBudget = _config.GetValue<long?>("AiSecurity:DailyTokenBudget") ?? 500_000L;
+            if (dailyBudget > 0 && _budgetTracker != null)
+            {
+                var usedToday = _budgetTracker.GetUsedToday();
+                if (usedToday >= dailyBudget)
+                {
+                    _logger?.LogWarning(
+                        "Daily AI token budget reached ({UsedToday}/{DailyBudget}). Switching to internal quantitative fallback.",
+                        usedToday,
+                        dailyBudget);
+                    return new LlmGatewayResult
+                    {
+                        Success = false,
+                        BudgetExceeded = true,
+                        ErrorMessage = $"Đã chạm ngưỡng ngân sách AI hằng ngày ({usedToday:N0}/{dailyBudget:N0} tokens)."
+                    };
+                }
             }
 
             var apiKey = AiApiKeyProtector.Unprotect(_dataProtectionProvider, cfg.ApiKey);
@@ -110,47 +179,51 @@ namespace KhoBackend.Services.Implementations.Copilot
             var provider = (cfg.ProviderName ?? "Gemini").Trim().ToLowerInvariant();
             var model = (cfg.ModelName ?? "gemini-3.5-flash").Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase);
 
+            // Mandatory centralized PII masking before leaving backend boundary
             var anonymizePii = _config.GetValue<bool?>("AiSecurity:AnonymizePiiBeforeExternalCall") ?? true;
-            if (anonymizePii)
-            {
-                systemInstruction = PiiMasker.MaskPiiInText(systemInstruction);
-                userPrompt = PiiMasker.MaskPiiInText(userPrompt);
-            }
+            var safeSystem = anonymizePii ? PiiMasker.MaskPiiInText(systemInstruction) : systemInstruction;
+            var safeUserPrompt = anonymizePii ? PiiMasker.MaskPiiInText(userPrompt) : userPrompt;
+            var safeHistory = SanitizeHistory(history, anonymizePii);
 
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var sw = Stopwatch.StartNew();
+            LlmGatewayResult result;
             try
             {
-                return provider switch
+                result = provider switch
                 {
                     "openai" => await CallOpenAiCompatibleAsync(
                         "https://api.openai.com/v1/chat/completions",
                         apiKey,
                         string.IsNullOrWhiteSpace(model) ? "gpt-4o-mini" : model,
-                        systemInstruction,
-                        userPrompt,
+                        safeSystem,
+                        safeHistory,
+                        safeUserPrompt,
                         maxOutputTokens,
                         cancellationToken),
                     "deepseek" => await CallOpenAiCompatibleAsync(
                         "https://api.deepseek.com/v1/chat/completions",
                         apiKey,
                         string.IsNullOrWhiteSpace(model) ? "deepseek-chat" : model,
-                        systemInstruction,
-                        userPrompt,
+                        safeSystem,
+                        safeHistory,
+                        safeUserPrompt,
                         maxOutputTokens,
                         cancellationToken),
                     "openrouter" => await CallOpenAiCompatibleAsync(
                         "https://openrouter.ai/api/v1/chat/completions",
                         apiKey,
                         string.IsNullOrWhiteSpace(model) ? "google/gemini-2.0-flash-001" : model,
-                        systemInstruction,
-                        userPrompt,
+                        safeSystem,
+                        safeHistory,
+                        safeUserPrompt,
                         maxOutputTokens,
                         cancellationToken),
                     _ => await CallGeminiWithFallbackAsync(
                         apiKey,
                         model,
-                        systemInstruction,
-                        userPrompt,
+                        safeSystem,
+                        safeHistory,
+                        safeUserPrompt,
                         maxOutputTokens,
                         cancellationToken)
                 };
@@ -160,6 +233,112 @@ namespace KhoBackend.Services.Implementations.Copilot
                 sw.Stop();
                 KhoTelemetry.RecordAiGatewayDurationMs(sw.Elapsed.TotalMilliseconds, provider);
             }
+
+            if (result.Success)
+            {
+                KhoTelemetry.RecordAiUsage(result.PromptTokens, result.CompletionTokens, result.ModelUsed);
+                _budgetTracker?.AddUsage(result.PromptTokens + result.CompletionTokens);
+            }
+
+            return result;
+        }
+
+        public async Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(
+            TestAiConnectionRequestDto? request,
+            AiApiConfig config,
+            CancellationToken cancellationToken = default)
+        {
+            var keyToTest = !string.IsNullOrWhiteSpace(request?.ApiKey)
+                ? request.ApiKey.Trim()
+                : AiApiKeyProtector.Unprotect(_dataProtectionProvider, config.ApiKey);
+
+            var modelToTest = !string.IsNullOrWhiteSpace(request?.ModelName)
+                ? request.ModelName.Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase)
+                : config.ModelName;
+
+            if (string.IsNullOrWhiteSpace(keyToTest))
+            {
+                return ServiceResult<TestAiConnectionResponseDto>.Fail(400, "Chưa có API Key Gemini để kiểm tra.");
+            }
+
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(20);
+
+                using var resp = await SendWithRetryAsync(() =>
+                {
+                    var req = new HttpRequestMessage(HttpMethod.Get, "https://generativelanguage.googleapis.com/v1beta/models");
+                    req.Headers.Add("x-goog-api-key", keyToTest);
+                    return req;
+                }, client, cancellationToken);
+
+                var body = await resp.Content.ReadAsStringAsync(cancellationToken);
+
+                if (!resp.IsSuccessStatusCode)
+                {
+                    sw.Stop();
+                    var errMsg = ExtractGeminiError(body) ?? $"HTTP {(int)resp.StatusCode}";
+                    return ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
+                    {
+                        Ok = false,
+                        Message = $"Kết nối Gemini thất bại: {errMsg}",
+                        LatencyMs = sw.ElapsedMilliseconds
+                    });
+                }
+
+                var availableModels = ParseAvailableGeminiModels(body);
+                string? pingReply = null;
+                string? activeModel = modelToTest;
+
+                if (request?.PingGenerate == true)
+                {
+                    var pingResult = await CallGeminiWithFallbackAsync(
+                        keyToTest,
+                        modelToTest,
+                        "Trả lời ngắn gọn 2 từ.",
+                        Array.Empty<(string, string)>(),
+                        "Xin chào",
+                        64,
+                        cancellationToken);
+
+                    if (pingResult.Success)
+                    {
+                        pingReply = pingResult.Content;
+                        activeModel = pingResult.ModelUsed;
+                        KhoTelemetry.RecordAiUsage(pingResult.PromptTokens, pingResult.CompletionTokens, pingResult.ModelUsed);
+                        _budgetTracker?.AddUsage(pingResult.PromptTokens + pingResult.CompletionTokens);
+                    }
+                    else
+                    {
+                        pingReply = $"Cảnh báo ping model: {pingResult.ErrorMessage}";
+                    }
+                }
+
+                sw.Stop();
+                return ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
+                {
+                    Ok = true,
+                    Message = $"Kết nối API Gemini thành công! Tìm thấy {availableModels.Count} model hỗ trợ hội thoại.",
+                    ModelsCount = availableModels.Count,
+                    TestedModel = activeModel,
+                    PingReply = pingReply,
+                    AvailableModels = availableModels.Take(25).ToList(),
+                    LatencyMs = sw.ElapsedMilliseconds
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                _logger?.LogWarning(ex, "Gemini TestConnection failed.");
+                return ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
+                {
+                    Ok = false,
+                    Message = "Không thể kết nối tới Google Gemini API. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau.",
+                    LatencyMs = sw.ElapsedMilliseconds
+                });
+            }
         }
 
         private async Task<LlmGatewayResult> CallOpenAiCompatibleAsync(
@@ -167,6 +346,7 @@ namespace KhoBackend.Services.Implementations.Copilot
             string apiKey,
             string model,
             string systemInstruction,
+            IReadOnlyList<(string Role, string Text)> history,
             string userPrompt,
             int maxOutputTokens,
             CancellationToken cancellationToken)
@@ -176,23 +356,36 @@ namespace KhoBackend.Services.Implementations.Copilot
                 var client = _httpClientFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(18);
 
+                var messages = new List<object>
+                {
+                    new { role = "system", content = systemInstruction }
+                };
+                foreach (var (role, text) in history)
+                {
+                    var openAiRole = string.Equals(role, "model", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase)
+                        ? "assistant"
+                        : "user";
+                    messages.Add(new { role = openAiRole, content = text });
+                }
+                messages.Add(new { role = "user", content = userPrompt });
+
                 var payload = JsonSerializer.Serialize(new
                 {
                     model,
                     temperature = 0.25,
                     max_tokens = maxOutputTokens,
-                    messages = new[]
-                    {
-                        new { role = "system", content = systemInstruction },
-                        new { role = "user", content = userPrompt }
-                    }
+                    messages
                 });
 
-                using var req = new HttpRequestMessage(HttpMethod.Post, endpointUrl);
-                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-                req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                using var resp = await SendWithRetryAsync(() =>
+                {
+                    var req = new HttpRequestMessage(HttpMethod.Post, endpointUrl);
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                    req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                    return req;
+                }, client, cancellationToken);
 
-                using var resp = await client.SendAsync(req, cancellationToken);
                 var raw = await resp.Content.ReadAsStringAsync(cancellationToken);
 
                 if (!resp.IsSuccessStatusCode)
@@ -217,11 +410,16 @@ namespace KhoBackend.Services.Implementations.Copilot
                         var text = contentEl.GetString()?.Trim();
                         if (!string.IsNullOrWhiteSpace(text))
                         {
+                            var inputLen = systemInstruction.Length + userPrompt.Length + history.Sum(h => h.Text.Length);
+                            var (pTok, cTok) = ExtractOpenAiUsage(doc.RootElement, inputLen, text.Length);
                             return new LlmGatewayResult
                             {
                                 Success = true,
                                 Content = text,
-                                ModelUsed = model
+                                ModelUsed = model,
+                                PromptTokens = pTok,
+                                CompletionTokens = cTok,
+                                EstimatedCostUsd = KhoTelemetry.EstimateAiCostUsd(pTok, cTok, model)
                             };
                         }
                     }
@@ -250,6 +448,7 @@ namespace KhoBackend.Services.Implementations.Copilot
             string apiKey,
             string preferredModel,
             string systemInstruction,
+            IReadOnlyList<(string Role, string Text)> history,
             string userPrompt,
             int maxOutputTokens,
             CancellationToken cancellationToken)
@@ -264,13 +463,28 @@ namespace KhoBackend.Services.Implementations.Copilot
                     candidates.Add(fb);
             }
 
-            var contents = new[]
+            var contents = new List<object>();
+            foreach (var (role, text) in history)
             {
-                new { role = "user", parts = new[] { new { text = userPrompt } } }
-            };
+                var geminiRole = string.Equals(role, "model", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase)
+                    ? "model"
+                    : "user";
+                contents.Add(new
+                {
+                    role = geminiRole,
+                    parts = new[] { new { text } }
+                });
+            }
+            contents.Add(new
+            {
+                role = "user",
+                parts = new[] { new { text = userPrompt } }
+            });
 
             var fastPayload = BuildGeminiPayload(systemInstruction, contents, true, maxOutputTokens);
             var stdPayload = BuildGeminiPayload(systemInstruction, contents, false, maxOutputTokens);
+            var totalInputChars = systemInstruction.Length + userPrompt.Length + history.Sum(h => h.Text.Length);
 
             var client = _httpClientFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(14);
@@ -279,28 +493,36 @@ namespace KhoBackend.Services.Implementations.Copilot
             foreach (var model in candidates)
             {
                 var useZeroThinking = SupportsZeroThinking(model);
-                for (var attempt = 0; attempt < 2; attempt++)
+                for (var thinkingAttempt = 0; thinkingAttempt < 2; thinkingAttempt++)
                 {
                     try
                     {
                         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
-                        using var req = new HttpRequestMessage(HttpMethod.Post, url);
-                        req.Headers.Add("x-goog-api-key", apiKey);
-                        req.Content = new StringContent(useZeroThinking ? fastPayload : stdPayload, Encoding.UTF8, "application/json");
+                        var jsonBody = useZeroThinking ? fastPayload : stdPayload;
 
-                        using var resp = await client.SendAsync(req, cancellationToken);
+                        using var resp = await SendWithRetryAsync(() =>
+                        {
+                            var req = new HttpRequestMessage(HttpMethod.Post, url);
+                            req.Headers.Add("x-goog-api-key", apiKey);
+                            req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+                            return req;
+                        }, client, cancellationToken);
+
                         var raw = await resp.Content.ReadAsStringAsync(cancellationToken);
 
                         if (resp.IsSuccessStatusCode)
                         {
-                            var text = ExtractGeminiText(raw);
+                            var (text, pTok, cTok) = ExtractGeminiTextAndUsage(raw, totalInputChars);
                             if (!string.IsNullOrWhiteSpace(text))
                             {
                                 return new LlmGatewayResult
                                 {
                                     Success = true,
                                     Content = text,
-                                    ModelUsed = model
+                                    ModelUsed = model,
+                                    PromptTokens = pTok,
+                                    CompletionTokens = cTok,
+                                    EstimatedCostUsd = KhoTelemetry.EstimateAiCostUsd(pTok, cTok, model)
                                 };
                             }
                             lastError = "Gemini trả về nội dung rỗng.";
@@ -345,6 +567,172 @@ namespace KhoBackend.Services.Implementations.Copilot
             };
         }
 
+        private async Task<HttpResponseMessage> SendWithRetryAsync(
+            Func<HttpRequestMessage> requestFactory,
+            HttpClient client,
+            CancellationToken cancellationToken)
+        {
+            var baseDelayMs = Math.Clamp(_config.GetValue<int?>("AiSecurity:RetryBaseDelayMs") ?? 150, 1, 2000);
+
+            for (int attempt = 0; attempt <= MaxTransientRetries; attempt++)
+            {
+                HttpResponseMessage? response = null;
+                try
+                {
+                    using var req = requestFactory();
+                    response = await client.SendAsync(req, cancellationToken);
+
+                    if (!IsTransientStatusCode(response.StatusCode) || attempt == MaxTransientRetries)
+                    {
+                        return response;
+                    }
+
+                    var retryDelay = ComputeRetryDelay(response, attempt, baseDelayMs);
+                    _logger?.LogWarning(
+                        "Transient LLM HTTP status {StatusCode} on attempt {Attempt}/{MaxAttempts}. Retrying in {DelayMs}ms.",
+                        (int)response.StatusCode,
+                        attempt + 1,
+                        MaxTransientRetries + 1,
+                        (int)retryDelay.TotalMilliseconds);
+
+                    response.Dispose();
+                    await Task.Delay(retryDelay, cancellationToken);
+                }
+                catch (HttpRequestException ex) when (attempt < MaxTransientRetries)
+                {
+                    response?.Dispose();
+                    var delay = TimeSpan.FromMilliseconds(baseDelayMs * Math.Pow(2, attempt) + Random.Shared.Next(10, 45));
+                    _logger?.LogWarning(ex, "Transient HTTP exception calling LLM (attempt {Attempt}). Retrying in {DelayMs}ms.", attempt + 1, (int)delay.TotalMilliseconds);
+                    await Task.Delay(delay, cancellationToken);
+                }
+                catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested && attempt < MaxTransientRetries)
+                {
+                    response?.Dispose();
+                    var delay = TimeSpan.FromMilliseconds(baseDelayMs * Math.Pow(2, attempt) + Random.Shared.Next(10, 45));
+                    _logger?.LogWarning(ex, "LLM HTTP timeout on attempt {Attempt}. Retrying in {DelayMs}ms.", attempt + 1, (int)delay.TotalMilliseconds);
+                    await Task.Delay(delay, cancellationToken);
+                }
+            }
+
+            throw new HttpRequestException("Vượt quá số lần thử lại khi gọi dịch vụ AI.");
+        }
+
+        private static bool IsTransientStatusCode(HttpStatusCode code)
+            => code == HttpStatusCode.TooManyRequests ||
+               code == HttpStatusCode.BadGateway ||
+               code == HttpStatusCode.ServiceUnavailable ||
+               code == HttpStatusCode.GatewayTimeout;
+
+        private static TimeSpan ComputeRetryDelay(HttpResponseMessage response, int attempt, int baseDelayMs)
+        {
+            if (response.Headers.RetryAfter != null)
+            {
+                if (response.Headers.RetryAfter.Delta.HasValue)
+                {
+                    var ms = Math.Clamp((int)response.Headers.RetryAfter.Delta.Value.TotalMilliseconds, 10, 3000);
+                    return TimeSpan.FromMilliseconds(ms);
+                }
+
+                if (response.Headers.RetryAfter.Date.HasValue)
+                {
+                    var delta = response.Headers.RetryAfter.Date.Value - DateTimeOffset.UtcNow;
+                    var ms = Math.Clamp((int)delta.TotalMilliseconds, 10, 3000);
+                    return TimeSpan.FromMilliseconds(ms);
+                }
+            }
+
+            var expMs = baseDelayMs * Math.Pow(2, attempt) + Random.Shared.Next(10, 50);
+            return TimeSpan.FromMilliseconds(Math.Clamp(expMs, 10, 3000));
+        }
+
+        private static IReadOnlyList<(string Role, string Text)> SanitizeHistory(
+            IReadOnlyList<ChatHistoryItemDto>? history,
+            bool anonymizePii)
+        {
+            if (history == null || history.Count == 0)
+            {
+                return Array.Empty<(string, string)>();
+            }
+
+            var list = new List<(string Role, string Text)>(6);
+            foreach (var h in history.TakeLast(6))
+            {
+                if (string.IsNullOrWhiteSpace(h.Text)) continue;
+                var role = string.Equals(h.Role, "model", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(h.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                    ? "model"
+                    : "user";
+                var text = anonymizePii ? PiiMasker.MaskPiiInText(h.Text.Trim()) : h.Text.Trim();
+                list.Add((role, text));
+            }
+            return list;
+        }
+
+        private static string MaskApiKey(string? key)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return string.Empty;
+            var trimmed = key.Trim();
+            if (trimmed.Length <= 10) return new string('*', trimmed.Length);
+            return $"{trimmed[..6]}***{trimmed[^4..]}";
+        }
+
+        private static List<string> ParseAvailableGeminiModels(string body)
+        {
+            var availableModels = new List<string>();
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("models", out var modelsArr) || modelsArr.ValueKind != JsonValueKind.Array)
+            {
+                return availableModels;
+            }
+
+            foreach (var m in modelsArr.EnumerateArray())
+            {
+                var name = m.TryGetProperty("name", out var nEl) ? nEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(name)) continue;
+
+                bool supportsGen = false;
+                if (m.TryGetProperty("supportedGenerationMethods", out var methodsEl) && methodsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var meth in methodsEl.EnumerateArray())
+                    {
+                        if (meth.GetString() == "generateContent")
+                        {
+                            supportsGen = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (supportsGen)
+                {
+                    availableModels.Add(name.Replace("models/", "", StringComparison.OrdinalIgnoreCase));
+                }
+            }
+
+            return availableModels;
+        }
+
+        private static (int PromptTokens, int CompletionTokens) ExtractOpenAiUsage(
+            JsonElement root,
+            int fallbackInputChars,
+            int fallbackOutputChars)
+        {
+            int promptTok = 0;
+            int completionTok = 0;
+
+            if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+            {
+                if (usage.TryGetProperty("prompt_tokens", out var pEl) && pEl.TryGetInt32(out var p))
+                    promptTok = p;
+                if (usage.TryGetProperty("completion_tokens", out var cEl) && cEl.TryGetInt32(out var c))
+                    completionTok = c;
+            }
+
+            if (promptTok <= 0) promptTok = Math.Max(1, fallbackInputChars / 4);
+            if (completionTok <= 0) completionTok = Math.Max(1, fallbackOutputChars / 4);
+            return (promptTok, completionTok);
+        }
+
         private static bool SupportsZeroThinking(string model)
         {
             var m = model.ToLowerInvariant();
@@ -366,13 +754,17 @@ namespace KhoBackend.Services.Implementations.Copilot
             });
         }
 
-        private static string? ExtractGeminiText(string rawJson)
+        private static (string? Text, int PromptTokens, int CompletionTokens) ExtractGeminiTextAndUsage(
+            string rawJson,
+            int fallbackInputChars)
         {
             try
             {
                 using var doc = JsonDocument.Parse(rawJson);
-                if (!doc.RootElement.TryGetProperty("candidates", out var cands) || cands.GetArrayLength() == 0)
-                    return null;
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("candidates", out var cands) || cands.GetArrayLength() == 0)
+                    return (null, 0, 0);
+
                 var parts = cands[0].GetProperty("content").GetProperty("parts");
                 var sb = new StringBuilder();
                 foreach (var part in parts.EnumerateArray())
@@ -388,11 +780,26 @@ namespace KhoBackend.Services.Implementations.Copilot
                         }
                     }
                 }
-                return sb.ToString();
+
+                var text = sb.ToString();
+                int pTok = 0;
+                int cTok = 0;
+                if (root.TryGetProperty("usageMetadata", out var meta) && meta.ValueKind == JsonValueKind.Object)
+                {
+                    if (meta.TryGetProperty("promptTokenCount", out var pEl) && pEl.TryGetInt32(out var p))
+                        pTok = p;
+                    if (meta.TryGetProperty("candidatesTokenCount", out var cEl) && cEl.TryGetInt32(out var c))
+                        cTok = c;
+                }
+
+                if (pTok <= 0) pTok = Math.Max(1, fallbackInputChars / 4);
+                if (cTok <= 0) cTok = Math.Max(1, text.Length / 4);
+
+                return (text, pTok, cTok);
             }
             catch
             {
-                return null;
+                return (null, 0, 0);
             }
         }
 

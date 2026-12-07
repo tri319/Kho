@@ -28,6 +28,10 @@ namespace KhoBackend.Helpers
             EnterpriseMeter.CreateCounter<long>("khoxr_token_reuse_alerts_total", description: "So canh bao tai su dung Refresh Token");
         private static readonly Counter<long> IdempotencyHitsCounter =
             EnterpriseMeter.CreateCounter<long>("khoxr_idempotency_hits_total", description: "So lan chan/phat lai yeu cau trung lap Idempotency-Key");
+        private static readonly Counter<long> AiTokensCounter =
+            EnterpriseMeter.CreateCounter<long>("khoxr_ai_tokens_total", description: "Tong so token da su dung qua cong AI Gateway");
+        private static readonly Counter<double> AiEstimatedCostUsdCounter =
+            EnterpriseMeter.CreateCounter<double>("khoxr_ai_estimated_cost_usd", unit: "USD", description: "Chi phi uoc tinh goi LLM (USD)");
         private static readonly Histogram<double> HttpDurationHistogram =
             EnterpriseMeter.CreateHistogram<double>("khoxr_http_request_duration_ms", unit: "ms", description: "Do tre xu ly HTTP request");
         private static readonly Histogram<double> AiGatewayDurationHistogram =
@@ -39,6 +43,8 @@ namespace KhoBackend.Helpers
         private static long _authFailures;
         private static long _tokenReuseAlerts;
         private static long _idempotencyHits;
+        private static long _aiTokensTotal;
+        private static long _aiEstimatedCostNanoUsd;
 
         private static readonly double[] DurationBoundsMs = { 5, 10, 25, 50, 100, 250, 500, 1000, 2500 };
         private static readonly LockFreeHistogram _httpHistogram = new(DurationBoundsMs);
@@ -115,6 +121,54 @@ namespace KhoBackend.Helpers
             _aiHistogram.Observe(clamped);
         }
 
+        public static double EstimateAiCostUsd(int promptTokens, int completionTokens, string? model = null)
+        {
+            var m = (model ?? string.Empty).ToLowerInvariant();
+            double inRatePer1M;
+            double outRatePer1M;
+
+            if (m.Contains("pro") || m.Contains("gpt-4o") && !m.Contains("mini"))
+            {
+                inRatePer1M = 1.25;
+                outRatePer1M = 5.00;
+            }
+            else if (m.Contains("deepseek"))
+            {
+                inRatePer1M = 0.14;
+                outRatePer1M = 0.28;
+            }
+            else
+            {
+                inRatePer1M = 0.15;
+                outRatePer1M = 0.60;
+            }
+
+            var safeIn = Math.Max(0, promptTokens);
+            var safeOut = Math.Max(0, completionTokens);
+            return (safeIn * inRatePer1M + safeOut * outRatePer1M) / 1_000_000.0;
+        }
+
+        public static void RecordAiUsage(int promptTokens, int completionTokens, string? model = null)
+        {
+            var totalTokens = Math.Max(0, promptTokens) + Math.Max(0, completionTokens);
+            if (totalTokens > 0)
+            {
+                AiTokensCounter.Add(totalTokens);
+                Interlocked.Add(ref _aiTokensTotal, totalTokens);
+            }
+
+            var costUsd = EstimateAiCostUsd(promptTokens, completionTokens, model);
+            if (costUsd > 0)
+            {
+                AiEstimatedCostUsdCounter.Add(costUsd);
+                var nanoUsd = (long)Math.Round(costUsd * 1_000_000_000.0);
+                if (nanoUsd > 0)
+                {
+                    Interlocked.Add(ref _aiEstimatedCostNanoUsd, nanoUsd);
+                }
+            }
+        }
+
         public static string RenderPrometheusMetrics()
         {
             var sb = new StringBuilder(1536);
@@ -125,6 +179,12 @@ namespace KhoBackend.Helpers
             AppendCounter(sb, "khoxr_auth_failures_total", "Total authentication failures", Interlocked.Read(ref _authFailures));
             AppendCounter(sb, "khoxr_token_reuse_alerts_total", "Total refresh token reuse theft alerts", Interlocked.Read(ref _tokenReuseAlerts));
             AppendCounter(sb, "khoxr_idempotency_hits_total", "Total idempotent request replays and duplicate blocks", Interlocked.Read(ref _idempotencyHits));
+            AppendCounter(sb, "khoxr_ai_tokens_total", "Total AI tokens consumed via LlmGatewayService", Interlocked.Read(ref _aiTokensTotal));
+
+            var totalUsd = Interlocked.Read(ref _aiEstimatedCostNanoUsd) / 1_000_000_000.0;
+            sb.Append("# HELP khoxr_ai_estimated_cost_usd Estimated cumulative LLM API cost in USD").AppendLine();
+            sb.Append("# TYPE khoxr_ai_estimated_cost_usd counter").AppendLine();
+            sb.Append("khoxr_ai_estimated_cost_usd ").AppendLine(totalUsd.ToString("0.######", CultureInfo.InvariantCulture));
 
             _httpHistogram.WritePrometheus(sb, "khoxr_http_request_duration_ms", "HTTP request processing latency in milliseconds");
             _aiHistogram.WritePrometheus(sb, "khoxr_ai_gateway_duration_ms", "External AI gateway call latency in milliseconds");
