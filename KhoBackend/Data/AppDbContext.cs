@@ -18,6 +18,8 @@ namespace KhoBackend.Data
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<OrderPayment> OrderPayments { get; set; }
         public DbSet<User> Users { get; set; }
+        public DbSet<RefreshToken> RefreshTokens { get; set; }
+        public DbSet<IdempotencyRecord> IdempotencyRecords { get; set; }
         public DbSet<AiApiConfig> AiApiConfigs { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
 
@@ -115,6 +117,38 @@ namespace KhoBackend.Data
             {
                 e.Property(u => u.FailedLoginCount).HasDefaultValue(0);
                 e.Property(u => u.TokenVersion).HasDefaultValue(1);
+            });
+
+            modelBuilder.Entity<RefreshToken>(e =>
+            {
+                e.Property(rt => rt.TokenHash).HasMaxLength(128);
+                e.Property(rt => rt.FamilyId).HasMaxLength(64);
+                e.Property(rt => rt.ReplacedByTokenHash).HasMaxLength(128);
+                e.Property(rt => rt.DeviceInfo).HasMaxLength(256);
+                e.Property(rt => rt.CreatedByIp).HasMaxLength(64);
+                e.Property(rt => rt.RevokeReason).HasMaxLength(128);
+                e.HasIndex(rt => rt.TokenHash)
+                    .IsUnique()
+                    .HasDatabaseName("IX_RefreshTokens_TokenHash");
+                e.HasIndex(rt => rt.FamilyId)
+                    .HasDatabaseName("IX_RefreshTokens_FamilyId");
+                e.HasIndex(rt => new { rt.UserId, rt.RevokedAtUtc, rt.ExpiresAtUtc })
+                    .HasDatabaseName("IX_RefreshTokens_UserId_Active");
+                e.HasOne(rt => rt.User)
+                    .WithMany()
+                    .HasForeignKey(rt => rt.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<IdempotencyRecord>(e =>
+            {
+                e.Property(ir => ir.IdempotencyKey).HasMaxLength(100);
+                e.Property(ir => ir.RequestMethod).HasMaxLength(16);
+                e.Property(ir => ir.RequestPath).HasMaxLength(256);
+                e.Property(ir => ir.RequestPayloadHash).HasMaxLength(128);
+                e.HasIndex(ir => new { ir.UserId, ir.IdempotencyKey, ir.RequestPath })
+                    .IsUnique()
+                    .HasDatabaseName("IX_IdempotencyRecords_UserId_Key_Path");
             });
         }
     }

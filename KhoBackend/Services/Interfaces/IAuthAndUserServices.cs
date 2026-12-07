@@ -5,9 +5,13 @@ namespace KhoBackend.Services.Interfaces
 {
     public interface IAuthService
     {
-        Task<ServiceResult<LoginResponseDto>> LoginAsync(LoginRequestDto request);
-        Task<ServiceResult<LoginResponseDto>> RegisterAsync(RegisterOrCreateUserDto request);
-        Task<ServiceResult<LoginResponseDto>> GoogleLoginAsync(GoogleLoginRequestDto request);
+        Task<ServiceResult<LoginResponseDto>> LoginAsync(LoginRequestDto request, AuthClientContext? clientContext = null);
+        Task<ServiceResult<LoginResponseDto>> RegisterAsync(RegisterOrCreateUserDto request, AuthClientContext? clientContext = null);
+        Task<ServiceResult<LoginResponseDto>> GoogleLoginAsync(GoogleLoginRequestDto request, AuthClientContext? clientContext = null);
+        Task<ServiceResult<LoginResponseDto>> RefreshTokenAsync(string? rawRefreshToken, AuthClientContext? clientContext = null);
+        Task<ServiceResult<ApiMessageDto>> LogoutSessionAsync(string? rawRefreshToken, int? userId = null);
+        Task<ServiceResult<List<UserSessionDto>>> GetActiveSessionsAsync(int userId, string? currentRawRefreshToken = null);
+        Task<ServiceResult<ApiMessageDto>> RevokeSessionAsync(int userId, int sessionId, string? actorIp = null);
         Task<ServiceResult<CurrentUserResponseDto>> GetCurrentUserAsync(int userId);
         Task<ServiceResult<LoginResponseDto>> UpdateProfileAsync(int userId, UpdateProfileDto request);
         Task<ServiceResult<UserActionResponseDto>> UpdatePasswordAsync(int userId, ChangePasswordDto request);

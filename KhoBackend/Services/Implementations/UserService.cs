@@ -5,6 +5,7 @@ using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace KhoBackend.Services.Implementations
@@ -14,15 +15,18 @@ namespace KhoBackend.Services.Implementations
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
         private readonly IMemoryCache? _memoryCache;
+        private readonly IDistributedCache? _distributedCache;
 
         public UserService(
             AppDbContext context,
             IAuditLogService auditLogService,
-            IMemoryCache? memoryCache = null)
+            IMemoryCache? memoryCache = null,
+            IDistributedCache? distributedCache = null)
         {
             _context = context;
             _auditLogService = auditLogService;
             _memoryCache = memoryCache;
+            _distributedCache = distributedCache;
         }
 
         public async Task<ServiceResult<UserActionResponseDto>> CreateUserAsync(
@@ -125,7 +129,7 @@ namespace KhoBackend.Services.Implementations
                 $"Đổi quyền {user.Email}: {prevRole} -> {user.Role}");
 
             await _context.SaveChangesAsync();
-            _memoryCache?.Remove(UserAuthCacheHelper.GetCacheKey(user.Id));
+            await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, user.Id);
 
             return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
             {
@@ -166,6 +170,15 @@ namespace KhoBackend.Services.Implementations
             if (!isActive)
             {
                 user.TokenVersion++;
+                var now = DateTime.UtcNow;
+                var activeTokens = await _context.RefreshTokens
+                    .Where(rt => rt.UserId == user.Id && rt.RevokedAtUtc == null)
+                    .ToListAsync();
+                foreach (var rt in activeTokens)
+                {
+                    rt.RevokedAtUtc = now;
+                    rt.RevokeReason = "UserLocked";
+                }
             }
             _auditLogService.AddLog(
                 actorEmail,
@@ -176,7 +189,7 @@ namespace KhoBackend.Services.Implementations
                 $"{(isActive ? "Mở khóa" : "Khóa")} tài khoản {user.Email}");
 
             await _context.SaveChangesAsync();
-            _memoryCache?.Remove(UserAuthCacheHelper.GetCacheKey(user.Id));
+            await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, user.Id);
 
             return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
             {
@@ -218,7 +231,7 @@ namespace KhoBackend.Services.Implementations
             _context.Users.Remove(user);
             _auditLogService.AddLog(actorEmail, actorName, "DELETE_USER", "User", id, $"Xóa tài khoản {removedEmail}");
             await _context.SaveChangesAsync();
-            _memoryCache?.Remove(UserAuthCacheHelper.GetCacheKey(id));
+            await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, id);
 
             return ServiceResult<ApiMessageDto>.Ok(new ApiMessageDto
             {

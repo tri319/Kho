@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as standard_http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,13 +15,26 @@ const String _prefHostKey = 'preferred_server_host';
 // Dùng chung 1 HTTP Client (Keep-Alive) và cache SharedPreferences để giảm độ trễ kết nối trên app
 standard_http.Client _sharedHttpClient = standard_http.Client();
 SharedPreferences? _cachedPrefs;
+Completer<bool>? _refreshCompleter;
+final Random _secureRandom = Random.secure();
 
 void setHttpClientForTest(standard_http.Client client) {
   _sharedHttpClient = client;
+  _refreshCompleter = null;
 }
 
 void resetHttpClientForTest() {
   _sharedHttpClient = standard_http.Client();
+  _refreshCompleter = null;
+}
+
+/// Tạo mã Idempotency-Key ngẫu nhiên chuẩn UUID v4 cho mỗi thao tác ghi đơn/thu tiền/phiếu kho.
+String generateIdempotencyKey() {
+  final bytes = List<int>.generate(16, (_) => _secureRandom.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
 }
 
 Future<SharedPreferences> _getPrefs() async {
@@ -49,6 +63,15 @@ Future<Map<String, String>> _getHeaders(Map<String, String>? additionalHeaders) 
     headers.addAll(additionalHeaders);
   }
   return headers;
+}
+
+bool _isAuthBypassPath(String path) {
+  final lower = path.toLowerCase();
+  return lower.endsWith('/auth/login') ||
+      lower.endsWith('/auth/googlelogin') ||
+      lower.endsWith('/auth/refresh') ||
+      lower.endsWith('/auth/logout') ||
+      lower.endsWith('/auth/register');
 }
 
 /// Chuyển đổi URL sang host đang hoạt động
@@ -121,12 +144,10 @@ Future<standard_http.Response> _executeWithFallback(
         ? allowFallbackOnTimeout
         : _isNetworkConnectionError(e);
 
-    // Nếu lỗi kết nối (Connection refused, host unreachable, hoặc timeout ngắn) -> tự động chuyển sang host dự phòng
     if (shouldFallback) {
       final alternateUrl = _getAlternateUrl(targetUrl);
       try {
         final fallbackResponse = await executor(alternateUrl).timeout(const Duration(seconds: 3));
-        // Thành công với host dự phòng -> ghi nhớ làm host ưu tiên cho các lần sau
         final newActive = '${alternateUrl.scheme}://${alternateUrl.host}:${alternateUrl.port}';
         ApiConstants.activeHost = newActive;
         final prefs = await _getPrefs();
@@ -144,18 +165,96 @@ Future<standard_http.Response> _executeWithFallback(
   }
 }
 
+/// Khóa single-flight dùng Completer đảm bảo nhiều request 401 đồng thời chỉ gọi /api/Auth/refresh đúng 1 lần.
+Future<bool> _tryRefreshTokenSingleFlight() async {
+  if (_refreshCompleter != null) {
+    return _refreshCompleter!.future;
+  }
+
+  // Gán _refreshCompleter đồng bộ trước mọi await để khóa mọi request song song khác.
+  final completer = Completer<bool>();
+  _refreshCompleter = completer;
+
+  try {
+    final refreshToken = await SecureTokenStorage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      completer.complete(false);
+      return false;
+    }
+
+    final refreshUri = Uri.parse(ApiConstants.refreshUrl);
+    final response = await _executeWithFallback(
+      refreshUri,
+      (target) => _sharedHttpClient.post(
+        target,
+        headers: const {
+          'Content-Type': 'application/json',
+          'Accept-Encoding': 'gzip',
+        },
+        body: jsonEncode({'refreshToken': refreshToken}),
+      ),
+      timeout: const Duration(seconds: 6),
+      allowFallbackOnTimeout: true,
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final newAccess = data['token'] as String?;
+      final newRefresh = data['refreshToken'] as String?;
+      if (newAccess != null && newAccess.isNotEmpty) {
+        await SecureTokenStorage.saveToken(newAccess);
+        if (newRefresh != null && newRefresh.isNotEmpty) {
+          await SecureTokenStorage.saveRefreshToken(newRefresh);
+        }
+        completer.complete(true);
+        return true;
+      }
+    }
+
+    await SecureTokenStorage.clearTokens();
+    completer.complete(false);
+    return false;
+  } catch (_) {
+    completer.complete(false);
+    return false;
+  } finally {
+    if (identical(_refreshCompleter, completer)) {
+      _refreshCompleter = null;
+    }
+  }
+}
+
+Future<standard_http.Response> _withAutoRefresh(
+  Uri url,
+  Future<standard_http.Response> Function() sender,
+) async {
+  final firstResponse = await sender();
+  if (firstResponse.statusCode != 401 || _isAuthBypassPath(url.path)) {
+    return firstResponse;
+  }
+
+  final refreshed = await _tryRefreshTokenSingleFlight();
+  if (!refreshed) {
+    return firstResponse;
+  }
+
+  return sender();
+}
+
 Future<standard_http.Response> get(
   Uri url, {
   Map<String, String>? headers,
   Duration timeout = const Duration(seconds: 4),
 }) async {
-  final reqHeaders = await _getHeaders(headers);
-  return _executeWithFallback(
-    url,
-    (target) => _sharedHttpClient.get(target, headers: reqHeaders),
-    timeout: timeout,
-    allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
-  );
+  return _withAutoRefresh(url, () async {
+    final reqHeaders = await _getHeaders(headers);
+    return _executeWithFallback(
+      url,
+      (target) => _sharedHttpClient.get(target, headers: reqHeaders),
+      timeout: timeout,
+      allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
+    );
+  });
 }
 
 Future<standard_http.Response> post(
@@ -165,13 +264,15 @@ Future<standard_http.Response> post(
   Encoding? encoding,
   Duration timeout = const Duration(seconds: 4),
 }) async {
-  final reqHeaders = await _getHeaders(headers);
-  return _executeWithFallback(
-    url,
-    (target) => _sharedHttpClient.post(target, headers: reqHeaders, body: body, encoding: encoding),
-    timeout: timeout,
-    allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
-  );
+  return _withAutoRefresh(url, () async {
+    final reqHeaders = await _getHeaders(headers);
+    return _executeWithFallback(
+      url,
+      (target) => _sharedHttpClient.post(target, headers: reqHeaders, body: body, encoding: encoding),
+      timeout: timeout,
+      allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
+    );
+  });
 }
 
 Future<standard_http.Response> put(
@@ -181,18 +282,22 @@ Future<standard_http.Response> put(
   Encoding? encoding,
   Duration timeout = const Duration(seconds: 4),
 }) async {
-  final reqHeaders = await _getHeaders(headers);
-  return _executeWithFallback(
-    url,
-    (target) => _sharedHttpClient.put(target, headers: reqHeaders, body: body, encoding: encoding),
-    timeout: timeout,
-    allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
-  );
+  return _withAutoRefresh(url, () async {
+    final reqHeaders = await _getHeaders(headers);
+    return _executeWithFallback(
+      url,
+      (target) => _sharedHttpClient.put(target, headers: reqHeaders, body: body, encoding: encoding),
+      timeout: timeout,
+      allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
+    );
+  });
 }
 
 Future<standard_http.Response> delete(Uri url, {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
-  final reqHeaders = await _getHeaders(headers);
-  return _executeWithFallback(url, (target) => _sharedHttpClient.delete(target, headers: reqHeaders, body: body, encoding: encoding));
+  return _withAutoRefresh(url, () async {
+    final reqHeaders = await _getHeaders(headers);
+    return _executeWithFallback(url, (target) => _sharedHttpClient.delete(target, headers: reqHeaders, body: body, encoding: encoding));
+  });
 }
 
 Future<standard_http.Response> uploadFile(
@@ -201,20 +306,22 @@ Future<standard_http.Response> uploadFile(
   String fieldName = 'file',
   Duration timeout = const Duration(seconds: 25),
 }) async {
-  final token = await SecureTokenStorage.getToken();
+  return _withAutoRefresh(url, () async {
+    final token = await SecureTokenStorage.getToken();
 
-  return _executeWithFallback(
-    url,
-    (target) async {
-      final request = standard_http.MultipartRequest('POST', target);
-      if (token != null && token.isNotEmpty) {
-        request.headers['Authorization'] = 'Bearer $token';
-      }
-      request.files.add(await standard_http.MultipartFile.fromPath(fieldName, filePath));
-      final streamed = await _sharedHttpClient.send(request);
-      return standard_http.Response.fromStream(streamed);
-    },
-    timeout: timeout,
-    allowFallbackOnTimeout: false,
-  );
+    return _executeWithFallback(
+      url,
+      (target) async {
+        final request = standard_http.MultipartRequest('POST', target);
+        if (token != null && token.isNotEmpty) {
+          request.headers['Authorization'] = 'Bearer $token';
+        }
+        request.files.add(await standard_http.MultipartFile.fromPath(fieldName, filePath));
+        final streamed = await _sharedHttpClient.send(request);
+        return standard_http.Response.fromStream(streamed);
+      },
+      timeout: timeout,
+      allowFallbackOnTimeout: false,
+    );
+  });
 }

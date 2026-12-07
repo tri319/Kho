@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kho/core/api/api_client.dart';
+import 'package:kho/core/constants/api_constants.dart';
+import 'package:kho/core/services/secure_token_storage.dart';
 import 'package:kho/data/models/order_model.dart';
 import 'package:kho/data/repositories/auth_repository.dart';
 import 'package:kho/data/repositories/inventory_repository.dart';
@@ -147,6 +149,8 @@ void main() {
 
       expect(capturedRequest.method, 'POST');
       expect(capturedRequest.url.path, endsWith('/api/Orders/42/payments'));
+      expect(capturedRequest.headers['Idempotency-Key'], isNotNull);
+      expect(capturedRequest.headers['Idempotency-Key'], isNotEmpty);
       final sentBody = jsonDecode(capturedRequest.body) as Map<String, dynamic>;
       expect(sentBody['amount'], 450000);
       expect(sentBody['paymentMethod'], 'BankTransfer');
@@ -280,6 +284,50 @@ void main() {
         () => repo.getCurrentUser('expired-token'),
         throwsA(isA<UnauthorizedException>()),
       );
+    });
+  });
+
+  group('ApiClient single-flight Auto-Refresh & Idempotency', () {
+    test('concurrent 401 requests trigger /Auth/refresh only once and retry both requests', () async {
+      await SecureTokenStorage.saveToken('expired-jwt');
+      await SecureTokenStorage.saveRefreshToken('refresh-1');
+
+      int refreshCalls = 0;
+      int productsCalls = 0;
+
+      setHttpClientForTest(MockClient((request) async {
+        if (request.url.path.toLowerCase().endsWith('/auth/refresh')) {
+          refreshCalls++;
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'token': 'fresh-jwt',
+              'refreshToken': 'refresh-2',
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        productsCalls++;
+        final auth = request.headers['Authorization'];
+        if (auth == 'Bearer fresh-jwt') {
+          return http.Response('[]', 200);
+        }
+        return http.Response('Unauthorized', 401);
+      }));
+
+      final responses = await Future.wait([
+        get(Uri.parse('${ApiConstants.baseUrl}/Products')),
+        get(Uri.parse('${ApiConstants.baseUrl}/Products')),
+      ]);
+
+      expect(responses[0].statusCode, 200);
+      expect(responses[1].statusCode, 200);
+      expect(refreshCalls, 1);
+      expect(productsCalls, 4);
+      expect(await SecureTokenStorage.getToken(), 'fresh-jwt');
+      expect(await SecureTokenStorage.getRefreshToken(), 'refresh-2');
     });
   });
 }

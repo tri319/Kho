@@ -79,8 +79,32 @@ namespace KhoBackend.DTOs.Auth
     public class LoginResponseDto
     {
         public string Token { get; set; } = string.Empty;
+        public string? RefreshToken { get; set; }
+        public DateTime? AccessTokenExpiresAt { get; set; }
         public UserResponseDto User { get; set; } = null!;
         public string Message { get; set; } = string.Empty;
+    }
+
+    public class AuthClientContext
+    {
+        public string? IpAddress { get; set; }
+        public string? DeviceInfo { get; set; }
+    }
+
+    public class RefreshTokenRequestDto
+    {
+        public string? RefreshToken { get; set; }
+    }
+
+    public class UserSessionDto
+    {
+        public int Id { get; set; }
+        public string FamilyId { get; set; } = string.Empty;
+        public string? DeviceInfo { get; set; }
+        public string? CreatedByIp { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+        public DateTime ExpiresAtUtc { get; set; }
+        public bool IsCurrentSession { get; set; }
     }
 
     public class CurrentUserResponseDto

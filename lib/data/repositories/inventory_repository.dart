@@ -26,10 +26,17 @@ class InventoryRepository {
   }
 
   /// Tạo Phiếu Nhập / Xuất Kho đầy đủ (hỗ trợ nhiều mặt hàng)
-  Future<InventoryVoucherModel> createVoucher(Map<String, dynamic> payload) async {
+  Future<InventoryVoucherModel> createVoucher(
+    Map<String, dynamic> payload, {
+    String? idempotencyKey,
+  }) async {
+    final key = idempotencyKey ?? http.generateIdempotencyKey();
     final response = await http.post(
       Uri.parse(vouchersUrl),
-      headers: {'Content-Type': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
       body: jsonEncode(payload),
     );
 

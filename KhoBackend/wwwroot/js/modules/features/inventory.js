@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { api } from '../core/api.js';
+import { api, createIdempotencyKey } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
@@ -639,8 +639,11 @@ export function setupInventoryEvents() {
       items
     };
 
+    const idempotencyKey = createIdempotencyKey();
     try {
-      const created = await api('/api/InventoryVouchers', 'POST', data);
+      const created = await api('/api/InventoryVouchers', 'POST', data, {
+        'Idempotency-Key': idempotencyKey
+      });
       showToast(`Lập phiếu kho (${created.voucherNumber}) thành công! Tồn kho đã được cập nhật.`, 'success');
       closeModal('modal-transaction');
       await loadTransactions(true);

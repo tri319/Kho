@@ -1,4 +1,5 @@
 using KhoBackend.DTOs.Orders;
+using KhoBackend.Filters;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -38,6 +39,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [IdempotentEndpoint]
         public async Task<IActionResult> PostOrder(CreateOrderDto request)
         {
             var result = await _orderService.CreateOrderAsync(request, GetActorEmail(), GetActorName(), GetCurrentUserId());
@@ -58,6 +60,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost("{id}/payments")]
+        [IdempotentEndpoint]
         public async Task<IActionResult> AddOrderPayment(int id, [FromBody] CreateOrderPaymentDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();

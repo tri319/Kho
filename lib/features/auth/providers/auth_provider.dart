@@ -190,6 +190,10 @@ class AuthNotifier extends Notifier<AuthState> {
 
       final prefs = await SharedPreferences.getInstance();
       await SecureTokenStorage.saveToken(token);
+      final refreshToken = data['refreshToken'] as String?;
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await SecureTokenStorage.saveRefreshToken(refreshToken);
+      }
       await prefs.setString(_userKey, jsonEncode(user));
 
       final bioSupported = await BiometricService.isAvailable();
@@ -232,6 +236,10 @@ class AuthNotifier extends Notifier<AuthState> {
 
       final prefs = await SharedPreferences.getInstance();
       await SecureTokenStorage.saveToken(token);
+      final refreshToken = data['refreshToken'] as String?;
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await SecureTokenStorage.saveRefreshToken(refreshToken);
+      }
       await prefs.setString(_userKey, jsonEncode(user));
 
       state = state.copyWith(
@@ -273,6 +281,10 @@ class AuthNotifier extends Notifier<AuthState> {
 
       final prefs = await SharedPreferences.getInstance();
       await SecureTokenStorage.saveToken(token);
+      final refreshToken = data['refreshToken'] as String?;
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await SecureTokenStorage.saveRefreshToken(refreshToken);
+      }
       await prefs.setString(_userKey, jsonEncode(user));
 
       final bioSupported = await BiometricService.isAvailable();
@@ -446,11 +458,16 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> logout({bool forgetBiometric = false}) async {
     try {
+      final refreshToken = await SecureTokenStorage.getRefreshToken();
+      await ref.read(authRepositoryProvider).logout(refreshToken: refreshToken);
+    } catch (_) {}
+
+    try {
       await _googleSignIn.signOut();
     } catch (_) {}
 
     final prefs = await SharedPreferences.getInstance();
-    await SecureTokenStorage.deleteToken();
+    await SecureTokenStorage.clearTokens();
     await prefs.remove(_userKey);
 
     if (forgetBiometric) {

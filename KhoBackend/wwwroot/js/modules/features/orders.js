@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { api } from '../core/api.js';
+import { api, createIdempotencyKey } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, getProductImageUrl, downloadCsvFile, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
@@ -674,12 +674,15 @@ export async function submitNewOrderPayment(orderId) {
   }
 
   if (btn) btn.disabled = true;
+  const idempotencyKey = createIdempotencyKey();
   try {
     await api(`/api/Orders/${orderId}/payments`, 'POST', {
       amount,
       paymentMethod,
       referenceCode: referenceCode || null,
       note: note || null
+    }, {
+      'Idempotency-Key': idempotencyKey
     });
     showToast('Đã ghi nhận phiếu thu tiền vào sổ cái!', 'success');
     await viewOrderDetail(orderId);
@@ -904,8 +907,11 @@ export function setupOrderEvents() {
       orderItems
     };
 
+    const idempotencyKey = createIdempotencyKey();
     try {
-      const created = await api('/api/Orders', 'POST', payload);
+      const created = await api('/api/Orders', 'POST', payload, {
+        'Idempotency-Key': idempotencyKey
+      });
       showToast(`Tạo đơn hàng #${created.id} thành công!`, 'success');
       closeModal('modal-order');
       loadOrders(true);

@@ -127,4 +127,20 @@ class AuthRepository {
     }
     throw Exception(data['message'] ?? 'Đổi mật khẩu thất bại.');
   }
+
+  Future<void> logout({String? refreshToken}) async {
+    try {
+      await http.post(
+        Uri.parse(ApiConstants.logoutUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          if (refreshToken != null && refreshToken.isNotEmpty)
+            'refreshToken': refreshToken,
+        }),
+        timeout: const Duration(seconds: 3),
+      );
+    } catch (_) {
+      // Best-effort revocation on logout
+    }
+  }
 }

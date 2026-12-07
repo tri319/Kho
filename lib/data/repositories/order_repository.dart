@@ -8,13 +8,21 @@ class OrderRepository {
   static const String baseUrl = '${ApiConstants.baseUrl}/Orders';
 
   /// Tạo đơn hàng (Backend tự động kiểm tra tồn kho, trừ tồn kho, ghi nhận phiếu xuất kho và cập nhật khách hàng)
-  Future<int> insertOrder(OrderModel order, List<OrderItemModel> items) async {
+  Future<int> insertOrder(
+    OrderModel order,
+    List<OrderItemModel> items, {
+    String? idempotencyKey,
+  }) async {
     final orderMap = order.toMap();
     orderMap['orderItems'] = items.map((i) => i.toMap()).toList();
+    final key = idempotencyKey ?? http.generateIdempotencyKey();
 
     final response = await http.post(
       Uri.parse(baseUrl),
-      headers: {'Content-Type': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
       body: jsonEncode(orderMap),
     );
 
@@ -140,6 +148,7 @@ class OrderRepository {
     required String paymentMethod,
     String? referenceCode,
     String? note,
+    String? idempotencyKey,
   }) async {
     final payload = <String, dynamic>{
       'amount': amount,
@@ -148,10 +157,14 @@ class OrderRepository {
         'referenceCode': referenceCode.trim(),
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
     };
+    final key = idempotencyKey ?? http.generateIdempotencyKey();
 
     final response = await http.post(
       Uri.parse('$baseUrl/$orderId/payments'),
-      headers: {'Content-Type': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
       body: jsonEncode(payload),
     );
 

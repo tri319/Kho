@@ -1,4 +1,5 @@
 using KhoBackend.DTOs.Inventory;
+using KhoBackend.Filters;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -51,6 +52,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [IdempotentEndpoint]
         public async Task<IActionResult> CreateVoucher([FromBody] CreateVoucherRequestDto request)
         {
             var result = await _inventoryService.CreateVoucherAsync(request, GetActorName());

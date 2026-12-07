@@ -21,6 +21,8 @@ class ApiConstants {
   static const String loginUrl = '$baseUrl/Auth/Login';
   static const String registerUrl = '$baseUrl/Auth/Register';
   static const String googleLoginUrl = '$baseUrl/Auth/GoogleLogin';
+  static const String refreshUrl = '$baseUrl/Auth/refresh';
+  static const String logoutUrl = '$baseUrl/Auth/Logout';
   static const String currentUserUrl = '$baseUrl/Auth/Me';
   static const String profileUrl = '$baseUrl/Auth/Profile';
   static const String changePasswordUrl = '$baseUrl/Auth/Password';

@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -59,6 +60,19 @@ namespace KhoBackend
             });
 
             builder.Services.AddMemoryCache();
+            var redisConn = builder.Configuration.GetConnectionString("Redis");
+            if (!string.IsNullOrWhiteSpace(redisConn))
+            {
+                builder.Services.AddStackExchangeRedisCache(options =>
+                {
+                    options.Configuration = redisConn;
+                    options.InstanceName = "KhoXR:";
+                });
+            }
+            else
+            {
+                builder.Services.AddDistributedMemoryCache();
+            }
 
             builder.Services.Configure<ForwardedHeadersOptions>(options =>
             {
@@ -173,29 +187,16 @@ namespace KhoBackend
                             return;
                         }
 
-                        var cache = context.HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
+                        var distributedCache = context.HttpContext.RequestServices.GetService<IDistributedCache>();
+                        var memoryCache = context.HttpContext.RequestServices.GetService<IMemoryCache>();
                         var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                        var cacheKey = UserAuthCacheHelper.GetCacheKey(userId);
 
-                        var authState = await cache.GetOrCreateAsync(cacheKey, async entry =>
-                        {
-                            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60);
-                            var row = await db.Users
-                                .AsNoTracking()
-                                .Where(u => u.Id == userId)
-                                .Select(u => new { u.IsActive, u.Role, u.TokenVersion })
-                                .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
-
-                            return row == null
-                                ? new CachedUserAuthState { Exists = false, IsActive = false }
-                                : new CachedUserAuthState
-                                {
-                                    Exists = true,
-                                    IsActive = row.IsActive,
-                                    Role = row.Role,
-                                    TokenVersion = row.TokenVersion
-                                };
-                        });
+                        var authState = await UserAuthCacheHelper.GetOrCreateUserAuthStateAsync(
+                            distributedCache,
+                            memoryCache,
+                            db,
+                            userId,
+                            context.HttpContext.RequestAborted);
 
                         if (authState == null || !authState.Exists || !authState.IsActive)
                         {
@@ -366,8 +367,15 @@ namespace KhoBackend
                 try
                 {
                     var context = services.GetRequiredService<AppDbContext>();
+                    var logger = services.GetRequiredService<ILogger<Program>>();
+                    var connStr = builder.Configuration.GetConnectionString("DefaultConnection");
                     bool forceSeed = args.Contains("--reseed") || args.Contains("--seed");
-                    await DbInitializer.InitializeAsync(context, app.Environment, builder.Configuration, forceSeed);
+
+                    await MigrationLockHelper.ExecuteWithMigrationLockAsync(
+                        connStr,
+                        logger,
+                        () => DbInitializer.InitializeAsync(context, app.Environment, builder.Configuration, forceSeed));
+
                     if (args.Contains("--seed-only"))
                     {
                         Console.WriteLine("Database re-seeded successfully!");
