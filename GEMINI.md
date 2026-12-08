@@ -32,7 +32,11 @@ Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ 
   - `UseForwardedHeaders()` sử dụng `Networking:TrustedProxies`/`TrustedNetworks` với `ForwardLimit = 1` trước `UseRateLimiter()`; chính sách `"ai_quota"` bảo vệ `ChatController`.
   - Xử lý ngoại lệ tập trung qua `AppException` + Global Exception Handler ẩn stack trace ở Production (chỉ trả `correlationId`), và `FileUploadService` xác thực Magic Bytes ảnh + giới hạn 5MB + tên `Guid`.
   - Phân quyền RBAC gồm 5 vai trò (`Admin`, `Manager`, `WarehouseStaff`, `SalesStaff`, `Employee`): `ReportsController` & Copilot `reports` yêu cầu `Admin`/`Manager`; `UsersController` & Copilot `security_audit` chỉ `Admin`; dữ liệu gửi AI ngoài được che PII qua `PiiMasker` (`AiSecurity:AnonymizePiiBeforeExternalCall`).
-  - Truy vấn SQL Server không sử dụng `.ToLower()`/`.ToUpper()` trong EF LINQ; khởi động DB fail-fast; `/health/ready` kiểm tra pending migrations và bảng `Users`; `Database:EnableRuntimeSchemaPatch` mặc định `false` và không tự ý sửa dữ liệu nghiệp vụ ngầm.
+  - Truy vấn SQL Server không sử dụng `.ToLower()`/`.ToUpper()` trong EF LINQ; khởi động DB fail-fast; `/health/ready` kiểm tra pending migrations và bảng `Users`; EF Core `Database.MigrateAsync()` (bọc `sp_getapplock`) là nguồn chân lý duy nhất quản trị schema (đã loại bỏ `SchemaUpgradeHelper` / runtime patch).
+  - Toàn bộ luồng AI Chat và AI Copilot bắt buộc đi qua cổng duy nhất `ILlmGatewayService` (`LlmGatewayService`: Exponential Backoff Retry cho `429`/`502`/`503`/`504`, che PII trước khi rời backend, kiểm soát ngân sách `AiSecurity:DailyTokenBudget`, và ghi nhận `khoxr_ai_tokens_total` / `khoxr_ai_estimated_cost_usd`).
+  - Cấu hình `KhoBackend/Program.cs` phân tách theo nhóm Extension Methods trong `KhoBackend/Extensions/`.
+  - Giao diện Web `KhoBackend/wwwroot/` giữ kiến trúc Native ES Modules (shell `index.html` < 12 KB + `wwwroot/views/*.html` nạp qua `view_loader.js`, `orders`/`products`/`inventory` chia nhỏ sub-modules) với mọi file `.html`/`.js`/`.css` trả `Cache-Control: no-cache, must-revalidate` và kiểm định bởi `web-tests/*.test.mjs`.
+  - Flutter `lib/core/services/pdf_invoice_service.dart` giữ vai trò Facade tương thích ngược (< 80 dòng), điều phối sang `lib/core/services/pdf/` (`PdfDocumentTheme`, `OrderInvoicePdfBuilder`, `InventoryVoucherPdfBuilder`, `ReportPdfBuilder`).
   - `AiApiConfig.ApiKey` mã hóa qua `IDataProtectionProvider` (`AiApiKeyProtector`, tiền tố `DP1:`) tại `DataProtection:KeysDirectory`.
   - Các API `GET` không phân trang cũ giới hạn trần qua `Pagination:MaxUnpagedItems` (mặc định 1000); bật `ResponseCompression` (Brotli/Gzip), tái kiểm cache `.html`/`.js`/`.css` (`no-cache, must-revalidate`) và rolling daily log (`logs/khoxr-*.log`).
 - **Kiến trúc Enterprise High-Concurrency & Observability**:
@@ -44,4 +48,5 @@ Tài liệu này quy định các nguyên tắc bắt buộc phải tuân thủ 
 
 ## 4. QUY TRÌNH TỰ NGHIỆM THU
 - Sau mỗi giai đoạn chỉnh sửa Backend, bắt buộc chạy `dotnet build KhoBackend/KhoBackend.csproj` và sửa đến khi **0 Error**.
+- Sau mỗi giai đoạn chỉnh sửa Web Admin, bắt buộc chạy `node --test web-tests/*.test.mjs` và đảm bảo PASS 100%.
 - Sau mỗi giai đoạn chỉnh sửa Flutter, bắt buộc chạy `flutter analyze` và sửa đến khi không còn lỗi biên dịch.

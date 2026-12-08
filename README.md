@@ -167,7 +167,12 @@ flutter run
 - **Distributed Cache (`IDistributedCache`) & Migration Lock (`sp_getapplock`)**: Hỗ trợ chuyển `Cache:Provider` sang `"Redis"` khi chạy đa container và tuần tự hóa `Database.MigrateAsync()` giữa nhiều node bằng SQL Server `sp_getapplock`.
 - **Hoàn trả hàng từng phần (`OrderReturns`) & Quản lý Lô/Hạn sử dụng (`ProductBatches` FEFO)**: Hoàn trả từng phần tự động kết chuyển giảm trừ đơn / hoàn tiền âm vào sổ cái `OrderPayments`; xuất kho tự động trừ các lô còn hạn sớm nhất (FEFO).
 - **Trừu tượng hóa Lưu trữ Ảnh (`IFileStorageProvider`) & Chống Pixel Bomb**: Cấu hình `Storage:Provider = "Local" | "S3"` (AWS S3 / Cloudflare R2 / MinIO qua chữ ký AWS SigV4 chuẩn); tự động chặn ảnh vượt `8000x8000 px` / `25 MP` và giới hạn tốc độ `"upload_quota"`.
-- **Phân trang Tốc độ cao (Keyset Cursor Pagination)**: Hỗ trợ `AfterId` & `CursorDate` (`NextCursorId` / `NextCursorDate`) cho `/api/Products/paged` và `/api/Orders/paged` bên cạnh `Page`/`PageSize` truyền thống.
+- **Quản trị CSDL (EF Core Migrations Single Source of Truth)**: Mọi bảng, chỉ mục và ràng buộc `CHECK` được quản lý duy nhất qua `AppDbContext` + EF Core Migrations (đã loại bỏ hoàn toàn runtime schema patch); khởi động ứng dụng bọc khóa phân tán `sp_getapplock`.
+- **Cổng AI Hợp nhất (`LlmGatewayService`)**: Mọi luồng AI Chat và AI Copilot đều đi qua một cổng duy nhất tích hợp Retry có kiểm soát (`429`/`502`/`503`/`504` theo Exponential Backoff + `Retry-After`), che PII bắt buộc (`PiiMasker`), đo token/chi phí (`khoxr_ai_tokens_total`, `khoxr_ai_estimated_cost_usd`) và tự động chuyển fallback định lượng khi vượt `AiSecurity:DailyTokenBudget`.
+- **Cấu trúc Pipeline Mô-đun (`KhoBackend/Extensions/`)**: `Program.cs` tinh gọn (< 40 dòng), phân tách rõ `PersistenceServiceExtensions`, `SecurityAndAuthExtensions`, `ApplicationServicesExtensions`, `ObservabilityAndWebExtensions` và `DatabaseStartupExtensions`.
+- **Web Admin Native ES Modules (`KhoBackend/wwwroot/`)**: `index.html` gọn nhẹ (< 12 KB) nạp song song 12 HTML View Partials (`wwwroot/views/`) qua `view_loader.js`; các phân hệ lớn (`orders`, `products`, `inventory`) được chia nhỏ theo sub-module; kiểm thử tự động bằng `node --test web-tests/*.test.mjs`.
+- **Flutter PDF Builders (`lib/core/services/pdf/`)**: Tách gọn `pdf_invoice_service.dart` thành facade mỏng điều phối `PdfDocumentTheme`, `OrderInvoicePdfBuilder`, `InventoryVoucherPdfBuilder` và `ReportPdfBuilder`, kèm bộ unit test sinh PDF thực tế.
+- **OpenTelemetry, Prometheus `/metrics` & Keyset Seek**: Thu thập metrics thời gian thực qua `KhoTelemetry`, bảo vệ `/metrics` bằng Role `Admin` hoặc `X-Metrics-Key`, hỗ trợ Keyset Cursor Pagination (`AfterId`/`CursorDate`) cho `/api/Products/paged` và `/api/Orders/paged`.
 
 ### 2. Sao lưu & Xác minh SQL Server Tự động
 - **Windows Server / Task Scheduler**:
@@ -198,6 +203,11 @@ Bộ test tự động tạo database tạm `KhoDb_Test_<Guid>`, chạy toàn b�
 ```bash
 dotnet build KhoBackend/KhoBackend.sln
 dotnet test KhoBackend/KhoBackend.sln
+```
+
+### Web Admin (DOM Integrity, Security & Flow Tests)
+```bash
+node --test web-tests/*.test.mjs
 ```
 
 ### Kiểm thử Chịu tải (Load & Concurrency Stress Test với k6)
