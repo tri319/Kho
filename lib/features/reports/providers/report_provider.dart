@@ -28,25 +28,29 @@ class EmailReportConfigState {
   final EmailReportConfigModel? config;
   final List<EmailReportLogModel> logs;
   final bool isLoading;
-  final bool isSaving;
-  final bool isSending;
+  final bool isSubmitting;
+  final String? submittingAction; // 'save' | 'send'
   final String? errorMessage;
 
   const EmailReportConfigState({
     this.config,
     this.logs = const [],
     this.isLoading = false,
-    this.isSaving = false,
-    this.isSending = false,
+    this.isSubmitting = false,
+    this.submittingAction,
     this.errorMessage,
   });
+
+  bool get isSaving => isSubmitting && submittingAction == 'save';
+  bool get isSending => isSubmitting && submittingAction == 'send';
 
   EmailReportConfigState copyWith({
     EmailReportConfigModel? config,
     List<EmailReportLogModel>? logs,
     bool? isLoading,
-    bool? isSaving,
-    bool? isSending,
+    bool? isSubmitting,
+    String? submittingAction,
+    bool clearSubmittingAction = false,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -54,8 +58,10 @@ class EmailReportConfigState {
       config: config ?? this.config,
       logs: logs ?? this.logs,
       isLoading: isLoading ?? this.isLoading,
-      isSaving: isSaving ?? this.isSaving,
-      isSending: isSending ?? this.isSending,
+      isSubmitting: isSubmitting ?? this.isSubmitting,
+      submittingAction: clearSubmittingAction
+          ? null
+          : (submittingAction ?? this.submittingAction),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -67,7 +73,47 @@ class EmailReportNotifier extends Notifier<EmailReportConfigState> {
     return const EmailReportConfigState();
   }
 
-  Future<void> load({bool silent = false}) async {
+  void clearError() {
+    state = state.copyWith(clearError: true);
+  }
+
+  Future<EmailReportConfigModel?> getConfig({bool silent = false}) async {
+    if (!silent) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    }
+    try {
+      final repo = ref.read(reportRepositoryProvider);
+      final cfg = await repo.getEmailReportConfig();
+      state = state.copyWith(
+        config: cfg,
+        isLoading: false,
+        clearError: true,
+      );
+      return cfg;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return null;
+    }
+  }
+
+  Future<List<EmailReportLogModel>> getLogs({int limit = 5}) async {
+    try {
+      final repo = ref.read(reportRepositoryProvider);
+      final logs = await repo.getEmailReportLogs(limit: limit);
+      state = state.copyWith(logs: logs);
+      return logs;
+    } catch (e) {
+      state = state.copyWith(
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return state.logs;
+    }
+  }
+
+  Future<void> load({bool silent = false, int logLimit = 5}) async {
     if (!silent) {
       state = state.copyWith(isLoading: true, clearError: true);
     }
@@ -75,7 +121,7 @@ class EmailReportNotifier extends Notifier<EmailReportConfigState> {
       final repo = ref.read(reportRepositoryProvider);
       final results = await Future.wait([
         repo.getEmailReportConfig(),
-        repo.getEmailReportLogs(limit: 10),
+        repo.getEmailReportLogs(limit: logLimit),
       ]);
       state = state.copyWith(
         config: results[0] as EmailReportConfigModel,
@@ -91,34 +137,57 @@ class EmailReportNotifier extends Notifier<EmailReportConfigState> {
     }
   }
 
-  Future<EmailReportConfigModel> saveConfig(Map<String, dynamic> payload) async {
-    state = state.copyWith(isSaving: true, clearError: true);
+  Future<EmailReportConfigModel> updateConfig(Map<String, dynamic> payload) async {
+    state = state.copyWith(
+      isSubmitting: true,
+      submittingAction: 'save',
+      clearError: true,
+    );
     try {
       final repo = ref.read(reportRepositoryProvider);
       final updated = await repo.updateEmailReportConfig(payload);
-      state = state.copyWith(config: updated, isSaving: false);
+      state = state.copyWith(
+        config: updated,
+        isSubmitting: false,
+        clearSubmittingAction: true,
+      );
       return updated;
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
-      state = state.copyWith(isSaving: false, errorMessage: msg);
+      state = state.copyWith(
+        isSubmitting: false,
+        clearSubmittingAction: true,
+        errorMessage: msg,
+      );
       rethrow;
     }
   }
 
   Future<SendEmailReportNowResultModel> sendNow({String? overrideRecipientEmails}) async {
-    state = state.copyWith(isSending: true, clearError: true);
+    state = state.copyWith(
+      isSubmitting: true,
+      submittingAction: 'send',
+      clearError: true,
+    );
     try {
       final repo = ref.read(reportRepositoryProvider);
       final result = await repo.sendEmailReportNow(
         overrideRecipientEmails: overrideRecipientEmails,
       );
       await load(silent: true);
-      state = state.copyWith(isSending: false);
+      state = state.copyWith(
+        isSubmitting: false,
+        clearSubmittingAction: true,
+      );
       return result;
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
       await load(silent: true);
-      state = state.copyWith(isSending: false, errorMessage: msg);
+      state = state.copyWith(
+        isSubmitting: false,
+        clearSubmittingAction: true,
+        errorMessage: msg,
+      );
       rethrow;
     }
   }

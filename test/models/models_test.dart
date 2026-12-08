@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kho/core/constants/api_constants.dart';
+import 'package:kho/data/models/email_report_model.dart';
 import 'package:kho/data/models/inventory_voucher_model.dart';
 import 'package:kho/data/models/order_model.dart';
 import 'package:kho/data/models/product_model.dart';
@@ -341,6 +342,78 @@ void main() {
       expect(report.grossProfit, 2200000.0);
       expect(report.lowStockProducts, isEmpty);
       expect(report.dailyRevenueLast7Days, isEmpty);
+    });
+  });
+
+  group('EmailReportModel JSON parsing', () {
+    test('EmailReportConfigModel.fromMap parses schedule, security flags and formattedTime', () {
+      final cfg = EmailReportConfigModel.fromMap({
+        'id': 3,
+        'isEnabled': true,
+        'smtpHost': 'smtp.gmail.com',
+        'smtpPort': 587,
+        'useSsl': true,
+        'senderEmail': 'bot@gmail.com',
+        'senderName': 'KhoXR Auto',
+        'hasAppPassword': true,
+        'recipientEmails': 'ceo@kho.vn, ops@kho.vn',
+        'scheduleFrequency': 'Weekly',
+        'sendHourLocal': 8,
+        'sendMinuteLocal': 5,
+        'timeZoneId': 'Asia/Ho_Chi_Minh',
+        'includeAiExecutiveSummary': true,
+        'lastSentDateLocal': '2026-12-08',
+        'lastSentAtUtc': '2026-12-08T01:05:00Z',
+        'lastRunStatus': 'Success',
+        'lastRunMessage': 'Đã gửi thành công tới 2 người nhận.',
+        'updatedAtUtc': '2026-12-08T01:05:00Z',
+        'canEditSmtpCredentials': false,
+      });
+
+      expect(cfg.id, 3);
+      expect(cfg.isEnabled, isTrue);
+      expect(cfg.hasAppPassword, isTrue);
+      expect(cfg.canEditSmtpCredentials, isFalse);
+      expect(cfg.scheduleFrequency, 'Weekly');
+      expect(cfg.formattedTime, '08:05');
+      expect(cfg.lastRunStatus, 'Success');
+      expect(cfg.lastSentAtUtc, isNotNull);
+    });
+
+    test('EmailReportLogModel and SendEmailReportNowResultModel parse cleanly', () {
+      final log = EmailReportLogModel.fromMap({
+        'id': 21,
+        'triggerType': 'Scheduled',
+        'recipients': 'ceo@kho.vn',
+        'subject': '[KhoXR] Báo cáo Ngày 08/12/2026',
+        'usedAiSummary': true,
+        'isSuccess': false,
+        'errorSummary': 'Xác thực SMTP thất bại.',
+        'createdAtUtc': '2026-12-08T14:00:00Z',
+      });
+
+      expect(log.id, 21);
+      expect(log.triggerType, 'Scheduled');
+      expect(log.usedAiSummary, isTrue);
+      expect(log.isSuccess, isFalse);
+      expect(log.errorSummary, 'Xác thực SMTP thất bại.');
+      expect(log.createdAtUtc, isNotNull);
+
+      final sendRes = SendEmailReportNowResultModel.fromMap({
+        'success': true,
+        'message': 'Đã gửi thành công',
+        'subject': '[KhoXR] Test',
+        'recipients': 'ceo@kho.vn',
+        'usedAiSummary': true,
+        'modelUsed': 'gemini-3.5-flash',
+        'sentAtUtc': '2026-12-08T14:05:00Z',
+        'logId': 22,
+      });
+
+      expect(sendRes.success, isTrue);
+      expect(sendRes.modelUsed, 'gemini-3.5-flash');
+      expect(sendRes.logId, 22);
+      expect(sendRes.sentAtUtc, isNotNull);
     });
   });
 }

@@ -136,29 +136,63 @@ IF APPLOCK_MODE('public', @resource, 'Session') <> 'NoLock'
 
         private static async Task<SqlConnection> OpenLockConnectionAsync(string connectionString, CancellationToken ct)
         {
-            var primaryConn = new SqlConnection(connectionString);
-            try
+            var baseBuilder = new SqlConnectionStringBuilder(connectionString)
             {
-                await primaryConn.OpenAsync(ct);
-                return primaryConn;
-            }
-            catch (SqlException ex) when (ex.Number == 4060)
+                Pooling = false
+            };
+
+            for (int attempt = 1; attempt <= 3; attempt++)
             {
-                // Target database does not exist yet on first initialization; acquire server-level lock on master
-                await primaryConn.DisposeAsync();
-                var builder = new SqlConnectionStringBuilder(connectionString)
+                var primaryConn = new SqlConnection(baseBuilder.ConnectionString);
+                try
                 {
-                    InitialCatalog = "master"
-                };
-                var masterConn = new SqlConnection(builder.ConnectionString);
-                await masterConn.OpenAsync(ct);
-                return masterConn;
+                    await primaryConn.OpenAsync(ct);
+                    return primaryConn;
+                }
+                catch (SqlException ex) when (ex.Number == 4060)
+                {
+                    // Target database does not exist yet on first initialization; acquire server-level lock on master
+                    await primaryConn.DisposeAsync();
+                    var masterBuilder = new SqlConnectionStringBuilder(baseBuilder.ConnectionString)
+                    {
+                        InitialCatalog = "master",
+                        Pooling = false
+                    };
+                    var masterConn = new SqlConnection(masterBuilder.ConnectionString);
+                    try
+                    {
+                        await masterConn.OpenAsync(ct);
+                        return masterConn;
+                    }
+                    catch (SqlException masterEx) when (attempt < 3 && IsTransientPipeOrLoginError(masterEx))
+                    {
+                        await masterConn.DisposeAsync();
+                        await Task.Delay(150 * attempt, ct);
+                    }
+                    catch
+                    {
+                        await masterConn.DisposeAsync();
+                        throw;
+                    }
+                }
+                catch (SqlException ex) when (attempt < 3 && IsTransientPipeOrLoginError(ex))
+                {
+                    await primaryConn.DisposeAsync();
+                    await Task.Delay(150 * attempt, ct);
+                }
+                catch
+                {
+                    await primaryConn.DisposeAsync();
+                    throw;
+                }
             }
-            catch
-            {
-                await primaryConn.DisposeAsync();
-                throw;
-            }
+
+            var finalConn = new SqlConnection(baseBuilder.ConnectionString);
+            await finalConn.OpenAsync(ct);
+            return finalConn;
         }
+
+        private static bool IsTransientPipeOrLoginError(SqlException ex)
+            => ex.Number is 233 or 64 or 10053 or 10054 or 10060 or -2;
     }
 }

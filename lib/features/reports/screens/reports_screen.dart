@@ -8,7 +8,7 @@ import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/report_provider.dart';
-import '../widgets/email_report_settings_sheet.dart';
+import '../widgets/email_report_config_sheet.dart';
 import '../widgets/report_charts_view.dart';
 import '../widgets/report_summary_cards.dart';
 import '../widgets/top_products_ranking_list.dart';
@@ -29,10 +29,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final role =
-          (ref.read(authProvider).user?['role'] ?? '').toString().toLowerCase();
-      if (role == 'admin' || role == 'manager') {
-        ref.read(emailReportProvider.notifier).load(silent: true);
+      if (ref.read(authProvider).canManageEmailReports) {
+        ref.read(emailReportProvider.notifier).load(silent: true, logLimit: 5);
       }
     });
   }
@@ -97,7 +95,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             : 'Đang tạm tắt • Nhấn để cấu hình hoặc gửi ngay';
 
     return GlassCard(
-      onTap: () => showEmailReportSettingsSheet(context),
+      onTap: () => showEmailReportConfigSheet(context),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Row(
         children: [
@@ -125,7 +123,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   children: [
                     const Flexible(
                       child: Text(
-                        'Báo cáo Email tự động',
+                        'Báo cáo Email tự động (AI + Gmail)',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -184,7 +182,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
-            onPressed: () => showEmailReportSettingsSheet(context),
+            onPressed: () => showEmailReportConfigSheet(context),
             child: const Text(
               'Cấu hình',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
@@ -199,8 +197,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget build(BuildContext context) {
     final reportAsync = ref.watch(reportProvider);
     final authState = ref.watch(authProvider);
-    final role = (authState.user?['role'] ?? '').toString().toLowerCase();
-    final canManageEmailReports = role == 'admin' || role == 'manager';
+    final canManageEmailReports = authState.canManageEmailReports;
     final df = DateFormat('dd/MM');
 
     return Scaffold(

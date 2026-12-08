@@ -65,6 +65,8 @@ class AuthState {
   }
 
   bool get isAdmin => (user?['role'] ?? '').toString().toLowerCase() == 'admin';
+  bool get isManager => (user?['role'] ?? '').toString().toLowerCase() == 'manager';
+  bool get canManageEmailReports => isAdmin || isManager;
   bool get isEmployee => !isAdmin;
   bool get hasPassword => user?['hasPassword'] != false;
 }

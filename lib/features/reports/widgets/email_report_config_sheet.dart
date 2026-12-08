@@ -4,27 +4,28 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/email_report_model.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/report_provider.dart';
 
-Future<void> showEmailReportSettingsSheet(BuildContext context) {
+Future<void> showEmailReportConfigSheet(BuildContext context) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => const EmailReportSettingsSheet(),
+    builder: (_) => const EmailReportConfigSheet(),
   );
 }
 
-class EmailReportSettingsSheet extends ConsumerStatefulWidget {
-  const EmailReportSettingsSheet({super.key});
+class EmailReportConfigSheet extends ConsumerStatefulWidget {
+  const EmailReportConfigSheet({super.key});
 
   @override
-  ConsumerState<EmailReportSettingsSheet> createState() =>
-      _EmailReportSettingsSheetState();
+  ConsumerState<EmailReportConfigSheet> createState() =>
+      _EmailReportConfigSheetState();
 }
 
-class _EmailReportSettingsSheetState
-    extends ConsumerState<EmailReportSettingsSheet> {
+class _EmailReportConfigSheetState
+    extends ConsumerState<EmailReportConfigSheet> {
   final _senderEmailController = TextEditingController();
   final _senderNameController = TextEditingController();
   final _appPasswordController = TextEditingController();
@@ -41,7 +42,7 @@ class _EmailReportSettingsSheetState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(emailReportProvider.notifier).load();
+      ref.read(emailReportProvider.notifier).load(logLimit: 5);
     });
   }
 
@@ -82,8 +83,14 @@ class _EmailReportSettingsSheetState
     }
   }
 
+  bool _canEditSmtpCredentials(EmailReportConfigModel? cfg) {
+    final authState = ref.read(authProvider);
+    final isManagerOnly = authState.user != null && !authState.isAdmin;
+    return (cfg?.canEditSmtpCredentials ?? true) && !isManagerOnly;
+  }
+
   Map<String, dynamic> _buildPayload(EmailReportConfigModel? cfg) {
-    final canEditSmtp = cfg?.canEditSmtpCredentials ?? true;
+    final canEditSmtp = _canEditSmtpCredentials(cfg);
     final payload = <String, dynamic>{
       'isEnabled': _isEnabled,
       'recipientEmails': _recipientsController.text.trim(),
@@ -112,7 +119,8 @@ class _EmailReportSettingsSheetState
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? AppTheme.error : AppTheme.emerald,
@@ -126,7 +134,7 @@ class _EmailReportSettingsSheetState
     try {
       final updated = await ref
           .read(emailReportProvider.notifier)
-          .saveConfig(_buildPayload(cfg));
+          .updateConfig(_buildPayload(cfg));
       if (mounted) {
         setState(() => _syncFromConfig(updated, force: true));
       }
@@ -142,7 +150,7 @@ class _EmailReportSettingsSheetState
 
   Future<void> _handleSendNow() async {
     final cfg = ref.read(emailReportProvider).config;
-    final canEditSmtp = cfg?.canEditSmtpCredentials ?? true;
+    final canEditSmtp = _canEditSmtpCredentials(cfg);
     final hasTypedPassword = _appPasswordController.text.trim().isNotEmpty;
     final senderChanged =
         _senderEmailController.text.trim() != (cfg?.senderEmail ?? '');
@@ -171,12 +179,14 @@ class _EmailReportSettingsSheetState
   @override
   Widget build(BuildContext context) {
     final emailState = ref.watch(emailReportProvider);
+    final authState = ref.watch(authProvider);
     final cfg = emailState.config;
     if (cfg != null && !_hydratedOnce) {
       _syncFromConfig(cfg);
     }
 
-    final canEditSmtp = cfg?.canEditSmtpCredentials ?? true;
+    final isManagerOnly = authState.user != null && !authState.isAdmin;
+    final canEditSmtp = (cfg?.canEditSmtpCredentials ?? true) && !isManagerOnly;
     final hasAppPass = cfg?.hasAppPassword ?? false;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final timeStr =
@@ -184,20 +194,20 @@ class _EmailReportSettingsSheetState
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.9,
+        maxHeight: MediaQuery.of(context).size.height * 0.92,
       ),
       decoration: const BoxDecoration(
         color: AppTheme.warmCanvas,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottomInset),
+      padding: EdgeInsets.fromLTRB(14, 10, 14, 16 + bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             width: 42,
             height: 4,
-            margin: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
               color: AppTheme.textTertiary.withValues(alpha: 0.4),
               borderRadius: BorderRadius.circular(999),
@@ -225,14 +235,18 @@ class _EmailReportSettingsSheetState
                   children: [
                     Text(
                       'Báo cáo Email tự động (AI + Gmail)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.obsidian,
                       ),
                     ),
                     Text(
-                      'Tổng hợp số liệu & nhận định điều hành AI gửi qua Gmail SMTP',
+                      'Tổng hợp số liệu & nhận định AI gửi qua Gmail SMTP',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11.5,
                         color: AppTheme.textSecondary,
@@ -247,7 +261,7 @@ class _EmailReportSettingsSheetState
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Flexible(
             child: emailState.isLoading && cfg == null
                 ? const Center(
@@ -288,7 +302,7 @@ class _EmailReportSettingsSheetState
                                 activeThumbColor: AppTheme.solarGold,
                                 activeTrackColor: AppTheme.obsidian,
                                 title: const Text(
-                                  'Bật tự động gửi định kỳ',
+                                  'Bật gửi báo cáo tự động',
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
@@ -297,7 +311,7 @@ class _EmailReportSettingsSheetState
                                 ),
                                 subtitle: Text(
                                   _isEnabled
-                                      ? 'Sẽ gửi lúc $timeStr (${_scheduleFrequency == 'Weekly' ? 'Chủ nhật hàng tuần' : 'Hàng ngày'})'
+                                      ? 'Sẽ gửi lúc $timeStr (${_scheduleFrequency == 'Weekly' ? 'Hàng tuần - Chủ nhật' : 'Hàng ngày'})'
                                       : 'Đang tạm tắt lịch gửi tự động',
                                   style: const TextStyle(
                                     fontSize: 11.5,
@@ -318,7 +332,7 @@ class _EmailReportSettingsSheetState
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: const Text(
-                                    'Vai trò Manager: Chỉ Admin được đổi Gmail gửi & App Password. Bạn vẫn có thể sửa danh sách email nhận, giờ gửi và bấm Gửi ngay.',
+                                    'Vai trò Manager: Chỉ Admin được thay đổi Gmail gửi & App Password. Bạn vẫn có thể chỉnh email nhận, giờ gửi và bấm Gửi báo cáo ngay.',
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color: AppTheme.warning,
@@ -326,36 +340,36 @@ class _EmailReportSettingsSheetState
                                     ),
                                   ),
                                 ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 4),
                               TextField(
+                                key: const Key('email_rep_sender_email_field'),
                                 controller: _senderEmailController,
                                 enabled: canEditSmtp,
                                 keyboardType: TextInputType.emailAddress,
                                 decoration: const InputDecoration(
-                                  labelText: 'Gmail gửi báo cáo',
+                                  labelText: 'Gmail gửi',
                                   hintText: 'baocao.khoxr@gmail.com',
                                   prefixIcon: Icon(Icons.alternate_email_rounded),
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              TextField(
-                                controller: _appPasswordController,
-                                enabled: canEditSmtp,
-                                obscureText: true,
-                                decoration: InputDecoration(
-                                  labelText: 'App Password Gmail (16 ký tự)',
-                                  hintText: hasAppPass
-                                      ? 'Đã lưu mã hóa (nhập mới để thay đổi)'
-                                      : 'xxxx xxxx xxxx xxxx',
-                                  prefixIcon: const Icon(Icons.key_rounded),
-                                  suffixIcon: Container(
-                                    margin: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                      horizontal: 8,
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  const Text(
+                                    'App Password 16 ký tự',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textSecondary,
                                     ),
+                                  ),
+                                  Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
-                                      vertical: 4,
+                                      vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
                                       color: hasAppPass
@@ -364,7 +378,9 @@ class _EmailReportSettingsSheetState
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      hasAppPass ? 'Đã mã hóa' : 'Chưa lưu',
+                                      hasAppPass
+                                          ? 'Đã lưu mật khẩu mã hóa'
+                                          : 'Chưa lưu mật khẩu',
                                       style: TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
@@ -374,10 +390,24 @@ class _EmailReportSettingsSheetState
                                       ),
                                     ),
                                   ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                key: const Key('email_rep_app_password_field'),
+                                controller: _appPasswordController,
+                                enabled: canEditSmtp,
+                                obscureText: true,
+                                decoration: InputDecoration(
+                                  hintText: hasAppPass
+                                      ? 'Để trống để giữ mật khẩu cũ'
+                                      : 'xxxx xxxx xxxx xxxx',
+                                  prefixIcon: const Icon(Icons.key_rounded),
                                 ),
                               ),
                               const SizedBox(height: 10),
                               TextField(
+                                key: const Key('email_rep_sender_name_field'),
                                 controller: _senderNameController,
                                 enabled: canEditSmtp,
                                 decoration: const InputDecoration(
@@ -388,50 +418,47 @@ class _EmailReportSettingsSheetState
                               ),
                               const SizedBox(height: 10),
                               TextField(
+                                key: const Key('email_rep_recipients_field'),
                                 controller: _recipientsController,
                                 maxLines: 2,
                                 minLines: 1,
                                 keyboardType: TextInputType.emailAddress,
                                 decoration: const InputDecoration(
-                                  labelText: 'Email nhận (phân cách dấu phẩy)',
+                                  labelText: 'Danh sách Email nhận (cách nhau dấu phẩy)',
                                   hintText: 'giamdoc@congty.vn, quanly@congty.vn',
                                   prefixIcon: Icon(Icons.group_outlined),
                                 ),
                               ),
                               const SizedBox(height: 12),
-                              Row(
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  Expanded(
-                                    child: Wrap(
-                                      spacing: 6,
-                                      children: [
-                                        ChoiceChip(
-                                          label: const Text('Hàng ngày'),
-                                          selected: _scheduleFrequency == 'Daily',
-                                          onSelected: (_) => setState(
-                                            () => _scheduleFrequency = 'Daily',
-                                          ),
-                                        ),
-                                        ChoiceChip(
-                                          label: const Text('Chủ nhật tuần'),
-                                          selected:
-                                              _scheduleFrequency == 'Weekly',
-                                          onSelected: (_) => setState(
-                                            () => _scheduleFrequency = 'Weekly',
-                                          ),
-                                        ),
-                                      ],
+                                  ChoiceChip(
+                                    label: const Text('Hàng ngày'),
+                                    selected: _scheduleFrequency == 'Daily',
+                                    onSelected: (_) => setState(
+                                      () => _scheduleFrequency = 'Daily',
+                                    ),
+                                  ),
+                                  ChoiceChip(
+                                    label: const Text('Hàng tuần'),
+                                    selected: _scheduleFrequency == 'Weekly',
+                                    onSelected: (_) => setState(
+                                      () => _scheduleFrequency = 'Weekly',
                                     ),
                                   ),
                                   OutlinedButton.icon(
                                     onPressed: _pickSendTime,
                                     icon: const Icon(
                                       Icons.schedule_rounded,
-                                      size: 17,
+                                      size: 16,
                                     ),
                                     label: Text(
-                                      timeStr,
+                                      'Giờ gửi $timeStr',
                                       style: const TextStyle(
+                                        fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
@@ -443,7 +470,7 @@ class _EmailReportSettingsSheetState
                                 activeThumbColor: AppTheme.solarGold,
                                 activeTrackColor: AppTheme.obsidian,
                                 title: const Text(
-                                  'Kèm AI phân tích & đề xuất hành động',
+                                  'Kèm AI phân tích & đề xuất',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
@@ -454,83 +481,102 @@ class _EmailReportSettingsSheetState
                                     setState(() => _includeAi = val),
                               ),
                               const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: AppTheme.obsidian,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final isNarrow = constraints.maxWidth < 360;
+                                  final saveButton = ElevatedButton.icon(
+                                    key: const Key('email_rep_save_btn'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppTheme.obsidian,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 12,
                                       ),
-                                      onPressed: emailState.isSaving ||
-                                              emailState.isSending
-                                          ? null
-                                          : () => _handleSave(),
-                                      icon: emailState.isSaving
-                                          ? const SizedBox(
-                                              width: 15,
-                                              height: 15,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: Colors.white,
-                                              ),
-                                            )
-                                          : const Icon(
-                                              Icons.save_rounded,
-                                              size: 17,
-                                            ),
-                                      label: const Text('Lưu cấu hình'),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: AppTheme.solarGold,
-                                        foregroundColor: AppTheme.obsidian,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                      ),
-                                      onPressed: emailState.isSending ||
-                                              emailState.isSaving
-                                          ? null
-                                          : _handleSendNow,
-                                      icon: emailState.isSending
-                                          ? const SizedBox(
-                                              width: 15,
-                                              height: 15,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: AppTheme.obsidian,
-                                              ),
-                                            )
-                                          : const Icon(
-                                              Icons.send_rounded,
-                                              size: 17,
-                                            ),
-                                      label: Text(
-                                        emailState.isSending
-                                            ? 'Đang gửi...'
-                                            : 'Gửi báo cáo ngay',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                        ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    onPressed: emailState.isSubmitting
+                                        ? null
+                                        : () => _handleSave(),
+                                    icon: emailState.isSaving
+                                        ? const SizedBox(
+                                            width: 15,
+                                            height: 15,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.save_rounded,
+                                            size: 16,
+                                          ),
+                                    label: const Text(
+                                      'Lưu cấu hình',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  );
+
+                                  final sendNowButton = ElevatedButton(
+                                    key: const Key('email_rep_send_now_btn'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppTheme.solarGold,
+                                      foregroundColor: AppTheme.obsidian,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    onPressed: emailState.isSubmitting
+                                        ? null
+                                        : _handleSendNow,
+                                    child: emailState.isSending
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppTheme.obsidian,
+                                            ),
+                                          )
+                                        : const FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              '🚀 Gửi báo cáo ngay',
+                                              maxLines: 1,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                  );
+
+                                  if (isNarrow) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        saveButton,
+                                        const SizedBox(height: 8),
+                                        sendNowButton,
+                                      ],
+                                    );
+                                  }
+
+                                  return Row(
+                                    children: [
+                                      Expanded(child: saveButton),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: sendNowButton),
+                                    ],
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -542,6 +588,7 @@ class _EmailReportSettingsSheetState
                             padding: const EdgeInsets.all(12),
                             variant: GlassCardVariant.milky,
                             child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Icon(
                                   cfg.lastRunStatus?.toLowerCase() == 'success'
@@ -555,12 +602,27 @@ class _EmailReportSettingsSheetState
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    cfg.lastRunMessage!,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textPrimary,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (cfg.lastRunStatus != null)
+                                        Text(
+                                          'Trạng thái gần nhất: ${cfg.lastRunStatus}',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.obsidian,
+                                          ),
+                                        ),
+                                      Text(
+                                        cfg.lastRunMessage!,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppTheme.textPrimary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
@@ -569,7 +631,7 @@ class _EmailReportSettingsSheetState
                         ],
                         const SizedBox(height: 12),
                         const Text(
-                          'Lịch sử gửi gần nhất',
+                          'Lịch sử 5 lần gửi gần nhất',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w800,
