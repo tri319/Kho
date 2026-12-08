@@ -14,13 +14,51 @@ namespace KhoBackend.Helpers
             Func<Task> migrationAction,
             CancellationToken cancellationToken = default)
         {
+            await ExecuteWithAppLockCoreAsync(
+                connectionString,
+                DefaultLockResource,
+                DefaultLockTimeoutMs,
+                throwOnLockTimeout: true,
+                logger,
+                migrationAction,
+                cancellationToken);
+        }
+
+        public static Task<bool> TryExecuteWithAppLockAsync(
+            string? connectionString,
+            string lockResource,
+            int lockTimeoutMs,
+            ILogger? logger,
+            Func<Task> action,
+            CancellationToken cancellationToken = default)
+        {
+            return ExecuteWithAppLockCoreAsync(
+                connectionString,
+                lockResource,
+                lockTimeoutMs,
+                throwOnLockTimeout: false,
+                logger,
+                action,
+                cancellationToken);
+        }
+
+        private static async Task<bool> ExecuteWithAppLockCoreAsync(
+            string? connectionString,
+            string lockResource,
+            int lockTimeoutMs,
+            bool throwOnLockTimeout,
+            ILogger? logger,
+            Func<Task> action,
+            CancellationToken cancellationToken)
+        {
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                await migrationAction();
-                return;
+                await action();
+                return true;
             }
 
             SqlConnection? lockConn = null;
+            var acquired = false;
             try
             {
                 lockConn = await OpenLockConnectionAsync(connectionString, cancellationToken);
@@ -28,7 +66,7 @@ namespace KhoBackend.Helpers
                 await using (var acquireCmd = lockConn.CreateCommand())
                 {
                     acquireCmd.CommandType = CommandType.Text;
-                    acquireCmd.CommandTimeout = 90;
+                    acquireCmd.CommandTimeout = Math.Max(30, (lockTimeoutMs / 1000) + 30);
                     acquireCmd.CommandText = @"
 DECLARE @res int;
 EXEC @res = sp_getapplock
@@ -37,24 +75,35 @@ EXEC @res = sp_getapplock
     @LockOwner = 'Session',
     @LockTimeout = @timeoutMs;
 SELECT @res;";
-                    acquireCmd.Parameters.Add(new SqlParameter("@resource", SqlDbType.NVarChar, 255) { Value = DefaultLockResource });
-                    acquireCmd.Parameters.Add(new SqlParameter("@timeoutMs", SqlDbType.Int) { Value = DefaultLockTimeoutMs });
+                    acquireCmd.Parameters.Add(new SqlParameter("@resource", SqlDbType.NVarChar, 255) { Value = lockResource });
+                    acquireCmd.Parameters.Add(new SqlParameter("@timeoutMs", SqlDbType.Int) { Value = lockTimeoutMs });
 
                     var rawResult = await acquireCmd.ExecuteScalarAsync(cancellationToken);
                     var lockResult = rawResult is int i ? i : Convert.ToInt32(rawResult);
                     if (lockResult < 0)
                     {
-                        throw new TimeoutException(
-                            $"Không thể chiếm khóa phân tán SQL Server sp_getapplock ({DefaultLockResource}), mã trả về: {lockResult}.");
+                        if (throwOnLockTimeout)
+                        {
+                            throw new TimeoutException(
+                                $"Không thể chiếm khóa phân tán SQL Server sp_getapplock ({lockResource}), mã trả về: {lockResult}.");
+                        }
+
+                        logger?.LogInformation(
+                            "Skipped execution because SQL Server distributed app lock {Resource} is held by another instance (result={Result}).",
+                            lockResource,
+                            lockResult);
+                        return false;
                     }
 
+                    acquired = true;
                     logger?.LogInformation(
-                        "Acquired SQL Server distributed migration lock {Resource} (result={Result}).",
-                        DefaultLockResource,
+                        "Acquired SQL Server distributed app lock {Resource} (result={Result}).",
+                        lockResource,
                         lockResult);
                 }
 
-                await migrationAction();
+                await action();
+                return true;
             }
             finally
             {
@@ -62,14 +111,14 @@ SELECT @res;";
                 {
                     try
                     {
-                        if (lockConn.State == ConnectionState.Open)
+                        if (acquired && lockConn.State == ConnectionState.Open)
                         {
                             await using var releaseCmd = lockConn.CreateCommand();
                             releaseCmd.CommandType = CommandType.Text;
                             releaseCmd.CommandText = @"
 IF APPLOCK_MODE('public', @resource, 'Session') <> 'NoLock'
     EXEC sp_releaseapplock @Resource = @resource, @LockOwner = 'Session';";
-                            releaseCmd.Parameters.Add(new SqlParameter("@resource", SqlDbType.NVarChar, 255) { Value = DefaultLockResource });
+                            releaseCmd.Parameters.Add(new SqlParameter("@resource", SqlDbType.NVarChar, 255) { Value = lockResource });
                             await releaseCmd.ExecuteNonQueryAsync(CancellationToken.None);
                         }
                     }

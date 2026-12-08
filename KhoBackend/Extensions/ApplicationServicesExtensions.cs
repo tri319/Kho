@@ -1,5 +1,6 @@
 using KhoBackend.Services.Implementations;
 using KhoBackend.Services.Implementations.Copilot;
+using KhoBackend.Services.Implementations.Email;
 using KhoBackend.Services.Interfaces;
 using Microsoft.OpenApi.Models;
 
@@ -26,9 +27,12 @@ namespace KhoBackend.Extensions
             services.AddScoped<ILlmGatewayService, LlmGatewayService>();
             services.AddScoped<IAiChatService, AiChatService>();
             services.AddScoped<IAiCopilotService, AiCopilotService>();
+            services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
+            services.AddScoped<IAiEmailReportService, AiEmailReportService>();
             services.AddScoped<IFileUploadService, FileUploadService>();
 
             services.AddHostedService<ExpiredOrderHoldReleaseWorker>();
+            services.AddHostedService<ScheduledEmailReportWorker>();
 
             services.AddControllers()
                 .AddJsonOptions(options =>

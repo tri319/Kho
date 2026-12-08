@@ -10,6 +10,7 @@ import 'package:kho/data/models/order_model.dart';
 import 'package:kho/data/repositories/auth_repository.dart';
 import 'package:kho/data/repositories/inventory_repository.dart';
 import 'package:kho/data/repositories/order_repository.dart';
+import 'package:kho/data/repositories/report_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -399,6 +400,113 @@ void main() {
       expect(productsCalls, 4);
       expect(await SecureTokenStorage.getToken(), 'fresh-jwt');
       expect(await SecureTokenStorage.getRefreshToken(), 'refresh-2');
+    });
+  });
+
+  group('ReportRepository Email Automation', () {
+    test('getEmailReportConfig, updateEmailReportConfig, sendEmailReportNow and getEmailReportLogs work cleanly', () async {
+      setHttpClientForTest(MockClient((request) async {
+        if (request.url.path.endsWith('/api/email-reports/config') && request.method == 'GET') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'id': 1,
+              'isEnabled': true,
+              'senderEmail': 'mailer@gmail.com',
+              'senderName': 'KhoXR',
+              'hasAppPassword': true,
+              'recipientEmails': 'ceo@kho.test',
+              'scheduleFrequency': 'Daily',
+              'sendHourLocal': 21,
+              'sendMinuteLocal': 30,
+              'includeAiExecutiveSummary': true,
+              'canEditSmtpCredentials': true,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        if (request.url.path.endsWith('/api/email-reports/config') && request.method == 'PUT') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'id': 1,
+              'isEnabled': body['isEnabled'] ?? false,
+              'senderEmail': body['senderEmail'] ?? 'mailer@gmail.com',
+              'hasAppPassword': true,
+              'recipientEmails': body['recipientEmails'] ?? 'ceo@kho.test',
+              'scheduleFrequency': body['scheduleFrequency'] ?? 'Weekly',
+              'sendHourLocal': body['sendHourLocal'] ?? 22,
+              'sendMinuteLocal': body['sendMinuteLocal'] ?? 0,
+              'includeAiExecutiveSummary': true,
+              'canEditSmtpCredentials': true,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        if (request.url.path.endsWith('/api/email-reports/send-now') && request.method == 'POST') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'success': true,
+              'message': 'Đã gửi báo cáo thành công tới 1 người nhận.',
+              'subject': '[KhoXR] Báo cáo Ngày',
+              'recipients': 'ceo@kho.test',
+              'usedAiSummary': true,
+              'modelUsed': 'gemini-3.5-flash',
+              'logId': 15,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        if (request.url.path.endsWith('/api/email-reports/logs') && request.method == 'GET') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode([
+              {
+                'id': 15,
+                'triggerType': 'ManualTest',
+                'recipients': 'ceo@kho.test',
+                'subject': '[KhoXR] Báo cáo Ngày',
+                'usedAiSummary': true,
+                'isSuccess': true,
+                'createdAtUtc': '2026-12-08T14:30:00Z',
+              }
+            ])),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        return http.Response('Not Found', 404);
+      }));
+
+      final repo = ReportRepository();
+      final cfg = await repo.getEmailReportConfig();
+      expect(cfg.isEnabled, true);
+      expect(cfg.hasAppPassword, true);
+      expect(cfg.formattedTime, '21:30');
+
+      final updated = await repo.updateEmailReportConfig({
+        'isEnabled': true,
+        'scheduleFrequency': 'Weekly',
+        'sendHourLocal': 22,
+        'sendMinuteLocal': 0,
+      });
+      expect(updated.scheduleFrequency, 'Weekly');
+      expect(updated.formattedTime, '22:00');
+
+      final sent = await repo.sendEmailReportNow(overrideRecipientEmails: 'ceo@kho.test');
+      expect(sent.success, true);
+      expect(sent.usedAiSummary, true);
+      expect(sent.logId, 15);
+
+      final logs = await repo.getEmailReportLogs(limit: 5);
+      expect(logs.length, 1);
+      expect(logs.first.isSuccess, true);
+      expect(logs.first.triggerType, 'ManualTest');
     });
   });
 }

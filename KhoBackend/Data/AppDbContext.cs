@@ -25,6 +25,8 @@ namespace KhoBackend.Data
         public DbSet<IdempotencyRecord> IdempotencyRecords { get; set; }
         public DbSet<AiApiConfig> AiApiConfigs { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
+        public DbSet<EmailReportConfig> EmailReportConfigs { get; set; }
+        public DbSet<EmailReportLog> EmailReportLogs { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -201,6 +203,41 @@ namespace KhoBackend.Data
                     .WithMany()
                     .HasForeignKey(b => b.ProductId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<EmailReportConfig>(e =>
+            {
+                e.Property(c => c.SmtpHost).HasMaxLength(128).HasDefaultValue("smtp.gmail.com");
+                e.Property(c => c.SmtpPort).HasDefaultValue(587);
+                e.Property(c => c.UseSsl).HasDefaultValue(true);
+                e.Property(c => c.SenderEmail).HasMaxLength(256);
+                e.Property(c => c.SenderName).HasMaxLength(128).HasDefaultValue("KhoXR Báo Cáo Tự Động");
+                e.Property(c => c.EncryptedAppPassword).HasColumnType("nvarchar(max)");
+                e.Property(c => c.RecipientEmails).HasMaxLength(1000);
+                e.Property(c => c.ScheduleFrequency).HasMaxLength(32).HasDefaultValue("Daily");
+                e.Property(c => c.SendHourLocal).HasDefaultValue(21);
+                e.Property(c => c.SendMinuteLocal).HasDefaultValue(0);
+                e.Property(c => c.TimeZoneId).HasMaxLength(64).HasDefaultValue("Asia/Ho_Chi_Minh");
+                e.Property(c => c.IncludeAiExecutiveSummary).HasDefaultValue(true);
+                e.Property(c => c.LastSentDateLocal).HasMaxLength(16);
+                e.Property(c => c.LastRunStatus).HasMaxLength(32);
+                e.Property(c => c.LastRunMessage).HasMaxLength(512);
+                e.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_EmailReportConfigs_SendHour_Valid", "[SendHourLocal] >= 0 AND [SendHourLocal] <= 23");
+                    t.HasCheckConstraint("CK_EmailReportConfigs_SendMinute_Valid", "[SendMinuteLocal] >= 0 AND [SendMinuteLocal] <= 59");
+                    t.HasCheckConstraint("CK_EmailReportConfigs_SmtpPort_Valid", "[SmtpPort] > 0 AND [SmtpPort] <= 65535");
+                });
+            });
+
+            modelBuilder.Entity<EmailReportLog>(e =>
+            {
+                e.Property(l => l.TriggerType).HasMaxLength(32);
+                e.Property(l => l.Recipients).HasMaxLength(1000);
+                e.Property(l => l.Subject).HasMaxLength(256);
+                e.Property(l => l.ErrorSummary).HasMaxLength(512);
+                e.HasIndex(l => l.CreatedAtUtc)
+                    .HasDatabaseName("IX_EmailReportLogs_CreatedAtUtc");
             });
         }
     }

@@ -1707,3 +1707,194 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+/* ==========================================================================
+   AUTOMATED AI EMAIL REPORT CARD (GLASSMORPHISM EDITORIAL)
+   ========================================================================== */
+.email-rep-card {
+  padding: 24px;
+  margin-bottom: 24px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 253, 249, 0.94) 100%);
+  border: 1px solid rgba(217, 119, 6, 0.24);
+}
+
+.email-rep-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--warm-divider);
+}
+
+.email-rep-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.email-rep-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(120, 113, 108, 0.12);
+  color: var(--text-secondary);
+  border: 1px solid rgba(120, 113, 108, 0.22);
+}
+
+.email-rep-status-badge.active {
+  background: rgba(31, 157, 99, 0.12);
+  color: #047857;
+  border-color: rgba(31, 157, 99, 0.28);
+}
+
+.khoxr-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--obsidian);
+}
+
+.khoxr-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.khoxr-switch-track {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 9999px;
+  background: rgba(28, 25, 23, 0.2);
+  transition: background var(--transition-fast);
+}
+
+.khoxr-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform var(--transition-fast);
+}
+
+.khoxr-switch input:checked + .khoxr-switch-track {
+  background: var(--obsidian);
+}
+
+.khoxr-switch input:checked + .khoxr-switch-track::after {
+  transform: translateX(20px);
+  background: var(--solar-gold);
+}
+
+.email-rep-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.email-rep-password-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(120, 113, 108, 0.12);
+  color: var(--text-secondary);
+}
+
+.email-rep-password-badge.saved {
+  background: rgba(31, 157, 99, 0.14);
+  color: #047857;
+}
+
+.email-rep-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(245, 242, 235, 0.72);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 16px;
+}
+
+.email-rep-last-run {
+  font-size: 12.5px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border-hairline);
+  background: #FAF7F2;
+  color: var(--text-secondary);
+}
+
+.email-rep-last-run.success {
+  background: rgba(31, 157, 99, 0.08);
+  border-color: rgba(31, 157, 99, 0.24);
+  color: #065F46;
+}
+
+.email-rep-last-run.failed {
+  background: rgba(217, 72, 72, 0.08);
+  border-color: rgba(217, 72, 72, 0.25);
+  color: #991B1B;
+}
+
+.email-rep-logs-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.email-rep-logs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.email-rep-logs-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  background: rgba(245, 242, 235, 0.85);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.email-rep-logs-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(28, 25, 23, 0.06);
+  vertical-align: top;
+}
+
+.email-rep-logs-table tr:last-child td {
+  border-bottom: none;
+}

@@ -6,7 +6,9 @@ import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/copilot_model.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/report_provider.dart';
+import '../widgets/email_report_settings_sheet.dart';
 import '../widgets/report_charts_view.dart';
 import '../widgets/report_summary_cards.dart';
 import '../widgets/top_products_ranking_list.dart';
@@ -21,6 +23,19 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   String _selectedPeriod = '30d';
   DateTimeRange? _dateRange;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final role =
+          (ref.read(authProvider).user?['role'] ?? '').toString().toLowerCase();
+      if (role == 'admin' || role == 'manager') {
+        ref.read(emailReportProvider.notifier).load(silent: true);
+      }
+    });
+  }
 
   String _formatCurrency(double amount) {
     final formatter = NumberFormat('#,###', 'vi_VN');
@@ -71,9 +86,121 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     }
   }
 
+  Widget _buildEmailAutomationCard(BuildContext context) {
+    final emailState = ref.watch(emailReportProvider);
+    final cfg = emailState.config;
+    final isEnabled = cfg?.isEnabled ?? false;
+    final statusText = cfg == null
+        ? 'Nhấn để cấu hình Gmail SMTP & AI gửi báo cáo định kỳ'
+        : isEnabled
+            ? 'Đang bật • ${cfg.formattedTime} (${cfg.scheduleFrequency == 'Weekly' ? 'Chủ nhật' : 'Hàng ngày'})'
+            : 'Đang tạm tắt • Nhấn để cấu hình hoặc gửi ngay';
+
+    return GlassCard(
+      onTap: () => showEmailReportSettingsSheet(context),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              gradient: isEnabled
+                  ? AppTheme.goldGradient
+                  : AppTheme.primaryGradient,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              Icons.mark_email_read_rounded,
+              color: isEnabled ? AppTheme.obsidian : AppTheme.solarGold,
+              size: 19,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Flexible(
+                      child: Text(
+                        'Báo cáo Email tự động',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.obsidian,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isEnabled
+                            ? AppTheme.emeraldLight
+                            : AppTheme.surfaceVariant,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        isEnabled ? 'BẬT' : 'TẮT',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: isEnabled
+                              ? AppTheme.emerald
+                              : AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.obsidian,
+              foregroundColor: AppTheme.solarGold,
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            onPressed: () => showEmailReportSettingsSheet(context),
+            child: const Text(
+              'Cấu hình',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final reportAsync = ref.watch(reportProvider);
+    final authState = ref.watch(authProvider);
+    final role = (authState.user?['role'] ?? '').toString().toLowerCase();
+    final canManageEmailReports = role == 'admin' || role == 'manager';
     final df = DateFormat('dd/MM');
 
     return Scaffold(
@@ -174,6 +301,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         CopilotChipOption(taskType: 'executive_report', label: '📑 Báo cáo Giám đốc'),
                       ],
                     ),
+                    if (canManageEmailReports) ...[
+                      const SizedBox(height: 10),
+                      _buildEmailAutomationCard(context),
+                    ],
                     const SizedBox(height: 14),
                     ReportSummaryCards(
                       report: report,

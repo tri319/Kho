@@ -33,6 +33,9 @@ class ApiConstants {
   // Reports & Dashboard summary endpoints
   static const String reportsOverviewUrl = '$baseUrl/Reports/Overview';
   static const String dashboardSummaryUrl = '$baseUrl/dashboard/summary';
+  static const String emailReportsConfigUrl = '$baseUrl/email-reports/config';
+  static const String emailReportsSendNowUrl = '$baseUrl/email-reports/send-now';
+  static const String emailReportsLogsUrl = '$baseUrl/email-reports/logs';
 
   // Server-side Paged endpoints
   static const String productsPagedUrl = '$baseUrl/Products/paged';
