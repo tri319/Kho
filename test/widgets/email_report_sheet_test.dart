@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kho/core/providers/repository_providers.dart';
+import 'package:kho/core/widgets/ai_and_automation_hub_sheet.dart';
+import 'package:kho/core/widgets/navigation/glass_nav_drawer.dart';
 import 'package:kho/data/models/email_report_model.dart';
 import 'package:kho/data/models/report_model.dart';
+import 'package:kho/data/repositories/chat_repository.dart';
 import 'package:kho/data/repositories/report_repository.dart';
 import 'package:kho/features/auth/providers/auth_provider.dart';
 import 'package:kho/features/reports/screens/reports_screen.dart';
@@ -17,6 +20,59 @@ class _FakeAuthNotifier extends AuthNotifier {
 
   @override
   AuthState build() => _initial;
+}
+
+class _FakeChatRepository extends ChatRepository {
+  Map<String, dynamic> configData;
+  int testCalls = 0;
+  int updateCalls = 0;
+
+  _FakeChatRepository({
+    Map<String, dynamic>? initialConfig,
+  }) : configData = initialConfig ??
+            {
+              'providerName': 'Gemini',
+              'hasApiKey': true,
+              'maskedApiKey': 'AIzaSy***9988',
+              'modelName': 'gemini-3.5-flash',
+              'isEnabled': true,
+              'systemPrompt': 'Bạn là Trợ lý KhoXR',
+              'isAdmin': true,
+            };
+
+  @override
+  Future<Map<String, dynamic>?> getConfig() async => configData;
+
+  @override
+  Future<Map<String, dynamic>> testConnection({
+    String? apiKey,
+    required String modelName,
+    bool pingGenerate = true,
+  }) async {
+    testCalls++;
+    return {
+      'ok': true,
+      'message': 'Kết nối API Gemini thành công! (25ms)',
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateConfig({
+    required bool isEnabled,
+    String? apiKey,
+    required String modelName,
+    String? systemPrompt,
+  }) async {
+    updateCalls++;
+    configData = {
+      ...configData,
+      'isEnabled': isEnabled,
+      'modelName': modelName,
+      'systemPrompt': systemPrompt ?? '',
+      if (apiKey != null && apiKey.isNotEmpty) 'maskedApiKey': 'AIzaSy***NEW1',
+    };
+    return {'ok': true, 'message': 'Đã lưu cấu hình API Gemini!'};
+  }
 }
 
 class _FakeReportRepository extends ReportRepository {
@@ -223,6 +279,7 @@ void main() {
       ProviderScope(
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
+          chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -241,7 +298,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Báo cáo Email tự động (AI + Gmail)'), findsOneWidget);
+    expect(find.text('Trung tâm Cấu hình AI & Tự động hóa'), findsOneWidget);
+    expect(find.text('2. Báo cáo Email'), findsOneWidget);
     expect(find.text('Đã lưu mật khẩu mã hóa'), findsOneWidget);
     expect(find.text('Giờ gửi 21:30'), findsOneWidget);
     expect(find.text('[KhoXR] Báo cáo Kinh doanh Ngày 08/12/2026'), findsOneWidget);
@@ -287,6 +345,7 @@ void main() {
       ProviderScope(
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
+          chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -367,12 +426,13 @@ void main() {
     expect(find.text('Báo cáo Email tự động (AI + Gmail)'), findsNothing);
     expect(tester.takeException(), isNull);
 
-    // 2. Manager role -> visible and opens EmailReportConfigSheet
+    // 2. Manager role -> visible and opens AiAndAutomationHubSheet (Email tab)
     await tester.pumpWidget(
       ProviderScope(
         key: const ValueKey('scope-manager'),
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
+          chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -391,8 +451,148 @@ void main() {
     await tester.tap(find.text('Cấu hình'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(EmailReportConfigSheet), findsOneWidget);
+    expect(find.byType(AiAndAutomationHubSheet), findsOneWidget);
+    expect(find.text('Trung tâm Cấu hình AI & Tự động hóa'), findsOneWidget);
     expect(find.text('Đã lưu mật khẩu mã hóa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'AiAndAutomationHubSheet switches between Gemini API tab and Email tab, tests Gemini API, and hides Email tab for Employee',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final fakeRepo = _FakeReportRepository(
+      config: sampleConfig(canEditSmtp: true),
+      logs: sampleLogs(),
+    );
+    final fakeChatRepo = _FakeChatRepository();
+
+    // 1. Admin sees both tabs, can test Gemini API & switch to Email tab
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('hub-admin'),
+        overrides: [
+          reportRepositoryProvider.overrideWithValue(fakeRepo),
+          chatRepositoryProvider.overrideWithValue(fakeChatRepo),
+          authProvider.overrideWith(
+            () => _FakeAuthNotifier(
+              AuthState(
+                isAuthenticated: true,
+                user: {'id': 1, 'role': 'Admin', 'email': 'admin@kho.vn'},
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: AiAndAutomationHubSheet(initialTabIndex: 0),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Trung tâm Cấu hình AI & Tự động hóa'), findsOneWidget);
+    expect(find.byKey(const Key('hub_tab_gemini')), findsOneWidget);
+    expect(find.byKey(const Key('hub_tab_email')), findsOneWidget);
+    expect(find.text('Khóa hiện tại: AIzaSy***9988'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('hub_gemini_test_btn')));
+    await tester.tap(find.byKey(const Key('hub_gemini_test_btn')));
+    await tester.pumpAndSettle();
+    expect(fakeChatRepo.testCalls, 1);
+    expect(find.textContaining('Kết nối API Gemini thành công'), findsOneWidget);
+
+    // Switch to Tab 2 (Báo cáo Email)
+    await tester.tap(find.byKey(const Key('hub_tab_email')));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã lưu mật khẩu mã hóa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 2. Employee sees only Tab 1 in read-only mode (Email tab hidden)
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('hub-employee'),
+        overrides: [
+          reportRepositoryProvider.overrideWithValue(fakeRepo),
+          chatRepositoryProvider.overrideWithValue(fakeChatRepo),
+          authProvider.overrideWith(
+            () => _FakeAuthNotifier(
+              AuthState(
+                isAuthenticated: true,
+                user: {'id': 3, 'role': 'Employee', 'email': 'emp@kho.vn'},
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: AiAndAutomationHubSheet(initialTabIndex: 1),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('hub_tab_gemini')), findsOneWidget);
+    expect(find.byKey(const Key('hub_tab_email')), findsNothing);
+    expect(find.byKey(const Key('hub_gemini_save_btn')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'GlassNavDrawer shows Cấu hình AI & Tự động hóa for Manager/Admin and hides for Employee',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(420, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    Widget buildDrawerForRole(String role, Key key) {
+      return ProviderScope(
+        key: key,
+        overrides: [
+          authProvider.overrideWith(
+            () => _FakeAuthNotifier(
+              AuthState(
+                isAuthenticated: true,
+                user: {'id': 1, 'role': role, 'email': 'u@kho.vn', 'name': 'User'},
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: GlassNavDrawer(
+              selectedIndex: 0,
+              navLabels: const ['Tổng quan'],
+              navIcons: const [Icons.dashboard_rounded],
+              onSelectTab: (_) {},
+              onServerConnected: () {},
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildDrawerForRole('Manager', const ValueKey('drawer-mgr')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cấu hình AI & Tự động hóa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(buildDrawerForRole('Employee', const ValueKey('drawer-emp')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cấu hình AI & Tự động hóa'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

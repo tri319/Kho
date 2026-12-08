@@ -5,9 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/copilot_model.dart';
 import '../../data/repositories/chat_repository.dart';
-import '../../features/auth/providers/auth_provider.dart';
-import '../../features/chat/widgets/ai_config_dialog.dart';
 import '../theme/app_theme.dart';
+import 'ai_and_automation_hub_sheet.dart';
 import 'glass_widgets.dart';
 
 Future<void> showAiCopilotSheet({
@@ -132,7 +131,6 @@ class _AiCopilotSheetState extends ConsumerState<AiCopilotSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = ref.watch(authProvider).isAdmin;
     final df = DateFormat('dd/MM/yyyy');
 
     return ClipRRect(
@@ -225,12 +223,11 @@ class _AiCopilotSheetState extends ConsumerState<AiCopilotSheet> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Cấu hình API AI',
+                        tooltip: 'Cấu hình AI & Tự động hóa',
                         icon: const Icon(Icons.key_rounded, size: 20),
-                        onPressed: () => showAiConfigDialog(
+                        onPressed: () => showAiAndAutomationHubSheet(
                           context: context,
-                          ref: ref,
-                          isAdmin: isAdmin,
+                          initialTabIndex: 0,
                         ),
                       ),
                       IconButton(

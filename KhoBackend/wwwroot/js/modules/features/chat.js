@@ -1,7 +1,7 @@
 import { state, chatState } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatDate, formatCurrency, escapeHtml } from '../core/utils.js';
-import { showToast, openModal, closeModal } from '../core/ui.js';
+import { showToast, openModal, closeModal, switchView } from '../core/ui.js';
 
 function formatChatMessageHtml(text) {
   let safe = escapeHtml(text || '');
@@ -206,7 +206,7 @@ export function toggleChatbotPanel() {
 }
 
 export async function loadAiConfigSummary() {
-  if (!state.token) return null;
+  if (!state.token && !state.user) return null;
   try {
     const cfg = await api('/api/Chat/Config');
     chatState.config = cfg;
@@ -226,7 +226,7 @@ export async function loadAiConfigSummary() {
   }
 }
 
-export async function openAiConfigModal() {
+export async function loadGeminiConfigPanel() {
   const testBox = document.getElementById('ai-cfg-test-result');
   if (testBox) {
     testBox.style.display = 'none';
@@ -234,14 +234,27 @@ export async function openAiConfigModal() {
   }
 
   const cfg = await loadAiConfigSummary();
-  if (cfg) {
-    document.getElementById('ai-cfg-enabled').checked = !!cfg.isEnabled;
-    document.getElementById('ai-cfg-apikey').value = cfg.apiKey || '';
-    document.getElementById('ai-cfg-masked-hint').textContent = cfg.hasApiKey
+  if (!cfg) return null;
+
+  const enabledEl = document.getElementById('ai-cfg-enabled');
+  const keyEl = document.getElementById('ai-cfg-apikey');
+  const hintEl = document.getElementById('ai-cfg-masked-hint');
+  const modelSelect = document.getElementById('ai-cfg-model');
+  const promptEl = document.getElementById('ai-cfg-prompt');
+  const statusBadge = document.getElementById('ai-config-status-badge');
+  const updatedMeta = document.getElementById('ai-cfg-updated-meta');
+  const saveBtn = document.getElementById('btn-save-ai-config');
+  const testBtn = document.getElementById('btn-test-ai-connection');
+
+  if (enabledEl) enabledEl.checked = !!cfg.isEnabled;
+  if (keyEl) keyEl.value = cfg.apiKey || '';
+  if (hintEl) {
+    hintEl.textContent = cfg.hasApiKey
       ? `Khóa hiện tại: ${cfg.maskedApiKey}`
       : 'Chưa cấu hình API Key';
+  }
 
-    const modelSelect = document.getElementById('ai-cfg-model');
+  if (modelSelect) {
     if (cfg.modelName && !Array.from(modelSelect.options).some(o => o.value === cfg.modelName)) {
       const opt = document.createElement('option');
       opt.value = cfg.modelName;
@@ -249,37 +262,47 @@ export async function openAiConfigModal() {
       modelSelect.appendChild(opt);
     }
     if (cfg.modelName) modelSelect.value = cfg.modelName;
-
-    document.getElementById('ai-cfg-prompt').value = cfg.systemPrompt || '';
-    const statusBadge = document.getElementById('ai-config-status-badge');
-    if (statusBadge) {
-      statusBadge.textContent = cfg.isEnabled ? 'Đang bật' : 'Đang tắt';
-      statusBadge.className = `badge ${cfg.isEnabled ? 'badge-success' : 'badge-danger'}`;
-    }
-
-    const updatedMeta = document.getElementById('ai-cfg-updated-meta');
-    if (updatedMeta) {
-      updatedMeta.textContent = `Cập nhật lần cuối: ${formatDate(cfg.updatedAt)} bởi ${cfg.updatedBy || 'System'}`;
-    }
-
-    const isAdmin = !!cfg.isAdmin;
-    document.getElementById('btn-save-ai-config').disabled = !isAdmin;
-    document.getElementById('btn-test-ai-connection').disabled = !isAdmin;
-    if (!isAdmin && testBox) {
-      testBox.style.display = 'block';
-      testBox.style.background = 'var(--warning-light)';
-      testBox.style.color = 'var(--warning)';
-      testBox.textContent = 'Chỉ tài khoản Admin mới có quyền chỉnh sửa hoặc kiểm tra API Key trên máy chủ.';
-    }
   }
 
-  openModal('modal-ai-config');
+  if (promptEl) promptEl.value = cfg.systemPrompt || '';
+  if (statusBadge) {
+    statusBadge.textContent = cfg.isEnabled ? 'Đang bật' : 'Đang tắt';
+    statusBadge.className = `badge ${cfg.isEnabled ? 'badge-success' : 'badge-danger'}`;
+  }
+
+  if (updatedMeta) {
+    updatedMeta.textContent = `Cập nhật lần cuối: ${formatDate(cfg.updatedAt)} bởi ${cfg.updatedBy || 'System'}`;
+  }
+
+  const isAdmin = !!cfg.isAdmin;
+  if (saveBtn) saveBtn.disabled = !isAdmin;
+  if (testBtn) testBtn.disabled = !isAdmin;
+  if (enabledEl) enabledEl.disabled = !isAdmin;
+  if (keyEl) keyEl.disabled = !isAdmin;
+  if (modelSelect) modelSelect.disabled = !isAdmin;
+  if (promptEl) promptEl.disabled = !isAdmin;
+
+  if (!isAdmin && testBox) {
+    testBox.style.display = 'block';
+    testBox.style.background = 'var(--warning-light)';
+    testBox.style.color = 'var(--warning)';
+    testBox.textContent = 'Chỉ tài khoản Admin mới có quyền chỉnh sửa hoặc kiểm tra API Key trên máy chủ.';
+  }
+
+  return cfg;
+}
+
+export async function openAiConfigModal(targetTab = 'gemini') {
+  closeChatbotPanel();
+  state.pendingAutomationHubTab = targetTab === 'email' ? 'email' : 'gemini';
+  state.scrollToAutomationHub = true;
+  switchView('users');
 }
 
 async function sendChatMessage(rawText) {
   const text = (rawText || '').trim();
   if (!text || chatState.isSending) return;
-  if (!state.token) {
+  if (!state.token && !state.user) {
     openModal('modal-login');
     return;
   }
@@ -321,7 +344,7 @@ async function sendChatMessage(rawText) {
 export function setupChatbotEvents() {
   document.getElementById('chatbot-fab')?.addEventListener('click', toggleChatbotPanel);
   document.getElementById('btn-chat-close')?.addEventListener('click', closeChatbotPanel);
-  document.getElementById('btn-chat-open-config')?.addEventListener('click', openAiConfigModal);
+  document.getElementById('btn-chat-open-config')?.addEventListener('click', () => openAiConfigModal('gemini'));
 
   document.getElementById('btn-chat-clear')?.addEventListener('click', () => {
     chatState.history = [];
@@ -399,6 +422,15 @@ export function setupChatbotEvents() {
     }
   });
 
+  document.getElementById('ai-cfg-enabled')?.addEventListener('change', (e) => {
+    const statusBadge = document.getElementById('ai-config-status-badge');
+    if (statusBadge) {
+      const on = Boolean(e.target.checked);
+      statusBadge.textContent = on ? 'Đang bật' : 'Đang tắt';
+      statusBadge.className = `badge ${on ? 'badge-success' : 'badge-danger'}`;
+    }
+  });
+
   document.getElementById('form-ai-config')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const saveBtn = document.getElementById('btn-save-ai-config');
@@ -414,8 +446,7 @@ export function setupChatbotEvents() {
 
       const res = await api('/api/Chat/Config', 'PUT', payload);
       showToast(res.message || 'Đã lưu cấu hình API Gemini!', 'success');
-      await loadAiConfigSummary();
-      closeModal('modal-ai-config');
+      await loadGeminiConfigPanel();
     } catch (err) {
       showToast(`Lỗi lưu cấu hình API: ${err.message}`, 'error');
     } finally {
@@ -424,7 +455,7 @@ export function setupChatbotEvents() {
   });
 
   // Inline Unified AI Strategy Bar toolbar events
-  document.getElementById('btn-uf-open-ai-config')?.addEventListener('click', openAiConfigModal);
+  document.getElementById('btn-uf-open-ai-config')?.addEventListener('click', () => openAiConfigModal('gemini'));
 
   document.getElementById('btn-uf-ai-collapse')?.addEventListener('click', () => {
     const panel = document.getElementById('uf-ai-result-panel');

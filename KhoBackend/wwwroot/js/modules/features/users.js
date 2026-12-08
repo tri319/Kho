@@ -3,8 +3,11 @@ import { api } from '../core/api.js';
 import { formatDate, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
+import { loadGeminiConfigPanel } from './chat.js?v=20261203_v27';
+import { loadEmailReportSection, initEmailReportEvents } from './reports.js?v=20261203_v27';
 
 let securityCopilot = null;
+let activeHubTab = 'gemini';
 let auditLogPageState = {
   page: 1,
   pageSize: 20,
@@ -47,8 +50,71 @@ function initSecurityAuditCopilot() {
   }
 }
 
+export function switchAutomationHubTab(tabName = 'gemini') {
+  const role = String(state.user?.role || '').toLowerCase();
+  const canAccessEmail = role === 'admin' || role === 'manager';
+  const nextTab = (tabName === 'email' && canAccessEmail) ? 'email' : 'gemini';
+  activeHubTab = nextTab;
+
+  const geminiBtn = document.getElementById('btn-hub-tab-gemini');
+  const emailBtn = document.getElementById('btn-hub-tab-email');
+  const geminiPanel = document.getElementById('hub-panel-gemini');
+  const emailPanel = document.getElementById('hub-panel-email');
+
+  if (emailBtn) {
+    emailBtn.style.display = canAccessEmail ? '' : 'none';
+    emailBtn.classList.toggle('active', nextTab === 'email');
+    emailBtn.setAttribute('aria-selected', String(nextTab === 'email'));
+  }
+  if (geminiBtn) {
+    geminiBtn.classList.toggle('active', nextTab === 'gemini');
+    geminiBtn.setAttribute('aria-selected', String(nextTab === 'gemini'));
+  }
+
+  geminiPanel?.classList.toggle('active', nextTab === 'gemini');
+  emailPanel?.classList.toggle('active', nextTab === 'email');
+}
+
 export async function loadUsers(force = false) {
   initSecurityAuditCopilot();
+  initEmailReportEvents();
+
+  const role = String(state.user?.role || '').toLowerCase();
+  const isAdmin = role === 'admin';
+  const isManager = role === 'manager';
+  const canAccessEmail = isAdmin || isManager;
+
+  const requestedTab = state.pendingAutomationHubTab || activeHubTab;
+  state.pendingAutomationHubTab = null;
+  switchAutomationHubTab(requestedTab);
+
+  const shouldScroll = Boolean(state.scrollToAutomationHub);
+  state.scrollToAutomationHub = false;
+  if (shouldScroll) {
+    requestAnimationFrame(() => {
+      const target = document.getElementById('automation-hub-card');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  // Load both Gemini & Email Report configurations simultaneously in the unified hub
+  await Promise.all([
+    loadGeminiConfigPanel(),
+    canAccessEmail ? loadEmailReportSection() : Promise.resolve()
+  ]);
+
+  if (!isAdmin) {
+    const usersBody = document.getElementById('table-users-body');
+    if (usersBody) {
+      usersBody.innerHTML = `<tr><td colspan="6" class="text-center" style="padding: 20px; color: var(--text-muted);">Chỉ tài khoản Quản trị viên (Admin) mới xem được danh sách tài khoản.</td></tr>`;
+    }
+    const auditBody = document.getElementById('table-audit-logs-body');
+    if (auditBody) {
+      auditBody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding: 20px; color: var(--text-muted);">Chỉ tài khoản Quản trị viên (Admin) mới xem được nhật ký hệ thống.</td></tr>`;
+    }
+    return;
+  }
+
   try {
     if (!state.users || !state.users.length || force) {
       state.users = await api('/api/Users');
@@ -190,6 +256,18 @@ export async function loadAuditLogs(pageOverride = null) {
 }
 
 export function setupUserEvents() {
+  initEmailReportEvents();
+
+  document.getElementById('btn-hub-tab-gemini')?.addEventListener('click', () => {
+    switchAutomationHubTab('gemini');
+    loadGeminiConfigPanel();
+  });
+
+  document.getElementById('btn-hub-tab-email')?.addEventListener('click', () => {
+    switchAutomationHubTab('email');
+    loadEmailReportSection();
+  });
+
   document.getElementById('form-user')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = {

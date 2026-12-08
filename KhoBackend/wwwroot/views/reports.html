@@ -26,6 +26,10 @@
                 <i class="fa-solid fa-arrows-rotate"></i>
                 <span>Làm mới số liệu</span>
               </button>
+              <button type="button" class="btn btn-secondary" id="btn-rep-open-automation-hub" style="height: 40px;"
+                title="Mở Trung tâm Cấu hình AI &amp; Email Báo cáo">
+                <span>⚙️ Cấu hình AI &amp; Email</span>
+              </button>
               <button class="btn btn-primary" onclick="printReportSummary()" style="height: 40px;">
                 <i class="fa-solid fa-print"></i>
                 <span>In Báo Cáo</span>
@@ -183,128 +187,6 @@
                 sản lượng cao</span>
               <div id="rep-top-selling-list" style="display: flex; flex-direction: column; gap: 12px;">
                 <!-- Injected via app.js -->
-              </div>
-            </div>
-          </div>
-
-          <!-- 4. Automated AI Email Reports via Gmail SMTP -->
-          <div class="bento-card email-rep-card" id="email-rep-card">
-            <div class="email-rep-header">
-              <div>
-                <h3 style="font-size: 16.5px; font-weight: 800; color: var(--obsidian); margin: 0 0 4px 0;">
-                  📧 Báo cáo Email Tự động (AI + Gmail)
-                </h3>
-                <p style="font-size: 12.5px; color: var(--text-secondary); margin: 0;">
-                  Tự động tổng hợp doanh thu, tồn kho, lô cận hạn và nhận định điều hành AI gửi về hộp thư lãnh đạo
-                </p>
-              </div>
-              <div class="email-rep-header-actions">
-                <span class="email-rep-status-badge" id="email-rep-status-badge">Đang tạm tắt</span>
-                <label class="khoxr-switch" title="Bật hoặc tắt tự động gửi báo cáo định kỳ">
-                  <input type="checkbox" id="email-rep-enabled">
-                  <span class="khoxr-switch-track"></span>
-                  <span>Bật gửi định kỳ</span>
-                </label>
-              </div>
-            </div>
-
-            <div id="email-rep-smtp-note"
-              style="display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12.5px; font-weight: 600;">
-              <i class="fa-solid fa-shield-halved" style="margin-right: 6px;"></i>
-              Tài khoản Quản lý (Manager): Chỉ Quản trị viên (Admin) được thay đổi Gmail gửi &amp; App Password. Bạn vẫn có thể cấu hình lịch gửi, email nhận và bấm Gửi báo cáo ngay.
-            </div>
-
-            <form id="form-email-report-config">
-              <div class="email-rep-grid">
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="email-rep-sender-email">Gmail gửi báo cáo *</label>
-                  <input type="email" class="form-control" id="email-rep-sender-email"
-                    placeholder="baocao.khoxr@gmail.com">
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="email-rep-app-password">
-                    App Password (16 ký tự)
-                    <span class="email-rep-password-badge" id="email-rep-password-badge">Chưa lưu mật khẩu</span>
-                  </label>
-                  <input type="password" class="form-control" id="email-rep-app-password" autocomplete="new-password"
-                    placeholder="xxxx xxxx xxxx xxxx (để trống nếu giữ mật khẩu cũ)">
-                  <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
-                    Dùng App Password 16 ký tự của Google (tự động xóa khoảng trắng &amp; mã hóa an toàn).
-                  </div>
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="email-rep-sender-name">Tên hiển thị người gửi</label>
-                  <input type="text" class="form-control" id="email-rep-sender-name"
-                    placeholder="KhoXR Báo Cáo Tự Động">
-                </div>
-              </div>
-
-              <div class="email-rep-grid" style="grid-template-columns: 2fr 1fr 1fr;">
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="email-rep-recipients">Danh sách Email nhận (cách nhau bởi dấu phẩy) *</label>
-                  <input type="text" class="form-control" id="email-rep-recipients"
-                    placeholder="giamdoc@congty.vn, quanlykho@congty.vn">
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="email-rep-frequency">Tần suất gửi</label>
-                  <select class="form-control" id="email-rep-frequency">
-                    <option value="Daily">Hàng ngày</option>
-                    <option value="Weekly">Hàng tuần (Chủ nhật)</option>
-                  </select>
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="email-rep-time">Giờ gửi (Giờ VN)</label>
-                  <input type="time" class="form-control" id="email-rep-time" value="21:00">
-                </div>
-              </div>
-
-              <div class="email-rep-actions-row">
-                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--obsidian);">
-                  <input type="checkbox" id="email-rep-include-ai" checked style="width: 16px; height: 16px; accent-color: var(--obsidian);">
-                  <span>Kèm AI phân tích điều hành &amp; đề xuất hành động (qua LLM Gateway)</span>
-                </label>
-
-                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                  <button type="submit" class="btn btn-primary" id="btn-email-rep-save">
-                    <i class="fa-solid fa-floppy-disk"></i>
-                    <span>Lưu cấu hình</span>
-                  </button>
-                  <button type="button" class="btn btn-gold" id="btn-email-rep-send-now">
-                    <span>🚀 Gửi báo cáo ngay</span>
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            <div class="email-rep-last-run" id="email-rep-last-run-box">
-              Chưa có lịch sử chạy tự động hoặc gửi kiểm tra.
-            </div>
-
-            <div>
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: var(--obsidian);">
-                  <i class="fa-solid fa-clock-rotate-left" style="color: var(--amber-hover); margin-right: 6px;"></i>
-                  Lịch sử 5 lần gửi gần nhất
-                </h4>
-              </div>
-              <div class="email-rep-logs-wrap">
-                <table class="email-rep-logs-table">
-                  <thead>
-                    <tr>
-                      <th>Thời gian</th>
-                      <th>Loại</th>
-                      <th>Người nhận</th>
-                      <th>Tiêu đề &amp; Kết quả</th>
-                      <th>AI</th>
-                      <th>Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody id="email-rep-logs-body">
-                    <tr>
-                      <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 14px;">Đang tải lịch sử...</td>
-                    </tr>
-                  </tbody>
-                </table>
               </div>
             </div>
           </div>

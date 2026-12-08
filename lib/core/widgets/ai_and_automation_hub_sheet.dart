@@ -1,0 +1,1187 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../data/models/email_report_model.dart';
+import '../../features/auth/providers/auth_provider.dart';
+import '../../features/chat/providers/chat_provider.dart';
+import '../../features/reports/providers/report_provider.dart';
+import '../theme/app_theme.dart';
+import 'glass_widgets.dart';
+
+Future<void> showAiAndAutomationHubSheet({
+  required BuildContext context,
+  int initialTabIndex = 0,
+}) {
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => AiAndAutomationHubSheet(initialTabIndex: initialTabIndex),
+  );
+}
+
+class AiAndAutomationHubSheet extends ConsumerStatefulWidget {
+  final int initialTabIndex;
+
+  const AiAndAutomationHubSheet({
+    super.key,
+    this.initialTabIndex = 0,
+  });
+
+  @override
+  ConsumerState<AiAndAutomationHubSheet> createState() =>
+      _AiAndAutomationHubSheetState();
+}
+
+class _AiAndAutomationHubSheetState
+    extends ConsumerState<AiAndAutomationHubSheet> {
+  // Tab index: 0 = Gemini API, 1 = Automated Email Reports
+  late int _activeTabIndex;
+
+  // --- Tab 1: Gemini API Controllers & State ---
+  final _geminiKeyController = TextEditingController();
+  final _geminiPromptController = TextEditingController();
+  bool _geminiEnabled = true;
+  String _selectedGeminiModel = 'gemini-3.5-flash';
+  bool _obscureGeminiKey = true;
+  bool _isTestingGemini = false;
+  bool _isSavingGemini = false;
+  String? _geminiFeedbackMsg;
+  bool _geminiFeedbackOk = false;
+  bool _geminiHydrated = false;
+
+  // --- Tab 2: Email Report Controllers & State ---
+  final _senderEmailController = TextEditingController();
+  final _senderNameController = TextEditingController();
+  final _appPasswordController = TextEditingController();
+  final _recipientsController = TextEditingController();
+  bool _emailEnabled = false;
+  String _scheduleFrequency = 'Daily';
+  TimeOfDay _sendTime = const TimeOfDay(hour: 21, minute: 0);
+  bool _includeAi = true;
+  bool _emailHydrated = false;
+
+  static const List<String> _defaultGeminiModels = [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-pro',
+    'gemini-flash-latest',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _activeTabIndex = widget.initialTabIndex == 1 ? 1 : 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _loadBothConfigs();
+    });
+  }
+
+  Future<void> _loadBothConfigs() async {
+    final canManageEmail = ref.read(authProvider).canManageEmailReports;
+    if (!canManageEmail && _activeTabIndex == 1) {
+      setState(() => _activeTabIndex = 0);
+    }
+
+    final cfg = await ref.read(chatProvider.notifier).loadConfigSummary();
+    if (mounted && cfg != null && !_geminiHydrated) {
+      _hydrateGeminiFromMap(cfg);
+    }
+
+    if (canManageEmail) {
+      await ref.read(emailReportProvider.notifier).load(logLimit: 5);
+    }
+  }
+
+  @override
+  void dispose() {
+    _geminiKeyController.dispose();
+    _geminiPromptController.dispose();
+    _senderEmailController.dispose();
+    _senderNameController.dispose();
+    _appPasswordController.dispose();
+    _recipientsController.dispose();
+    super.dispose();
+  }
+
+  void _hydrateGeminiFromMap(Map<String, dynamic> cfg) {
+    _geminiHydrated = true;
+    setState(() {
+      _geminiEnabled = cfg['isEnabled'] != false;
+      final model = (cfg['modelName'] ?? '').toString().trim();
+      if (model.isNotEmpty) {
+        _selectedGeminiModel = model;
+      }
+      _geminiPromptController.text = (cfg['systemPrompt'] ?? '').toString();
+      _geminiKeyController.clear();
+    });
+  }
+
+  void _syncEmailFromConfig(EmailReportConfigModel cfg, {bool force = false}) {
+    if (_emailHydrated && !force) return;
+    _emailHydrated = true;
+    _emailEnabled = cfg.isEnabled;
+    _senderEmailController.text = cfg.senderEmail;
+    _senderNameController.text = cfg.senderName;
+    _appPasswordController.clear();
+    _recipientsController.text = cfg.recipientEmails;
+    _scheduleFrequency = cfg.scheduleFrequency.toLowerCase() == 'weekly'
+        ? 'Weekly'
+        : 'Daily';
+    _sendTime = TimeOfDay(
+      hour: cfg.sendHourLocal.clamp(0, 23),
+      minute: cfg.sendMinuteLocal.clamp(0, 59),
+    );
+    _includeAi = cfg.includeAiExecutiveSummary;
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? AppTheme.error : AppTheme.emerald,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _testGeminiConnection() async {
+    setState(() {
+      _isTestingGemini = true;
+      _geminiFeedbackMsg = null;
+    });
+    final result = await ref.read(chatProvider.notifier).testConnection(
+          apiKey: _geminiKeyController.text.trim().isEmpty
+              ? null
+              : _geminiKeyController.text.trim(),
+          modelName: _selectedGeminiModel,
+        );
+    if (!mounted) return;
+    setState(() {
+      _isTestingGemini = false;
+      _geminiFeedbackOk = result['ok'] == true;
+      _geminiFeedbackMsg = (result['message'] ?? '').toString();
+    });
+  }
+
+  Future<void> _saveGeminiConfig() async {
+    setState(() {
+      _isSavingGemini = true;
+      _geminiFeedbackMsg = null;
+    });
+    try {
+      final res = await ref.read(chatProvider.notifier).saveConfig(
+            isEnabled: _geminiEnabled,
+            apiKey: _geminiKeyController.text.trim().isEmpty
+                ? null
+                : _geminiKeyController.text.trim(),
+            modelName: _selectedGeminiModel,
+            systemPrompt: _geminiPromptController.text.trim(),
+          );
+      if (!mounted) return;
+      final ok = res['ok'] == true;
+      setState(() {
+        _isSavingGemini = false;
+        _geminiFeedbackOk = ok;
+        _geminiFeedbackMsg = ok
+            ? (res['message'] ?? 'Đã lưu cấu hình API Gemini!').toString()
+            : (res['message'] ?? 'Lưu cấu hình thất bại').toString();
+        if (ok) _geminiKeyController.clear();
+      });
+      if (ok) {
+        _showSnack('Đã lưu cấu hình API Gemini!');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSavingGemini = false;
+        _geminiFeedbackOk = false;
+        _geminiFeedbackMsg = 'Lỗi lưu cấu hình: $e';
+      });
+    }
+  }
+
+  Future<void> _pickSendTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _sendTime,
+    );
+    if (picked != null && mounted) {
+      setState(() => _sendTime = picked);
+    }
+  }
+
+  bool _canEditSmtpCredentials(EmailReportConfigModel? cfg) {
+    final authState = ref.read(authProvider);
+    final isManagerOnly = authState.user != null && !authState.isAdmin;
+    return (cfg?.canEditSmtpCredentials ?? true) && !isManagerOnly;
+  }
+
+  Map<String, dynamic> _buildEmailPayload(EmailReportConfigModel? cfg) {
+    final canEditSmtp = _canEditSmtpCredentials(cfg);
+    final payload = <String, dynamic>{
+      'isEnabled': _emailEnabled,
+      'recipientEmails': _recipientsController.text.trim(),
+      'scheduleFrequency': _scheduleFrequency,
+      'sendHourLocal': _sendTime.hour,
+      'sendMinuteLocal': _sendTime.minute,
+      'timeZoneId': 'Asia/Ho_Chi_Minh',
+      'includeAiExecutiveSummary': _includeAi,
+    };
+
+    if (canEditSmtp) {
+      payload['smtpHost'] = 'smtp.gmail.com';
+      payload['smtpPort'] = 587;
+      payload['useSsl'] = true;
+      payload['senderEmail'] = _senderEmailController.text.trim();
+      payload['senderName'] = _senderNameController.text.trim().isEmpty
+          ? 'KhoXR Báo Cáo Tự Động'
+          : _senderNameController.text.trim();
+      final rawPass = _appPasswordController.text.trim();
+      if (rawPass.isNotEmpty) {
+        payload['appPassword'] = _appPasswordController.text;
+      }
+    }
+    return payload;
+  }
+
+  Future<bool> _saveEmailConfig({bool silent = false}) async {
+    final cfg = ref.read(emailReportProvider).config;
+    try {
+      final updated = await ref
+          .read(emailReportProvider.notifier)
+          .updateConfig(_buildEmailPayload(cfg));
+      if (mounted) {
+        setState(() => _syncEmailFromConfig(updated, force: true));
+      }
+      if (!silent) {
+        _showSnack('Đã lưu cấu hình Báo cáo Email tự động!');
+      }
+      return true;
+    } catch (e) {
+      _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+      return false;
+    }
+  }
+
+  Future<void> _sendEmailNow() async {
+    final cfg = ref.read(emailReportProvider).config;
+    final canEditSmtp = _canEditSmtpCredentials(cfg);
+    final hasTypedPassword = _appPasswordController.text.trim().isNotEmpty;
+    final senderChanged =
+        _senderEmailController.text.trim() != (cfg?.senderEmail ?? '');
+
+    if (canEditSmtp && (hasTypedPassword || senderChanged)) {
+      final saved = await _saveEmailConfig(silent: true);
+      if (!saved) return;
+    }
+
+    try {
+      final typedRecipients = _recipientsController.text.trim();
+      final result = await ref.read(emailReportProvider.notifier).sendNow(
+            overrideRecipientEmails:
+                typedRecipients.isNotEmpty ? typedRecipients : null,
+          );
+      _showSnack(
+        result.message.isNotEmpty
+            ? result.message
+            : 'Đã gửi báo cáo Email thành công!',
+      );
+    } catch (e) {
+      _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authProvider);
+    final chatState = ref.watch(chatProvider);
+    final emailState = ref.watch(emailReportProvider);
+
+    final isAdmin = authState.isAdmin;
+    final canAccessEmailTab =
+        authState.user == null || authState.canManageEmailReports;
+    final effectiveTab = canAccessEmailTab ? _activeTabIndex : 0;
+
+    if (chatState.config != null && !_geminiHydrated) {
+      _geminiEnabled = chatState.config!['isEnabled'] != false;
+      final m = (chatState.config!['modelName'] ?? '').toString().trim();
+      if (m.isNotEmpty) _selectedGeminiModel = m;
+      _geminiPromptController.text =
+          (chatState.config!['systemPrompt'] ?? '').toString();
+      _geminiHydrated = true;
+    }
+
+    final cfg = emailState.config;
+    if (cfg != null && !_emailHydrated) {
+      _syncEmailFromConfig(cfg);
+    }
+
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.92,
+      ),
+      decoration: const BoxDecoration(
+        color: AppTheme.warmCanvas,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.fromLTRB(14, 10, 14, 16 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 42,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.textTertiary.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradient,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.tune_rounded,
+                  color: AppTheme.solarGold,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Trung tâm Cấu hình AI & Tự động hóa',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.obsidian,
+                      ),
+                    ),
+                    Text(
+                      'Quản lý API Gemini & Báo cáo Email Gmail định kỳ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceVariant,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: AppTheme.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _HubTabPill(
+                    key: const Key('hub_tab_gemini'),
+                    label: '1. API Gemini',
+                    icon: Icons.auto_awesome_rounded,
+                    isSelected: effectiveTab == 0,
+                    onTap: () => setState(() => _activeTabIndex = 0),
+                  ),
+                ),
+                if (canAccessEmailTab) ...[
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _HubTabPill(
+                      key: const Key('hub_tab_email'),
+                      label: '2. Báo cáo Email',
+                      icon: Icons.mark_email_read_rounded,
+                      isSelected: effectiveTab == 1,
+                      onTap: () => setState(() => _activeTabIndex = 1),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Flexible(
+            child: SingleChildScrollView(
+              child: effectiveTab == 0
+                  ? _buildGeminiTab(chatState, isAdmin)
+                  : _buildEmailReportTab(emailState, authState, cfg),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGeminiTab(ChatState chatState, bool isAdmin) {
+    final modelOptions = List<String>.from(_defaultGeminiModels);
+    if (_selectedGeminiModel.isNotEmpty &&
+        !modelOptions.contains(_selectedGeminiModel)) {
+      modelOptions.insert(0, _selectedGeminiModel);
+    }
+    final maskedKey = (chatState.config?['maskedApiKey'] ?? '').toString();
+
+    return GlassCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            activeThumbColor: AppTheme.solarGold,
+            activeTrackColor: AppTheme.obsidian,
+            title: const Text(
+              'Kích hoạt Chatbot AI trên hệ thống',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.obsidian,
+              ),
+            ),
+            value: _geminiEnabled,
+            onChanged: isAdmin
+                ? (val) => setState(() => _geminiEnabled = val)
+                : null,
+          ),
+          if (!isAdmin)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.amberSoft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                'Chỉ tài khoản Quản trị viên (Admin) mới có quyền sửa cấu hình API Key Gemini.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.warning,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'Gemini API Key',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              if (maskedKey.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.emeraldLight,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Khóa hiện tại: $maskedKey',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.emerald,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('hub_gemini_apikey_field'),
+            controller: _geminiKeyController,
+            enabled: isAdmin,
+            obscureText: _obscureGeminiKey,
+            decoration: InputDecoration(
+              hintText: 'AQ... hoặc AIza... (để trống nếu giữ khóa cũ)',
+              prefixIcon: const Icon(Icons.key_rounded),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscureGeminiKey
+                      ? Icons.visibility_rounded
+                      : Icons.visibility_off_rounded,
+                ),
+                onPressed: () =>
+                    setState(() => _obscureGeminiKey = !_obscureGeminiKey),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            key: const Key('hub_gemini_model_dropdown'),
+            initialValue: _selectedGeminiModel,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Model Gemini sử dụng',
+              prefixIcon: Icon(Icons.memory_rounded),
+            ),
+            items: modelOptions
+                .map(
+                  (m) => DropdownMenuItem(
+                    value: m,
+                    child: Text(
+                      m,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: isAdmin
+                ? (val) {
+                    if (val != null) {
+                      setState(() => _selectedGeminiModel = val);
+                    }
+                  }
+                : null,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('hub_gemini_prompt_field'),
+            controller: _geminiPromptController,
+            enabled: isAdmin,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Chỉ dẫn hệ thống (System Prompt)',
+            ),
+          ),
+          if (_geminiFeedbackMsg != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: _geminiFeedbackOk
+                    ? AppTheme.successLight
+                    : AppTheme.errorLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                _geminiFeedbackMsg!,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color:
+                      _geminiFeedbackOk ? AppTheme.success : AppTheme.error,
+                ),
+              ),
+            ),
+          ],
+          if (isAdmin) ...[
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isNarrow = constraints.maxWidth < 340;
+                final testBtn = OutlinedButton.icon(
+                  key: const Key('hub_gemini_test_btn'),
+                  onPressed: _isTestingGemini || _isSavingGemini
+                      ? null
+                      : _testGeminiConnection,
+                  icon: _isTestingGemini
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.network_check_rounded, size: 17),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Kiểm tra API', maxLines: 1),
+                  ),
+                );
+
+                final saveBtn = ElevatedButton.icon(
+                  key: const Key('hub_gemini_save_btn'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.obsidian,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: _isSavingGemini || _isTestingGemini
+                      ? null
+                      : _saveGeminiConfig,
+                  icon: _isSavingGemini
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_rounded, size: 16),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Lưu cấu hình', maxLines: 1),
+                  ),
+                );
+
+                if (isNarrow) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      testBtn,
+                      const SizedBox(height: 8),
+                      saveBtn,
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: testBtn),
+                    const SizedBox(width: 8),
+                    Expanded(child: saveBtn),
+                  ],
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmailReportTab(
+    EmailReportConfigState emailState,
+    AuthState authState,
+    EmailReportConfigModel? cfg,
+  ) {
+    if (emailState.isLoading && cfg == null) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final isManagerOnly = authState.user != null && !authState.isAdmin;
+    final canEditSmtp =
+        (cfg?.canEditSmtpCredentials ?? true) && !isManagerOnly;
+    final hasAppPass = cfg?.hasAppPassword ?? false;
+    final timeStr =
+        '${_sendTime.hour.toString().padLeft(2, '0')}:${_sendTime.minute.toString().padLeft(2, '0')}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (emailState.errorMessage != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTheme.errorLight,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              emailState.errorMessage!,
+              style: const TextStyle(
+                color: AppTheme.error,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        GlassCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: AppTheme.solarGold,
+                activeTrackColor: AppTheme.obsidian,
+                title: const Text(
+                  'Bật gửi báo cáo tự động',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.obsidian,
+                  ),
+                ),
+                subtitle: Text(
+                  _emailEnabled
+                      ? 'Sẽ gửi lúc $timeStr (${_scheduleFrequency == 'Weekly' ? 'Hàng tuần - Chủ nhật' : 'Hàng ngày'})'
+                      : 'Đang tạm tắt lịch gửi tự động',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                value: _emailEnabled,
+                onChanged: (val) => setState(() => _emailEnabled = val),
+              ),
+              if (!canEditSmtp)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.amberSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Vai trò Manager: Chỉ Admin được thay đổi Gmail gửi & App Password. Bạn vẫn có thể chỉnh email nhận, giờ gửi và bấm Gửi báo cáo ngay.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.warning,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              TextField(
+                key: const Key('email_rep_sender_email_field'),
+                controller: _senderEmailController,
+                enabled: canEditSmtp,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Gmail gửi',
+                  hintText: 'baocao.khoxr@gmail.com',
+                  prefixIcon: Icon(Icons.alternate_email_rounded),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'App Password 16 ký tự',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: hasAppPass
+                          ? AppTheme.emeraldLight
+                          : AppTheme.surfaceVariant,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      hasAppPass
+                          ? 'Đã lưu mật khẩu mã hóa'
+                          : 'Chưa lưu mật khẩu',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: hasAppPass
+                            ? AppTheme.emerald
+                            : AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: const Key('email_rep_app_password_field'),
+                controller: _appPasswordController,
+                enabled: canEditSmtp,
+                obscureText: true,
+                decoration: InputDecoration(
+                  hintText: hasAppPass
+                      ? 'Để trống để giữ mật khẩu cũ'
+                      : 'xxxx xxxx xxxx xxxx',
+                  prefixIcon: const Icon(Icons.key_rounded),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('email_rep_sender_name_field'),
+                controller: _senderNameController,
+                enabled: canEditSmtp,
+                decoration: const InputDecoration(
+                  labelText: 'Tên hiển thị người gửi',
+                  hintText: 'KhoXR Báo Cáo Tự Động',
+                  prefixIcon: Icon(Icons.badge_outlined),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('email_rep_recipients_field'),
+                controller: _recipientsController,
+                maxLines: 2,
+                minLines: 1,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Danh sách Email nhận (cách nhau dấu phẩy)',
+                  hintText: 'giamdoc@congty.vn, quanly@congty.vn',
+                  prefixIcon: Icon(Icons.group_outlined),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Hàng ngày'),
+                    selected: _scheduleFrequency == 'Daily',
+                    onSelected: (_) =>
+                        setState(() => _scheduleFrequency = 'Daily'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Hàng tuần'),
+                    selected: _scheduleFrequency == 'Weekly',
+                    onSelected: (_) =>
+                        setState(() => _scheduleFrequency = 'Weekly'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _pickSendTime,
+                    icon: const Icon(Icons.schedule_rounded, size: 16),
+                    label: Text(
+                      'Giờ gửi $timeStr',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: AppTheme.solarGold,
+                activeTrackColor: AppTheme.obsidian,
+                title: const Text(
+                  'Kèm AI phân tích & đề xuất',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                value: _includeAi,
+                onChanged: (val) => setState(() => _includeAi = val),
+              ),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final isNarrow = constraints.maxWidth < 340;
+                  final saveButton = ElevatedButton.icon(
+                    key: const Key('email_rep_save_btn'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.obsidian,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: emailState.isSubmitting
+                        ? null
+                        : () => _saveEmailConfig(),
+                    icon: emailState.isSaving
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.save_rounded, size: 16),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Lưu cấu hình', maxLines: 1),
+                    ),
+                  );
+
+                  final sendNowButton = ElevatedButton(
+                    key: const Key('email_rep_send_now_btn'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.solarGold,
+                      foregroundColor: AppTheme.obsidian,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed:
+                        emailState.isSubmitting ? null : _sendEmailNow,
+                    child: emailState.isSending
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppTheme.obsidian,
+                            ),
+                          )
+                        : const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '🚀 Gửi báo cáo ngay',
+                              maxLines: 1,
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                  );
+
+                  if (isNarrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        saveButton,
+                        const SizedBox(height: 8),
+                        sendNowButton,
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      Expanded(child: saveButton),
+                      const SizedBox(width: 8),
+                      Expanded(child: sendNowButton),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        if (cfg?.lastRunMessage != null && cfg!.lastRunMessage!.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          GlassCard(
+            padding: const EdgeInsets.all(12),
+            variant: GlassCardVariant.milky,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  cfg.lastRunStatus?.toLowerCase() == 'success'
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
+                  color: cfg.lastRunStatus?.toLowerCase() == 'success'
+                      ? AppTheme.emerald
+                      : AppTheme.error,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (cfg.lastRunStatus != null)
+                        Text(
+                          'Trạng thái gần nhất: ${cfg.lastRunStatus}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.obsidian,
+                          ),
+                        ),
+                      Text(
+                        cfg.lastRunMessage!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        const Text(
+          'Lịch sử 5 lần gửi gần nhất',
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.obsidian,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (emailState.logs.isEmpty)
+          const GlassCard(
+            padding: EdgeInsets.all(14),
+            child: Text(
+              'Chưa có lịch sử gửi email báo cáo.',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          )
+        else
+          ...emailState.logs.take(5).map((log) {
+            final df = DateFormat('dd/MM HH:mm');
+            final localTime = log.createdAtUtc?.toLocal();
+            final timeLabel = localTime != null ? df.format(localTime) : '--';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GlassCard(
+                padding: const EdgeInsets.all(11),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      log.isSuccess
+                          ? Icons.mark_email_read_rounded
+                          : Icons.mail_lock_rounded,
+                      color: log.isSuccess ? AppTheme.emerald : AppTheme.error,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            log.subject,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.obsidian,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${log.triggerType == 'Scheduled' ? 'Định kỳ' : 'Gửi ngay'} • $timeLabel • ${log.recipients}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          if (log.errorSummary != null &&
+                              log.errorSummary!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                log.errorSummary!,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppTheme.error,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+}
+
+class _HubTabPill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _HubTabPill({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? AppTheme.obsidian : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: isSelected ? AppTheme.solarGold : AppTheme.textSecondary,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? AppTheme.solarGold : AppTheme.obsidian,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

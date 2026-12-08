@@ -1,9 +1,234 @@
-        <!-- ================= 8. VIEW: USERS ================= -->
+        <!-- ================= 8. VIEW: USERS & AUTOMATION HUB ================= -->
         <section class="view-section" id="view-users">
+          <!-- UNIFIED AI & AUTOMATION CONFIGURATION HUB -->
+          <div class="bento-card automation-hub-card" id="automation-hub-card">
+            <div class="automation-hub-header">
+              <div>
+                <h3 class="card-title" style="margin: 0 0 4px 0; font-size: 17px; font-weight: 800;">
+                  ⚙️ Trung tâm Cấu hình AI &amp; Tự động hóa
+                </h3>
+                <span class="card-subtitle">
+                  Quản lý tập trung kết nối API Gemini và lịch tự động tổng hợp báo cáo gửi Gmail
+                </span>
+              </div>
+              <div class="automation-hub-tabs" id="automation-hub-tabs" role="tablist">
+                <button type="button" class="automation-hub-tab active" id="btn-hub-tab-gemini"
+                  data-hub-tab="gemini" role="tab" aria-selected="true">
+                  <i class="fa-solid fa-plug-circle-bolt"></i>
+                  <span>1. Kết nối API Gemini</span>
+                </button>
+                <button type="button" class="automation-hub-tab" id="btn-hub-tab-email"
+                  data-hub-tab="email" role="tab" aria-selected="false">
+                  <i class="fa-solid fa-envelope-open-text"></i>
+                  <span>2. Báo cáo Email Tự động</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- PANEL 1: KẾT NỐI & MÔ HÌNH AI GEMINI -->
+            <div class="automation-hub-panel active" id="hub-panel-gemini" role="tabpanel">
+              <form id="form-ai-config">
+                <div
+                  style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: rgba(245, 242, 235, 0.72); border: 1px solid var(--border-hairline); margin-bottom: 14px;">
+                  <label for="ai-cfg-enabled"
+                    style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; cursor: pointer;">
+                    <input type="checkbox" id="ai-cfg-enabled"
+                      style="width: 17px; height: 17px; accent-color: var(--obsidian); cursor: pointer;">
+                    <span>Kích hoạt Chatbot AI trên hệ thống</span>
+                  </label>
+                  <span class="badge badge-success" id="ai-config-status-badge">Đang bật</span>
+                </div>
+
+                <div class="email-rep-grid">
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                      <label class="form-label" for="ai-cfg-apikey" style="margin-bottom: 0;">Gemini API Key *</label>
+                      <span style="font-size: 11px; color: var(--text-muted);" id="ai-cfg-masked-hint">--</span>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                      <input type="password" class="form-control" id="ai-cfg-apikey"
+                        placeholder="Nhập API Key mới (hoặc giữ nguyên khóa hiện tại)..." autocomplete="off">
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-apikey-visibility"
+                        title="Hiện / Ẩn API Key" style="flex-shrink: 0; border-radius: 11px; height: 40px; padding: 0 12px;">
+                        <i class="fa-solid fa-eye"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="ai-cfg-model">Model Gemini sử dụng *</label>
+                    <select class="form-control" id="ai-cfg-model">
+                      <option value="gemini-3.5-flash">gemini-3.5-flash (Khuyên dùng - Nhanh &amp; Chính xác)</option>
+                      <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhanh)</option>
+                      <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                      <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+                      <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+                      <option value="gemini-3.7-flash">gemini-3.7-flash</option>
+                      <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                      <option value="gemini-flash-latest">gemini-flash-latest</option>
+                      <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+                      <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Phân tích sâu)</option>
+                      <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 14px;">
+                  <label class="form-label" for="ai-cfg-prompt">Chỉ dẫn hệ thống (System Prompt)</label>
+                  <textarea class="form-control" id="ai-cfg-prompt" rows="3"
+                    placeholder="Hướng dẫn cách trợ lý AI trả lời..."></textarea>
+                </div>
+
+                <div id="ai-cfg-updated-meta" style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 10px;">
+                  Cập nhật lần cuối: --
+                </div>
+
+                <div id="ai-cfg-test-result"
+                  style="display: none; padding: 11px 13px; border-radius: 12px; font-size: 12.5px; font-weight: 600; line-height: 1.45; margin-bottom: 12px;">
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-secondary" id="btn-test-ai-connection">
+                    <i class="fa-solid fa-wave-square"></i>
+                    <span>Kiểm tra kết nối API</span>
+                  </button>
+                  <button type="submit" class="btn btn-primary" id="btn-save-ai-config">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Lưu cấu hình</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- PANEL 2: BÁO CÁO EMAIL TỰ ĐỘNG (AI + GMAIL) -->
+            <div class="automation-hub-panel" id="hub-panel-email" role="tabpanel">
+              <div id="email-rep-card">
+                <div class="email-rep-header">
+                  <div>
+                    <h4 style="font-size: 15.5px; font-weight: 800; color: var(--obsidian); margin: 0 0 4px 0;">
+                      📧 Báo cáo Email Tự động (AI + Gmail)
+                    </h4>
+                    <p style="font-size: 12.5px; color: var(--text-secondary); margin: 0;">
+                      Tự động tổng hợp doanh thu, tồn kho, lô cận hạn và nhận định điều hành AI gửi về hộp thư lãnh đạo
+                    </p>
+                  </div>
+                  <div class="email-rep-header-actions">
+                    <span class="email-rep-status-badge" id="email-rep-status-badge">Đang tạm tắt</span>
+                    <label class="khoxr-switch" title="Bật hoặc tắt tự động gửi báo cáo định kỳ">
+                      <input type="checkbox" id="email-rep-enabled">
+                      <span class="khoxr-switch-track"></span>
+                      <span>Bật gửi định kỳ</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div id="email-rep-smtp-note"
+                  style="display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12.5px; font-weight: 600;">
+                  <i class="fa-solid fa-shield-halved" style="margin-right: 6px;"></i>
+                  Tài khoản Quản lý (Manager): Chỉ Quản trị viên (Admin) được thay đổi Gmail gửi &amp; App Password. Bạn vẫn có thể cấu hình lịch gửi, email nhận và bấm Gửi báo cáo ngay.
+                </div>
+
+                <form id="form-email-report-config">
+                  <div class="email-rep-grid">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="email-rep-sender-email">Gmail gửi báo cáo *</label>
+                      <input type="email" class="form-control" id="email-rep-sender-email"
+                        placeholder="baocao.khoxr@gmail.com">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="email-rep-app-password">
+                        App Password (16 ký tự)
+                        <span class="email-rep-password-badge" id="email-rep-password-badge">Chưa lưu mật khẩu</span>
+                      </label>
+                      <input type="password" class="form-control" id="email-rep-app-password" autocomplete="new-password"
+                        placeholder="xxxx xxxx xxxx xxxx (để trống nếu giữ mật khẩu cũ)">
+                      <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+                        Dùng App Password 16 ký tự của Google (tự động xóa khoảng trắng &amp; mã hóa an toàn).
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="email-rep-sender-name">Tên hiển thị người gửi</label>
+                      <input type="text" class="form-control" id="email-rep-sender-name"
+                        placeholder="KhoXR Báo Cáo Tự Động">
+                    </div>
+                  </div>
+
+                  <div class="email-rep-grid" style="grid-template-columns: 2fr 1fr 1fr;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="email-rep-recipients">Danh sách Email nhận (cách nhau bởi dấu phẩy) *</label>
+                      <input type="text" class="form-control" id="email-rep-recipients"
+                        placeholder="giamdoc@congty.vn, quanlykho@congty.vn">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="email-rep-frequency">Tần suất gửi</label>
+                      <select class="form-control" id="email-rep-frequency">
+                        <option value="Daily">Hàng ngày</option>
+                        <option value="Weekly">Hàng tuần (Chủ nhật)</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="email-rep-time">Giờ gửi (Giờ VN)</label>
+                      <input type="time" class="form-control" id="email-rep-time" value="21:00">
+                    </div>
+                  </div>
+
+                  <div class="email-rep-actions-row">
+                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--obsidian);">
+                      <input type="checkbox" id="email-rep-include-ai" checked style="width: 16px; height: 16px; accent-color: var(--obsidian);">
+                      <span>Kèm AI phân tích điều hành &amp; đề xuất hành động (qua LLM Gateway)</span>
+                    </label>
+
+                    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                      <button type="submit" class="btn btn-primary" id="btn-email-rep-save">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Lưu cấu hình</span>
+                      </button>
+                      <button type="button" class="btn btn-gold" id="btn-email-rep-send-now">
+                        <span>🚀 Gửi báo cáo ngay</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+
+                <div class="email-rep-last-run" id="email-rep-last-run-box">
+                  Chưa có lịch sử chạy tự động hoặc gửi kiểm tra.
+                </div>
+
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: var(--obsidian);">
+                      <i class="fa-solid fa-clock-rotate-left" style="color: var(--amber-hover); margin-right: 6px;"></i>
+                      Lịch sử 5 lần gửi gần nhất
+                    </h4>
+                  </div>
+                  <div class="email-rep-logs-wrap">
+                    <table class="email-rep-logs-table">
+                      <thead>
+                        <tr>
+                          <th>Thời gian</th>
+                          <th>Loại</th>
+                          <th>Người nhận</th>
+                          <th>Tiêu đề &amp; Kết quả</th>
+                          <th>AI</th>
+                          <th>Trạng thái</th>
+                        </tr>
+                      </thead>
+                      <tbody id="email-rep-logs-body">
+                        <tr>
+                          <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 14px;">Đang tải lịch sử...</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="action-bar">
             <div>
-              <h3 class="card-title">Danh Sách Người Dùng & Phân Quyền</h3>
-              <span class="card-subtitle">Quản lý quyền hạn truy cập hệ thống (Admin & Nhân viên)</span>
+              <h3 class="card-title">Danh Sách Người Dùng &amp; Phân Quyền</h3>
+              <span class="card-subtitle">Quản lý quyền hạn truy cập hệ thống (Admin &amp; Nhân viên)</span>
             </div>
             <button class="btn btn-primary" id="btn-add-user">
               <i class="fa-solid fa-user-shield"></i>
@@ -34,7 +259,7 @@
           <div class="action-bar" style="margin-top: 8px; gap: 10px; flex-wrap: wrap;">
             <div>
               <h3 class="card-title">Nhật Ký Thao Tác Hệ Thống (Audit Log)</h3>
-              <span class="card-subtitle">Theo dõi thay đổi giá sản phẩm, đơn hàng, phân quyền & cấu hình API</span>
+              <span class="card-subtitle">Theo dõi thay đổi giá sản phẩm, đơn hàng, phân quyền &amp; cấu hình API</span>
             </div>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <div class="khoxr-cp-date-pair" id="audit-date-filter-wrap" style="display: none;">

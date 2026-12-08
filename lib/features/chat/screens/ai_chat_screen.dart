@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_and_automation_hub_sheet.dart';
 import '../../../core/widgets/glass_widgets.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
-import '../widgets/ai_config_dialog.dart';
 import '../widgets/chat_input_bar.dart';
 import '../widgets/chat_message_bubble.dart';
 import '../widgets/chat_suggestion_chips.dart';
@@ -69,8 +68,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
   }
 
   Future<void> _openConfig() async {
-    final isAdmin = ref.read(authProvider).isAdmin;
-    await showAiConfigDialog(context: context, ref: ref, isAdmin: isAdmin);
+    await showAiAndAutomationHubSheet(context: context, initialTabIndex: 0);
   }
 
   @override

@@ -1,7 +1,7 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escapeHtml, formatDate } from '../core/utils.js';
-import { showToast } from '../core/ui.js';
+import { showToast, switchView } from '../core/ui.js';
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
 import { renderDashboardMetrics } from './dashboard.js?v=20261203_v27';
 
@@ -152,7 +152,7 @@ function renderEmailReportLogs(logs) {
   }).join('');
 }
 
-async function loadEmailReportSection() {
+export async function loadEmailReportSection() {
   const card = document.getElementById('email-rep-card');
   if (!card) return;
 
@@ -271,7 +271,7 @@ async function sendEmailReportNow() {
   }
 }
 
-function initEmailReportEvents() {
+export function initEmailReportEvents() {
   if (emailReportBound) return;
   const form = document.getElementById('form-email-report-config');
   if (!form) return;
@@ -303,6 +303,10 @@ function initEmailReportEvents() {
 function initReportsToolbarAndCopilot() {
   const fromEl = document.getElementById('rep-date-from');
   const toEl = document.getElementById('rep-date-to');
+  const shortcutBtn = document.getElementById('btn-rep-open-automation-hub');
+  if (shortcutBtn) {
+    shortcutBtn.style.display = canManageEmailReports() ? '' : 'none';
+  }
 
   if (!reportsBound) {
     reportsBound = true;
@@ -317,11 +321,15 @@ function initReportsToolbarAndCopilot() {
       });
     });
 
+    shortcutBtn?.addEventListener('click', () => {
+      state.pendingAutomationHubTab = 'email';
+      state.scrollToAutomationHub = true;
+      switchView('users');
+    });
+
     fromEl?.addEventListener('change', () => loadReports(true));
     toEl?.addEventListener('change', () => loadReports(true));
   }
-
-  initEmailReportEvents();
 
   if (!reportsCopilot && document.getElementById('reports-copilot-mount')) {
     reportsCopilot = mountCopilotBar('reports-copilot-mount', {
@@ -352,22 +360,19 @@ export async function loadReports(force = false) {
   try {
     const df = document.getElementById('rep-date-from')?.value || '';
     const dt = document.getElementById('rep-date-to')?.value || '';
-    const overviewPromise = (df || dt || force)
-      ? (() => {
-          const qs = new URLSearchParams();
-          if (df) qs.set('fromDate', df);
-          if (dt) qs.set('toDate', dt);
-          const url = qs.toString() ? `/api/Reports/Overview?${qs.toString()}` : '/api/Reports/Overview';
-          return api(url);
-        })()
-      : (state.overview ? Promise.resolve(state.overview) : api('/api/Reports/Overview'));
-
-    const [overviewData] = await Promise.all([
-      overviewPromise,
-      loadEmailReportSection()
-    ]);
-    state.overview = overviewData;
-    renderDashboardMetrics(state.overview);
+    if (df || dt || force) {
+      const qs = new URLSearchParams();
+      if (df) qs.set('fromDate', df);
+      if (dt) qs.set('toDate', dt);
+      const url = qs.toString() ? `/api/Reports/Overview?${qs.toString()}` : '/api/Reports/Overview';
+      state.overview = await api(url);
+      renderDashboardMetrics(state.overview);
+    } else if (state.overview) {
+      renderDashboardMetrics(state.overview);
+    } else {
+      state.overview = await api('/api/Reports/Overview');
+      renderDashboardMetrics(state.overview);
+    }
   } catch (err) {
     showToast(`Lỗi tải báo cáo kỳ chọn: ${err.message}`, 'error');
   }

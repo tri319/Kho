@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ai_and_automation_hub_sheet.dart';
 import '../../../core/widgets/ai_copilot_banner.dart';
 import '../../../core/widgets/common_error_widget.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/copilot_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/report_provider.dart';
-import '../widgets/email_report_config_sheet.dart';
 import '../widgets/report_charts_view.dart';
 import '../widgets/report_summary_cards.dart';
 import '../widgets/top_products_ranking_list.dart';
@@ -95,7 +95,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             : 'Đang tạm tắt • Nhấn để cấu hình hoặc gửi ngay';
 
     return GlassCard(
-      onTap: () => showEmailReportConfigSheet(context),
+      onTap: () => showAiAndAutomationHubSheet(
+        context: context,
+        initialTabIndex: 1,
+      ),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Row(
         children: [
@@ -182,7 +185,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
-            onPressed: () => showEmailReportConfigSheet(context),
+            onPressed: () => showAiAndAutomationHubSheet(
+              context: context,
+              initialTabIndex: 1,
+            ),
             child: const Text(
               'Cấu hình',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),

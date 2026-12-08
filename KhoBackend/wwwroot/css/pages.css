@@ -1898,3 +1898,94 @@
 .email-rep-logs-table tr:last-child td {
   border-bottom: none;
 }
+
+/* ==========================================================================
+   UNIFIED AI & AUTOMATION HUB (IN USERS / ADMIN VIEW)
+   ========================================================================== */
+.chatbot-shortcut-pill {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  border: 1px solid rgba(245, 208, 66, 0.4);
+  background: rgba(245, 208, 66, 0.14);
+  color: #FDE68A;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.chatbot-shortcut-pill:hover {
+  background: var(--solar-gold);
+  color: var(--obsidian);
+  border-color: var(--solar-gold);
+}
+
+.automation-hub-card {
+  padding: 22px 24px;
+  margin-bottom: 22px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 253, 249, 0.95) 100%);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+}
+
+.automation-hub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--warm-divider);
+}
+
+.automation-hub-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: rgba(28, 25, 23, 0.06);
+  border: 1px solid var(--border-hairline);
+  flex-wrap: wrap;
+}
+
+.automation-hub-tab {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all var(--transition-fast);
+}
+
+.automation-hub-tab:hover {
+  color: var(--obsidian);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.automation-hub-tab.active {
+  background: var(--obsidian);
+  color: #FDE68A;
+  box-shadow: 0 2px 8px rgba(20, 20, 19, 0.18);
+}
+
+.automation-hub-panel {
+  display: none;
+  animation: v4FadeSlide 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.automation-hub-panel.active {
+  display: block;
+}

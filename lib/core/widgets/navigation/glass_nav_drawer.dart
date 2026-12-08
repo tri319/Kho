@@ -8,6 +8,7 @@ import '../../../features/chat/screens/ai_chat_screen.dart';
 import '../../../features/products/screens/category_list_screen.dart';
 import '../../constants/api_constants.dart';
 import '../../theme/app_theme.dart';
+import '../ai_and_automation_hub_sheet.dart';
 import '../glass_widgets.dart';
 import '../server_connection_dialog.dart';
 
@@ -32,6 +33,7 @@ class GlassNavDrawer extends ConsumerWidget {
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final isAdmin = authState.isAdmin;
+    final canManageAiAutomation = authState.canManageEmailReports;
     final name =
         (user?['name'] ?? user?['fullName'] ?? 'Quản Lý Kho').toString();
     final resolvedAvatar = ApiConstants.resolveImageUrl(
@@ -226,6 +228,22 @@ class GlassNavDrawer extends ConsumerWidget {
                                 MaterialPageRoute(
                                   builder: (_) => const UserManagementScreen(),
                                 ),
+                              );
+                            },
+                          ),
+                        if (canManageAiAutomation)
+                          _buildSecondaryTile(
+                            icon: Icons.tune_rounded,
+                            title: 'Cấu hình AI & Tự động hóa',
+                            badgeTone: true,
+                            onTap: () {
+                              final navCtx =
+                                  Navigator.of(context, rootNavigator: true)
+                                      .context;
+                              Navigator.pop(context);
+                              showAiAndAutomationHubSheet(
+                                context: navCtx,
+                                initialTabIndex: 0,
                               );
                             },
                           ),

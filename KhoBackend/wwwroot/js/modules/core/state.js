@@ -18,7 +18,9 @@ export const state = {
   chartRevenue: null,
   chartReportsRevenue: null,
   chartCategory: null,
-  currentBarcodeProduct: null
+  currentBarcodeProduct: null,
+  pendingAutomationHubTab: null,
+  scrollToAutomationHub: false
 };
 
 export const chatState = {
