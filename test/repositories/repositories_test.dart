@@ -8,6 +8,7 @@ import 'package:kho/core/constants/api_constants.dart';
 import 'package:kho/core/services/secure_token_storage.dart';
 import 'package:kho/data/models/order_model.dart';
 import 'package:kho/data/repositories/auth_repository.dart';
+import 'package:kho/data/repositories/facebook_repository.dart';
 import 'package:kho/data/repositories/inventory_repository.dart';
 import 'package:kho/data/repositories/order_repository.dart';
 import 'package:kho/data/repositories/report_repository.dart';
@@ -507,6 +508,120 @@ void main() {
       expect(logs.length, 1);
       expect(logs.first.isSuccess, true);
       expect(logs.first.triggerType, 'ManualTest');
+    });
+  });
+
+  group('FacebookRepository Auto-Posting', () {
+    test('getConfig, verifyConnection, generateDraft, publishPost and getLogs work cleanly', () async {
+      setHttpClientForTest(MockClient((request) async {
+        if (request.url.path.endsWith('/api/facebook/config') && request.method == 'GET') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'id': 1,
+              'isAutoPostEnabled': true,
+              'graphApiVersion': 'v22.0',
+              'pageId': '109876543210987',
+              'pageName': 'KhoXR Official',
+              'hasPageAccessToken': true,
+              'autoPostTriggerType': 'NearExpiryAndNew',
+              'scheduleHourLocal': 10,
+              'scheduleMinuteLocal': 0,
+              'defaultCallToAction': 'Inbox ngay!',
+              'canEditPageCredentials': true,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        if (request.url.path.endsWith('/api/facebook/verify-connection') && request.method == 'POST') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'success': true,
+              'pageId': '109876543210987',
+              'pageName': 'KhoXR Official',
+              'message': 'Đã kết nối Fanpage KhoXR Official',
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        if (request.url.path.endsWith('/api/facebook/generate-draft') && request.method == 'POST') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'productId': 5,
+              'productName': 'Matcha Uji',
+              'campaignGoal': 'Xả hàng cận hạn',
+              'caption': '🔥 DEAL SỐC Matcha Uji 150.000đ',
+              'usedAi': true,
+              'modelUsed': 'gemini-3.5-flash',
+              'hasProductImage': true,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        if (request.url.path.endsWith('/api/facebook/publish') && request.method == 'POST') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'success': true,
+              'message': 'Đăng thành công!',
+              'facebookPostId': '109876_999',
+              'hasPhoto': true,
+              'usedAi': true,
+              'modelUsed': 'gemini-3.5-flash',
+              'logId': 12,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        if (request.url.path.endsWith('/api/facebook/logs') && request.method == 'GET') {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode([
+              {
+                'id': 12,
+                'productId': 5,
+                'productName': 'Matcha Uji',
+                'triggerType': 'ManualAiPost',
+                'caption': '🔥 DEAL SỐC',
+                'hasPhoto': true,
+                'facebookPostId': '109876_999',
+                'isSuccess': true,
+                'createdAtUtc': '2026-12-09T03:00:00Z',
+              }
+            ])),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
+        return http.Response('Not Found', 404);
+      }));
+
+      final repo = FacebookRepository();
+      final cfg = await repo.getConfig();
+      expect(cfg.isAutoPostEnabled, isTrue);
+      expect(cfg.hasPageAccessToken, isTrue);
+
+      final verified = await repo.verifyConnection(pageId: '109876543210987');
+      expect(verified.success, isTrue);
+      expect(verified.pageName, 'KhoXR Official');
+
+      final draft = await repo.generateDraft(productId: 5);
+      expect(draft.usedAi, isTrue);
+      expect(draft.caption, contains('Matcha Uji'));
+
+      final published = await repo.publishPost(productId: 5, attachPhoto: true);
+      expect(published.success, isTrue);
+      expect(published.facebookPostId, '109876_999');
+
+      final logs = await repo.getLogs(limit: 10);
+      expect(logs.length, 1);
+      expect(logs.first.facebookPostId, '109876_999');
     });
   });
 }

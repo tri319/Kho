@@ -1,5 +1,6 @@
 import { debounce } from '../core/utils.js';
 import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261203_v27';
+import { openFacebookPostModal, initFacebookConfigEvents } from './facebook_posts.js?v=20261209_v30';
 import {
   getCurrentFilteredProducts,
   getCurrentFilterSummary,
@@ -136,6 +137,8 @@ export function setupProductAndCategoryEvents() {
   document.getElementById('btn-add-product')?.addEventListener('click', openAddProductModal);
   document.getElementById('btn-add-category')?.addEventListener('click', openAddCategoryModal);
   document.getElementById('btn-export-products-csv')?.addEventListener('click', exportProductsCsvWeb);
+  document.getElementById('btn-products-open-fb-post')?.addEventListener('click', () => openFacebookPostModal(null));
+  initFacebookConfigEvents();
 
   const dropzone = document.getElementById('prod-dropzone');
   if (dropzone) {

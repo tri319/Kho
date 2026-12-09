@@ -6,12 +6,18 @@ import 'package:kho/core/providers/repository_providers.dart';
 import 'package:kho/core/widgets/ai_and_automation_hub_sheet.dart';
 import 'package:kho/core/widgets/navigation/glass_nav_drawer.dart';
 import 'package:kho/data/models/email_report_model.dart';
+import 'package:kho/data/models/facebook_post_model.dart';
+import 'package:kho/data/models/product_model.dart';
 import 'package:kho/data/models/report_model.dart';
 import 'package:kho/data/repositories/chat_repository.dart';
+import 'package:kho/data/repositories/facebook_repository.dart';
 import 'package:kho/data/repositories/report_repository.dart';
 import 'package:kho/features/auth/providers/auth_provider.dart';
+import 'package:kho/features/products/widgets/product_card.dart';
+import 'package:kho/features/products/widgets/product_facebook_post_sheet.dart';
 import 'package:kho/features/reports/screens/reports_screen.dart';
 import 'package:kho/features/reports/widgets/email_report_config_sheet.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAuthNotifier extends AuthNotifier {
@@ -222,6 +228,139 @@ class _FakeReportRepository extends ReportRepository {
   }
 }
 
+class _FakeFacebookRepository extends FacebookRepository {
+  FacebookPageConfigModel config;
+  List<FacebookPostLogModel> logs;
+  int verifyCalls = 0;
+  int draftCalls = 0;
+  int publishCalls = 0;
+  String? lastPublishedCaption;
+  bool? lastAttachPhoto;
+
+  _FakeFacebookRepository({
+    FacebookPageConfigModel? initialConfig,
+    List<FacebookPostLogModel>? initialLogs,
+  })  : config = initialConfig ??
+            const FacebookPageConfigModel(
+              id: 1,
+              isAutoPostEnabled: true,
+              graphApiVersion: 'v22.0',
+              pageId: '109876543210987',
+              pageName: 'KhoXR Official Store',
+              hasPageAccessToken: true,
+              autoPostTriggerType: 'NearExpiryAndNew',
+              scheduleHourLocal: 10,
+              scheduleMinuteLocal: 0,
+              defaultCallToAction: 'Inbox ngay để giữ hàng!',
+              canEditPageCredentials: true,
+            ),
+        logs = initialLogs ??
+            [
+              FacebookPostLogModel(
+                id: 1,
+                productId: 5,
+                productName: 'Sữa tươi Meiji',
+                triggerType: 'ScheduledAutoPost',
+                caption: '🔥 Xả kho giá tốt!',
+                hasPhoto: true,
+                facebookPostId: '109876543210987_777',
+                isSuccess: true,
+                createdAtUtc: DateTime.utc(2026, 12, 9, 3, 0),
+              ),
+            ];
+
+  @override
+  Future<FacebookPageConfigModel> getConfig() async => config;
+
+  @override
+  Future<FacebookPageConfigModel> updateConfig(
+    Map<String, dynamic> payload,
+  ) async {
+    config = FacebookPageConfigModel(
+      id: config.id,
+      isAutoPostEnabled:
+          payload['isAutoPostEnabled'] as bool? ?? config.isAutoPostEnabled,
+      graphApiVersion:
+          payload['graphApiVersion'] as String? ?? config.graphApiVersion,
+      pageId: payload['pageId'] as String? ?? config.pageId,
+      pageName: payload['pageName'] as String? ?? config.pageName,
+      hasPageAccessToken: config.hasPageAccessToken ||
+          ((payload['pageAccessToken'] as String?)?.trim().isNotEmpty ?? false),
+      autoPostTriggerType:
+          payload['autoPostTriggerType'] as String? ??
+              config.autoPostTriggerType,
+      scheduleHourLocal:
+          payload['scheduleHourLocal'] as int? ?? config.scheduleHourLocal,
+      scheduleMinuteLocal:
+          payload['scheduleMinuteLocal'] as int? ?? config.scheduleMinuteLocal,
+      defaultCallToAction:
+          payload['defaultCallToAction'] as String? ??
+              config.defaultCallToAction,
+      canEditPageCredentials: config.canEditPageCredentials,
+    );
+    return config;
+  }
+
+  @override
+  Future<VerifyFacebookConnectionResultModel> verifyConnection({
+    String? graphApiVersion,
+    String? pageId,
+    String? pageAccessToken,
+  }) async {
+    verifyCalls++;
+    return VerifyFacebookConnectionResultModel(
+      success: true,
+      pageId: pageId ?? config.pageId,
+      pageName: config.pageName ?? 'KhoXR Official Store',
+      message: 'Đã kết nối Fanpage "${config.pageName}" thành công.',
+    );
+  }
+
+  @override
+  Future<FacebookPostDraftModel> generateDraft({
+    required int productId,
+    String? campaignGoal,
+  }) async {
+    draftCalls++;
+    return FacebookPostDraftModel(
+      productId: productId,
+      productName: 'Trà Ô Long Nhật Bản',
+      campaignGoal: campaignGoal ?? 'Xả hàng cận hạn',
+      caption: '🔥 DEAL HỜI: Trà Ô Long Nhật Bản chỉ 45.000đ!\n#KhoXR',
+      usedAi: true,
+      modelUsed: 'gemini-3.5-flash',
+      hasProductImage: true,
+    );
+  }
+
+  @override
+  Future<PublishFacebookPostResultModel> publishPost({
+    required int productId,
+    String? customCaption,
+    bool attachPhoto = true,
+    String? campaignGoal,
+  }) async {
+    publishCalls++;
+    lastPublishedCaption = customCaption;
+    lastAttachPhoto = attachPhoto;
+    return PublishFacebookPostResultModel(
+      success: true,
+      message: 'Đã đăng bài lên Fanpage Facebook thành công!',
+      facebookPostId: '109876543210987_888999',
+      hasPhoto: attachPhoto,
+      usedAi: false,
+      modelUsed: 'ManualEdit',
+      caption: customCaption ?? '',
+      publishedAtUtc: DateTime.utc(2026, 12, 9, 4, 0),
+      logId: 2,
+    );
+  }
+
+  @override
+  Future<List<FacebookPostLogModel>> getLogs({int limit = 10}) async =>
+      logs.take(limit).toList();
+}
+
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -280,6 +419,7 @@ void main() {
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
           chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
+          facebookRepositoryProvider.overrideWithValue(_FakeFacebookRepository()),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -346,6 +486,7 @@ void main() {
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
           chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
+          facebookRepositoryProvider.overrideWithValue(_FakeFacebookRepository()),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -433,6 +574,7 @@ void main() {
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
           chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
+          facebookRepositoryProvider.overrideWithValue(_FakeFacebookRepository()),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -473,14 +615,16 @@ void main() {
       logs: sampleLogs(),
     );
     final fakeChatRepo = _FakeChatRepository();
+    final fakeFbRepo = _FakeFacebookRepository();
 
-    // 1. Admin sees both tabs, can test Gemini API & switch to Email tab
+    // 1. Admin sees all 3 tabs, can test Gemini API & switch to Email & Facebook tabs
     await tester.pumpWidget(
       ProviderScope(
         key: const ValueKey('hub-admin'),
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
           chatRepositoryProvider.overrideWithValue(fakeChatRepo),
+          facebookRepositoryProvider.overrideWithValue(fakeFbRepo),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -516,13 +660,26 @@ void main() {
     expect(find.text('Đã lưu mật khẩu mã hóa'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // 2. Employee sees only Tab 1 in read-only mode (Email tab hidden)
+    // Switch to Tab 3 (Fanpage Facebook)
+    await tester.tap(find.byKey(const Key('hub_tab_facebook')));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã lưu Token mã hóa'), findsOneWidget);
+    expect(find.text('Sữa tươi Meiji'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('fb_cfg_verify_btn')));
+    await tester.tap(find.byKey(const Key('fb_cfg_verify_btn')));
+    await tester.pumpAndSettle();
+    expect(fakeFbRepo.verifyCalls, 1);
+    expect(tester.takeException(), isNull);
+
+    // 2. Employee sees only Tab 1 in read-only mode (Email & Facebook tabs hidden)
     await tester.pumpWidget(
       ProviderScope(
         key: const ValueKey('hub-employee'),
         overrides: [
           reportRepositoryProvider.overrideWithValue(fakeRepo),
           chatRepositoryProvider.overrideWithValue(fakeChatRepo),
+          facebookRepositoryProvider.overrideWithValue(fakeFbRepo),
           authProvider.overrideWith(
             () => _FakeAuthNotifier(
               AuthState(
@@ -543,7 +700,122 @@ void main() {
 
     expect(find.byKey(const Key('hub_tab_gemini')), findsOneWidget);
     expect(find.byKey(const Key('hub_tab_email')), findsNothing);
+    expect(find.byKey(const Key('hub_tab_facebook')), findsNothing);
     expect(find.byKey(const Key('hub_gemini_save_btn')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'ProductFacebookPostSheet auto-generates AI draft and publishes post cleanly on 360x800',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final fakeFbRepo = _FakeFacebookRepository();
+    final product = ProductModel(
+      id: 9,
+      sku: 'TEA-009',
+      name: 'Trà Ô Long Nhật Bản',
+      categoryId: 1,
+      price: 45000,
+      costPrice: 30000,
+      stockQuantity: 25,
+      minStockLevel: 5,
+      createdAt: DateTime.now().toIso8601String(),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          facebookRepositoryProvider.overrideWithValue(fakeFbRepo),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ProductFacebookPostSheet(product: product),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI Soạn & Đăng Facebook'), findsOneWidget);
+    expect(fakeFbRepo.draftCalls, 1);
+    expect(find.textContaining('DEAL HỜI'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('fb_post_publish_btn')));
+    await tester.tap(find.byKey(const Key('fb_post_publish_btn')));
+    await tester.pumpAndSettle();
+
+    expect(fakeFbRepo.publishCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'ProductCard renders AI Soạn & Đăng Facebook button for Admin/Manager and hides for Employee on 360x800',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final product = ProductModel(
+      id: 7,
+      sku: 'MILK-07',
+      name: 'Sữa tươi hữu cơ',
+      categoryId: 1,
+      price: 38000,
+      costPrice: 28000,
+      stockQuantity: 40,
+      minStockLevel: 5,
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    final fmt = NumberFormat('#,###', 'vi_VN');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProductCard(
+            key: const ValueKey('card-admin'),
+            product: product,
+            isAdmin: true,
+            currencyFormat: fmt,
+            onTap: () {},
+            onPrintBarcode: () {},
+            onDelete: () {},
+            onFacebookPost: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('AI Soạn & Đăng Facebook'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProductCard(
+            key: const ValueKey('card-emp'),
+            product: product,
+            isAdmin: false,
+            currencyFormat: fmt,
+            onTap: () {},
+            onPrintBarcode: () {},
+            onDelete: () {},
+            onFacebookPost: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('AI Soạn & Đăng Facebook'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

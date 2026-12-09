@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kho/core/constants/api_constants.dart';
 import 'package:kho/data/models/email_report_model.dart';
+import 'package:kho/data/models/facebook_post_model.dart';
 import 'package:kho/data/models/inventory_voucher_model.dart';
 import 'package:kho/data/models/order_model.dart';
 import 'package:kho/data/models/product_model.dart';
@@ -414,6 +415,71 @@ void main() {
       expect(sendRes.modelUsed, 'gemini-3.5-flash');
       expect(sendRes.logId, 22);
       expect(sendRes.sentAtUtc, isNotNull);
+    });
+  });
+
+  group('FacebookPostModel JSON parsing', () {
+    test('FacebookPageConfigModel parses schedule, token flag and credentials permission', () {
+      final cfg = FacebookPageConfigModel.fromMap({
+        'id': 2,
+        'isAutoPostEnabled': true,
+        'graphApiVersion': 'v22.0',
+        'pageId': '109876543210987',
+        'pageName': 'KhoXR Store',
+        'hasPageAccessToken': true,
+        'autoPostTriggerType': 'NearExpiry',
+        'scheduleHourLocal': 9,
+        'scheduleMinuteLocal': 5,
+        'timeZoneId': 'Asia/Ho_Chi_Minh',
+        'defaultCallToAction': 'Inbox ngay!',
+        'lastAutoPostDateLocal': '2026-12-09',
+        'lastRunStatus': 'Success',
+        'lastRunMessage': 'Đã đăng thành công',
+        'canEditPageCredentials': false,
+      });
+
+      expect(cfg.id, 2);
+      expect(cfg.isAutoPostEnabled, isTrue);
+      expect(cfg.pageId, '109876543210987');
+      expect(cfg.pageName, 'KhoXR Store');
+      expect(cfg.hasPageAccessToken, isTrue);
+      expect(cfg.formattedTime, '09:05');
+      expect(cfg.canEditPageCredentials, isFalse);
+    });
+
+    test('FacebookPostDraftModel and PublishFacebookPostResultModel parse cleanly', () {
+      final draft = FacebookPostDraftModel.fromMap({
+        'productId': 12,
+        'productName': 'Sữa tươi hữu cơ',
+        'campaignGoal': 'Xả hàng cận hạn',
+        'caption': '🔥 Deal sốc hôm nay!',
+        'usedAi': true,
+        'modelUsed': 'gemini-3.5-flash',
+        'hasProductImage': true,
+        'imageUrl': '/uploads/products/milk.jpg',
+      });
+
+      expect(draft.productId, 12);
+      expect(draft.usedAi, isTrue);
+      expect(draft.hasProductImage, isTrue);
+
+      final pub = PublishFacebookPostResultModel.fromMap({
+        'success': true,
+        'message': 'Đã đăng thành công',
+        'facebookPostId': '109876_555666',
+        'hasPhoto': true,
+        'usedAi': true,
+        'modelUsed': 'gemini-3.5-flash',
+        'caption': '🔥 Deal sốc hôm nay!',
+        'publishedAtUtc': '2026-12-09T03:00:00Z',
+        'logId': 44,
+      });
+
+      expect(pub.success, isTrue);
+      expect(pub.facebookPostId, '109876_555666');
+      expect(pub.hasPhoto, isTrue);
+      expect(pub.logId, 44);
+      expect(pub.publishedAtUtc, isNotNull);
     });
   });
 }

@@ -8,7 +8,7 @@
                   ⚙️ Trung tâm Cấu hình AI &amp; Tự động hóa
                 </h3>
                 <span class="card-subtitle">
-                  Quản lý tập trung kết nối API Gemini và lịch tự động tổng hợp báo cáo gửi Gmail
+                  Quản lý tập trung kết nối API Gemini, Báo cáo Email Gmail và Tự động đăng Fanpage Facebook
                 </span>
               </div>
               <div class="automation-hub-tabs" id="automation-hub-tabs" role="tablist">
@@ -21,6 +21,11 @@
                   data-hub-tab="email" role="tab" aria-selected="false">
                   <i class="fa-solid fa-envelope-open-text"></i>
                   <span>2. Báo cáo Email Tự động</span>
+                </button>
+                <button type="button" class="automation-hub-tab" id="btn-hub-tab-facebook"
+                  data-hub-tab="facebook" role="tab" aria-selected="false">
+                  <i class="fa-brands fa-facebook"></i>
+                  <span>3. Tự động đăng Fanpage Facebook</span>
                 </button>
               </div>
             </div>
@@ -214,6 +219,135 @@
                         </tr>
                       </thead>
                       <tbody id="email-rep-logs-body">
+                        <tr>
+                          <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 14px;">Đang tải lịch sử...</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANEL 3: TỰ ĐỘNG ĐĂNG FANPAGE FACEBOOK (META GRAPH API + AI) -->
+            <div class="automation-hub-panel" id="hub-panel-facebook" role="tabpanel">
+              <div id="fb-cfg-card">
+                <div class="email-rep-header">
+                  <div>
+                    <h4 style="font-size: 15.5px; font-weight: 800; color: var(--obsidian); margin: 0 0 4px 0;">
+                      📘 Tự động Soạn Bài AI &amp; Đăng Fanpage Facebook
+                    </h4>
+                    <p style="font-size: 12.5px; color: var(--text-secondary); margin: 0;">
+                      Kết nối Meta Graph API để AI tự viết bài giới thiệu hàng mới, xả hàng cận hạn kèm ảnh sản phẩm lên Fanpage
+                    </p>
+                  </div>
+                  <div class="email-rep-header-actions">
+                    <span class="email-rep-status-badge" id="fb-cfg-status-badge">Đang tạm tắt</span>
+                    <label class="khoxr-switch" title="Bật hoặc tắt tự động đăng bài hằng ngày">
+                      <input type="checkbox" id="fb-cfg-enabled">
+                      <span class="khoxr-switch-track"></span>
+                      <span>Bật đăng tự động</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div id="fb-cfg-perm-note"
+                  style="display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12.5px; font-weight: 600;">
+                  <i class="fa-solid fa-shield-halved" style="margin-right: 6px;"></i>
+                  Tài khoản Quản lý (Manager): Chỉ Quản trị viên (Admin) được thay đổi Page ID, Graph API Version &amp; Page Access Token. Bạn vẫn có thể chỉnh lịch đăng, điều kiện chọn hàng, CTA và đăng bài cho sản phẩm.
+                </div>
+
+                <form id="form-fb-page-config">
+                  <div class="email-rep-grid">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="fb-cfg-page-id">Facebook Page ID *</label>
+                      <input type="text" class="form-control" id="fb-cfg-page-id" placeholder="VD: 109876543210987">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="fb-cfg-page-name">Tên Fanpage (tự cập nhật khi kiểm tra)</label>
+                      <input type="text" class="form-control" id="fb-cfg-page-name" placeholder="KhoXR Official Store">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="fb-cfg-graph-version">Meta Graph API Version</label>
+                      <input type="text" class="form-control" id="fb-cfg-graph-version" value="v22.0" placeholder="v22.0">
+                    </div>
+                  </div>
+
+                  <div class="form-group" style="margin-top: 12px;">
+                    <label class="form-label" for="fb-cfg-page-token">
+                      Page Access Token (Mã hóa DataProtection)
+                      <span class="email-rep-password-badge" id="fb-cfg-token-badge">Chưa lưu Token</span>
+                    </label>
+                    <div style="display: flex; gap: 8px;">
+                      <input type="password" class="form-control" id="fb-cfg-page-token" autocomplete="new-password"
+                        placeholder="EAAG... (để trống nếu giữ nguyên Token đã lưu)">
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-fb-toggle-token-visibility"
+                        title="Hiện / Ẩn Token" style="flex-shrink: 0; border-radius: 11px; height: 40px; padding: 0 12px;">
+                        <i class="fa-solid fa-eye"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="email-rep-grid" style="grid-template-columns: 1.3fr 1fr 2fr;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="fb-cfg-trigger-type">Điều kiện chọn hàng tự động</label>
+                      <select class="form-control" id="fb-cfg-trigger-type">
+                        <option value="NearExpiryAndNew">Hàng cận hạn &amp; Hàng mới về</option>
+                        <option value="NearExpiry">Chỉ hàng cận hạn (&le; 30 ngày)</option>
+                        <option value="NewArrival">Chỉ hàng mới nhập (3 ngày)</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="fb-cfg-time">Giờ đăng tự động (VN)</label>
+                      <input type="time" class="form-control" id="fb-cfg-time" value="10:00">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="fb-cfg-cta">Lời kêu gọi hành động mặc định (CTA)</label>
+                      <input type="text" class="form-control" id="fb-cfg-cta"
+                        placeholder="Inbox ngay hoặc ghé cửa hàng để được tư vấn và giữ hàng!">
+                    </div>
+                  </div>
+
+                  <div id="fb-cfg-verify-result"
+                    style="display: none; padding: 11px 13px; border-radius: 12px; font-size: 12.5px; font-weight: 600; line-height: 1.45; margin-top: 12px;">
+                  </div>
+
+                  <div class="email-rep-actions-row">
+                    <button type="button" class="btn btn-secondary" id="btn-fb-verify-connection">
+                      <i class="fa-solid fa-plug-circle-check"></i>
+                      <span>Kiểm tra kết nối Page</span>
+                    </button>
+                    <button type="submit" class="btn btn-primary" id="btn-fb-save-config">
+                      <i class="fa-solid fa-floppy-disk"></i>
+                      <span>Lưu cấu hình Fanpage</span>
+                    </button>
+                  </div>
+                </form>
+
+                <div class="email-rep-last-run" id="fb-cfg-last-run-box">
+                  Chưa có lịch sử tự động đăng bài hoặc đăng thủ công lên Facebook.
+                </div>
+
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: var(--obsidian);">
+                      <i class="fa-solid fa-clock-rotate-left" style="color: #1877F2; margin-right: 6px;"></i>
+                      Lịch sử 10 bài đã đăng Fanpage gần nhất
+                    </h4>
+                  </div>
+                  <div class="email-rep-logs-wrap">
+                    <table class="email-rep-logs-table">
+                      <thead>
+                        <tr>
+                          <th>Thời gian</th>
+                          <th>Sản phẩm</th>
+                          <th>Loại</th>
+                          <th>Ảnh</th>
+                          <th>Post ID / Kết quả</th>
+                          <th>Trạng thái</th>
+                        </tr>
+                      </thead>
+                      <tbody id="fb-post-logs-body">
                         <tr>
                           <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 14px;">Đang tải lịch sử...</td>
                         </tr>

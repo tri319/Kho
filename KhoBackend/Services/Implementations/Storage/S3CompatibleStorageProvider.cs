@@ -125,6 +125,71 @@ namespace KhoBackend.Services.Implementations.Storage
             };
         }
 
+        public async Task<FileStorageOpenResult?> OpenReadAsync(
+            string publicUrlOrRelativePath,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(publicUrlOrRelativePath))
+            {
+                return null;
+            }
+
+            var trimmed = publicUrlOrRelativePath.Trim();
+            Uri? targetUri = null;
+            if (Uri.TryCreate(trimmed, UriKind.Absolute, out var abs) &&
+                (abs.Scheme == Uri.UriSchemeHttp || abs.Scheme == Uri.UriSchemeHttps))
+            {
+                targetUri = abs;
+            }
+            else if (!string.IsNullOrWhiteSpace(_publicBaseUrl))
+            {
+                var rel = trimmed.Replace('\\', '/').TrimStart('/');
+                if (!rel.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+                {
+                    rel = $"uploads/{rel}";
+                }
+                Uri.TryCreate($"{_publicBaseUrl}/{rel}", UriKind.Absolute, out targetUri);
+            }
+
+            if (targetUri == null)
+            {
+                return null;
+            }
+
+            var client = _httpClientFactory.CreateClient("S3Storage");
+            using var response = await client.GetAsync(targetUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var contentLength = response.Content.Headers.ContentLength;
+            if (contentLength.HasValue && contentLength.Value > 10 * 1024 * 1024)
+            {
+                return null;
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            if (bytes.Length == 0 || bytes.Length > 10 * 1024 * 1024)
+            {
+                return null;
+            }
+
+            var fileName = Path.GetFileName(targetUri.AbsolutePath);
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                fileName = "product.jpg";
+            }
+
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "image/jpeg";
+            return new FileStorageOpenResult
+            {
+                Stream = new MemoryStream(bytes),
+                FileName = fileName,
+                ContentType = mediaType
+            };
+        }
+
         private static byte[] DeriveSigningKey(string secretKey, string dateStamp, string region, string service)
         {
             var kDate = HmacSha256(Encoding.UTF8.GetBytes($"AWS4{secretKey}"), dateStamp);

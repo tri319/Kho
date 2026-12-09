@@ -71,6 +71,85 @@ namespace KhoBackend.Services.Implementations.Storage
             };
         }
 
+        public Task<FileStorageOpenResult?> OpenReadAsync(
+            string publicUrlOrRelativePath,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(publicUrlOrRelativePath))
+            {
+                return Task.FromResult<FileStorageOpenResult?>(null);
+            }
+
+            var raw = publicUrlOrRelativePath.Trim();
+            if (Uri.TryCreate(raw, UriKind.Absolute, out var absUri) &&
+                (absUri.Scheme == Uri.UriSchemeHttp || absUri.Scheme == Uri.UriSchemeHttps))
+            {
+                raw = absUri.AbsolutePath;
+            }
+
+            var queryIdx = raw.IndexOfAny(new[] { '?', '#' });
+            if (queryIdx >= 0)
+            {
+                raw = raw[..queryIdx];
+            }
+
+            var normalized = raw.Replace('\\', '/').TrimStart('/');
+            if (string.IsNullOrWhiteSpace(normalized))
+            {
+                return Task.FromResult<FileStorageOpenResult?>(null);
+            }
+
+            if (!normalized.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase) &&
+                !normalized.StartsWith("images/", StringComparison.OrdinalIgnoreCase))
+            {
+                normalized = $"uploads/{normalized}";
+            }
+
+            var webRoot = _environment.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+            var allowedBase = normalized.StartsWith("images/", StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(webRoot, "images")
+                : Path.Combine(webRoot, "uploads");
+
+            var fullAllowedBase = Path.GetFullPath(allowedBase);
+            var fullTargetPath = Path.GetFullPath(Path.Combine(webRoot, normalized.Replace('/', Path.DirectorySeparatorChar)));
+
+            if (!fullTargetPath.StartsWith(fullAllowedBase, StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(fullTargetPath))
+            {
+                return Task.FromResult<FileStorageOpenResult?>(null);
+            }
+
+            var ext = Path.GetExtension(fullTargetPath).ToLowerInvariant();
+            var contentType = ext switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                _ => string.Empty
+            };
+
+            if (string.IsNullOrEmpty(contentType))
+            {
+                return Task.FromResult<FileStorageOpenResult?>(null);
+            }
+
+            var stream = new FileStream(
+                fullTargetPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 65536,
+                useAsync: true);
+
+            return Task.FromResult<FileStorageOpenResult?>(new FileStorageOpenResult
+            {
+                Stream = stream,
+                FileName = Path.GetFileName(fullTargetPath),
+                ContentType = contentType
+            });
+        }
+
         private static long CalculateDirectorySizeSafe(string rootDir)
         {
             try

@@ -228,3 +228,74 @@
       </div>
     </div>
   </div>
+
+  <!-- MODAL: AI FACEBOOK AUTO POST COMPOSER -->
+  <div class="modal-overlay" id="modal-facebook-post">
+    <div class="modal-container" style="max-width: 680px;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">📘 AI Soạn Bài &amp; Đăng Fanpage Facebook</h3>
+          <p style="font-size: 12px; color: var(--text-secondary); margin: 2px 0 0 0;">
+            AI tự viết nội dung bán hàng chuẩn SEO Facebook kèm hình ảnh sản phẩm từ kho
+          </p>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('modal-facebook-post')">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <div id="fb-post-config-warning"
+          style="display: none; margin-bottom: 12px; padding: 11px 13px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12.5px; font-weight: 600;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <span>⚠️ Fanpage Facebook chưa có Page ID hoặc Token. Hãy cấu hình trước khi đăng.</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-fb-goto-config" style="border-radius: 999px;">
+              ⚙️ Cài đặt Fanpage
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group" id="fb-post-product-picker-wrap">
+          <label class="form-label" for="fb-post-product-select">Chọn sản phẩm để soạn bài</label>
+          <select class="form-control" id="fb-post-product-select"></select>
+        </div>
+
+        <div class="fb-post-product-preview" id="fb-post-product-preview"></div>
+
+        <div class="email-rep-grid" style="grid-template-columns: 1.6fr 1fr; margin-top: 12px; margin-bottom: 12px; align-items: end;">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="fb-post-campaign-goal">Mục tiêu chiến dịch (AI Copywriter)</label>
+            <select class="form-control" id="fb-post-campaign-goal">
+              <option value="">Tự động tối ưu theo trạng thái hàng (Cận hạn / Hàng mới)</option>
+              <option value="Xả hàng cận hạn & Ưu đãi giá sốc">🔥 Xả hàng cận hạn &amp; Ưu đãi giá sốc</option>
+              <option value="Giới thiệu hàng mới vừa về kho">✨ Giới thiệu hàng mới vừa về kho</option>
+              <option value="Flash Sale cuối tuần chốt đơn nhanh">⚡ Flash Sale cuối tuần chốt đơn nhanh</option>
+              <option value="Quảng bá sản phẩm bán chạy chất lượng cao">💎 Quảng bá sản phẩm nổi bật chất lượng cao</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-fb-generate-draft" style="height: 40px;">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>✨ AI Soạn lại bài</span>
+          </button>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 10px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 8px; flex-wrap: wrap;">
+            <label class="form-label" for="fb-post-caption" style="margin-bottom: 0;">Nội dung bài đăng (Xem trước &amp; Chỉnh sửa)</label>
+            <span class="mono-tag" id="fb-post-ai-meta" style="font-size: 11px;">Chưa soạn</span>
+          </div>
+          <textarea class="form-control fb-post-caption-area" id="fb-post-caption" rows="8"
+            placeholder="AI đang soạn nội dung hoặc bạn có thể nhập trực tiếp nội dung bài viết tại đây..."></textarea>
+        </div>
+
+        <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--obsidian);">
+          <input type="checkbox" id="fb-post-attach-photo" checked style="width: 16px; height: 16px; accent-color: var(--obsidian);">
+          <span>Đính kèm ảnh sản phẩm từ kho khi đăng lên Fanpage</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-facebook-post')">Đóng</button>
+        <button type="button" class="btn btn-primary" id="btn-fb-publish-now" style="background: #1877F2; border-color: #1877F2;">
+          <i class="fa-brands fa-facebook"></i>
+          <span>Đăng lên Fanpage ngay</span>
+        </button>
+      </div>
+    </div>
+  </div>

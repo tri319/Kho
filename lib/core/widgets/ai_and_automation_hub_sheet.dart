@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/email_report_model.dart';
+import '../../data/models/facebook_post_model.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/chat/providers/chat_provider.dart';
 import '../../features/reports/providers/report_provider.dart';
+import '../../features/social/providers/facebook_provider.dart';
 import '../theme/app_theme.dart';
 import 'glass_widgets.dart';
 
@@ -35,7 +37,7 @@ class AiAndAutomationHubSheet extends ConsumerStatefulWidget {
 
 class _AiAndAutomationHubSheetState
     extends ConsumerState<AiAndAutomationHubSheet> {
-  // Tab index: 0 = Gemini API, 1 = Automated Email Reports
+  // Tab index: 0 = Gemini API, 1 = Automated Email Reports, 2 = Facebook Fanpage
   late int _activeTabIndex;
 
   // --- Tab 1: Gemini API Controllers & State ---
@@ -61,6 +63,18 @@ class _AiAndAutomationHubSheetState
   bool _includeAi = true;
   bool _emailHydrated = false;
 
+  // --- Tab 3: Facebook Fanpage Auto-Post Controllers & State ---
+  final _fbPageIdController = TextEditingController();
+  final _fbPageNameController = TextEditingController();
+  final _fbGraphVersionController = TextEditingController(text: 'v22.0');
+  final _fbTokenController = TextEditingController();
+  final _fbCtaController = TextEditingController();
+  bool _fbAutoPostEnabled = false;
+  String _fbTriggerType = 'NearExpiryAndNew';
+  TimeOfDay _fbScheduleTime = const TimeOfDay(hour: 10, minute: 0);
+  bool _obscureFbToken = true;
+  bool _fbHydrated = false;
+
   static const List<String> _defaultGeminiModels = [
     'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
@@ -72,7 +86,7 @@ class _AiAndAutomationHubSheetState
   @override
   void initState() {
     super.initState();
-    _activeTabIndex = widget.initialTabIndex == 1 ? 1 : 0;
+    _activeTabIndex = widget.initialTabIndex.clamp(0, 2);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _loadBothConfigs();
@@ -80,8 +94,8 @@ class _AiAndAutomationHubSheetState
   }
 
   Future<void> _loadBothConfigs() async {
-    final canManageEmail = ref.read(authProvider).canManageEmailReports;
-    if (!canManageEmail && _activeTabIndex == 1) {
+    final canManageAutomation = ref.read(authProvider).canManageEmailReports;
+    if (!canManageAutomation && _activeTabIndex != 0) {
       setState(() => _activeTabIndex = 0);
     }
 
@@ -90,8 +104,11 @@ class _AiAndAutomationHubSheetState
       _hydrateGeminiFromMap(cfg);
     }
 
-    if (canManageEmail) {
-      await ref.read(emailReportProvider.notifier).load(logLimit: 5);
+    if (canManageAutomation) {
+      await Future.wait([
+        ref.read(emailReportProvider.notifier).load(logLimit: 5),
+        ref.read(facebookConfigProvider.notifier).load(logLimit: 10),
+      ]);
     }
   }
 
@@ -103,6 +120,11 @@ class _AiAndAutomationHubSheetState
     _senderNameController.dispose();
     _appPasswordController.dispose();
     _recipientsController.dispose();
+    _fbPageIdController.dispose();
+    _fbPageNameController.dispose();
+    _fbGraphVersionController.dispose();
+    _fbTokenController.dispose();
+    _fbCtaController.dispose();
     super.dispose();
   }
 
@@ -135,6 +157,92 @@ class _AiAndAutomationHubSheetState
       minute: cfg.sendMinuteLocal.clamp(0, 59),
     );
     _includeAi = cfg.includeAiExecutiveSummary;
+  }
+
+  void _syncFacebookFromConfig(FacebookPageConfigModel cfg, {bool force = false}) {
+    if (_fbHydrated && !force) return;
+    _fbHydrated = true;
+    _fbAutoPostEnabled = cfg.isAutoPostEnabled;
+    _fbPageIdController.text = cfg.pageId;
+    _fbPageNameController.text = cfg.pageName ?? '';
+    _fbGraphVersionController.text = cfg.graphApiVersion;
+    _fbTokenController.clear();
+    _fbTriggerType = cfg.autoPostTriggerType;
+    _fbScheduleTime = TimeOfDay(
+      hour: cfg.scheduleHourLocal.clamp(0, 23),
+      minute: cfg.scheduleMinuteLocal.clamp(0, 59),
+    );
+    _fbCtaController.text = cfg.defaultCallToAction;
+  }
+
+  Future<void> _pickFacebookScheduleTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _fbScheduleTime,
+    );
+    if (picked != null && mounted) {
+      setState(() => _fbScheduleTime = picked);
+    }
+  }
+
+  bool _canEditFbCredentials(FacebookPageConfigModel? cfg) {
+    final authState = ref.read(authProvider);
+    final isManagerOnly = authState.user != null && !authState.isAdmin;
+    return (cfg?.canEditPageCredentials ?? true) && !isManagerOnly;
+  }
+
+  Future<void> _verifyFacebookConnection() async {
+    final cfg = ref.read(facebookConfigProvider).config;
+    final canEdit = _canEditFbCredentials(cfg);
+    try {
+      final res = await ref.read(facebookConfigProvider.notifier).verifyConnection(
+            graphApiVersion: canEdit ? _fbGraphVersionController.text.trim() : null,
+            pageId: canEdit ? _fbPageIdController.text.trim() : null,
+            pageAccessToken: canEdit && _fbTokenController.text.trim().isNotEmpty
+                ? _fbTokenController.text.trim()
+                : null,
+          );
+      if (mounted && res.pageName.isNotEmpty && _fbPageNameController.text.trim().isEmpty) {
+        setState(() => _fbPageNameController.text = res.pageName);
+      }
+      _showSnack(res.message.isNotEmpty ? res.message : 'Kết nối Fanpage thành công!');
+    } catch (e) {
+      _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
+  Future<void> _saveFacebookConfig() async {
+    final cfg = ref.read(facebookConfigProvider).config;
+    final canEdit = _canEditFbCredentials(cfg);
+    final payload = <String, dynamic>{
+      'isAutoPostEnabled': _fbAutoPostEnabled,
+      'autoPostTriggerType': _fbTriggerType,
+      'scheduleHourLocal': _fbScheduleTime.hour,
+      'scheduleMinuteLocal': _fbScheduleTime.minute,
+      'timeZoneId': 'Asia/Ho_Chi_Minh',
+      'defaultCallToAction': _fbCtaController.text.trim(),
+    };
+    if (canEdit) {
+      payload['pageId'] = _fbPageIdController.text.trim();
+      payload['pageName'] = _fbPageNameController.text.trim();
+      payload['graphApiVersion'] = _fbGraphVersionController.text.trim().isEmpty
+          ? 'v22.0'
+          : _fbGraphVersionController.text.trim();
+      final token = _fbTokenController.text.trim();
+      if (token.isNotEmpty) {
+        payload['pageAccessToken'] = token;
+      }
+    }
+
+    try {
+      final updated = await ref.read(facebookConfigProvider.notifier).updateConfig(payload);
+      if (mounted) {
+        setState(() => _syncFacebookFromConfig(updated, force: true));
+      }
+      _showSnack('Đã lưu cấu hình Fanpage Facebook!');
+    } catch (e) {
+      _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
   }
 
   void _showSnack(String message, {bool isError = false}) {
@@ -301,11 +409,12 @@ class _AiAndAutomationHubSheetState
     final authState = ref.watch(authProvider);
     final chatState = ref.watch(chatProvider);
     final emailState = ref.watch(emailReportProvider);
+    final fbState = ref.watch(facebookConfigProvider);
 
     final isAdmin = authState.isAdmin;
-    final canAccessEmailTab =
+    final canAccessAutomationTabs =
         authState.user == null || authState.canManageEmailReports;
-    final effectiveTab = canAccessEmailTab ? _activeTabIndex : 0;
+    final effectiveTab = canAccessAutomationTabs ? _activeTabIndex : 0;
 
     if (chatState.config != null && !_geminiHydrated) {
       _geminiEnabled = chatState.config!['isEnabled'] != false;
@@ -319,6 +428,11 @@ class _AiAndAutomationHubSheetState
     final cfg = emailState.config;
     if (cfg != null && !_emailHydrated) {
       _syncEmailFromConfig(cfg);
+    }
+
+    final fbCfg = fbState.config;
+    if (fbCfg != null && !_fbHydrated) {
+      _syncFacebookFromConfig(fbCfg);
     }
 
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
@@ -375,7 +489,7 @@ class _AiAndAutomationHubSheetState
                       ),
                     ),
                     Text(
-                      'Quản lý API Gemini & Báo cáo Email Gmail định kỳ',
+                      'API Gemini • Báo cáo Email • Fanpage Facebook',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -411,7 +525,7 @@ class _AiAndAutomationHubSheetState
                     onTap: () => setState(() => _activeTabIndex = 0),
                   ),
                 ),
-                if (canAccessEmailTab) ...[
+                if (canAccessAutomationTabs) ...[
                   const SizedBox(width: 4),
                   Expanded(
                     child: _HubTabPill(
@@ -422,6 +536,16 @@ class _AiAndAutomationHubSheetState
                       onTap: () => setState(() => _activeTabIndex = 1),
                     ),
                   ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _HubTabPill(
+                      key: const Key('hub_tab_facebook'),
+                      label: '3. Fanpage FB',
+                      icon: Icons.facebook_rounded,
+                      isSelected: effectiveTab == 2,
+                      onTap: () => setState(() => _activeTabIndex = 2),
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -429,9 +553,11 @@ class _AiAndAutomationHubSheetState
           const SizedBox(height: 10),
           Flexible(
             child: SingleChildScrollView(
-              child: effectiveTab == 0
-                  ? _buildGeminiTab(chatState, isAdmin)
-                  : _buildEmailReportTab(emailState, authState, cfg),
+              child: switch (effectiveTab) {
+                0 => _buildGeminiTab(chatState, isAdmin),
+                1 => _buildEmailReportTab(emailState, authState, cfg),
+                _ => _buildFacebookTab(fbState, authState, fbCfg),
+              },
             ),
           ),
         ],
@@ -1105,6 +1231,473 @@ class _AiAndAutomationHubSheetState
                               color: AppTheme.textSecondary,
                             ),
                           ),
+                          if (log.errorSummary != null &&
+                              log.errorSummary!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                log.errorSummary!,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppTheme.error,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildFacebookTab(
+    FacebookConfigState fbState,
+    AuthState authState,
+    FacebookPageConfigModel? cfg,
+  ) {
+    if (fbState.isLoading && cfg == null) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final isManagerOnly = authState.user != null && !authState.isAdmin;
+    final canEditCreds =
+        (cfg?.canEditPageCredentials ?? true) && !isManagerOnly;
+    final hasToken = cfg?.hasPageAccessToken ?? false;
+    final timeStr =
+        '${_fbScheduleTime.hour.toString().padLeft(2, '0')}:${_fbScheduleTime.minute.toString().padLeft(2, '0')}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (fbState.errorMessage != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTheme.errorLight,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              fbState.errorMessage!,
+              style: const TextStyle(
+                color: AppTheme.error,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        GlassCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: AppTheme.solarGold,
+                activeTrackColor: AppTheme.obsidian,
+                title: const Text(
+                  'Tự động đăng Fanpage hằng ngày',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.obsidian,
+                  ),
+                ),
+                subtitle: Text(
+                  _fbAutoPostEnabled
+                      ? 'AI tự chọn hàng và đăng lúc $timeStr hằng ngày'
+                      : 'Đang tạm tắt tự động đăng bài',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                value: _fbAutoPostEnabled,
+                onChanged: (val) => setState(() => _fbAutoPostEnabled = val),
+              ),
+              if (!canEditCreds)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.amberSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Vai trò Manager: Chỉ Admin được đổi Page ID & Page Access Token. Bạn vẫn có thể chỉnh lịch đăng, điều kiện hàng, CTA và kiểm tra kết nối.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.warning,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              TextField(
+                key: const Key('fb_cfg_page_id_field'),
+                controller: _fbPageIdController,
+                enabled: canEditCreds,
+                decoration: const InputDecoration(
+                  labelText: 'Facebook Page ID',
+                  hintText: 'VD: 109876543210987',
+                  prefixIcon: Icon(Icons.facebook_rounded),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('fb_cfg_page_name_field'),
+                controller: _fbPageNameController,
+                enabled: canEditCreds,
+                decoration: const InputDecoration(
+                  labelText: 'Tên Fanpage hiển thị',
+                  hintText: 'KhoXR Official Store',
+                  prefixIcon: Icon(Icons.storefront_rounded),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'Page Access Token',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: hasToken
+                          ? AppTheme.emeraldLight
+                          : AppTheme.surfaceVariant,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      hasToken ? 'Đã lưu Token mã hóa' : 'Chưa lưu Token',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: hasToken
+                            ? AppTheme.emerald
+                            : AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: const Key('fb_cfg_page_token_field'),
+                controller: _fbTokenController,
+                enabled: canEditCreds,
+                obscureText: _obscureFbToken,
+                decoration: InputDecoration(
+                  hintText: hasToken
+                      ? 'Để trống nếu giữ Token cũ'
+                      : 'EAAG... (dán Page Access Token)',
+                  prefixIcon: const Icon(Icons.key_rounded),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureFbToken
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureFbToken = !_obscureFbToken),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _fbGraphVersionController,
+                enabled: canEditCreds,
+                decoration: const InputDecoration(
+                  labelText: 'Meta Graph API Version',
+                  hintText: 'v22.0',
+                  prefixIcon: Icon(Icons.api_rounded),
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: const Key('fb_cfg_trigger_dropdown'),
+                initialValue: _fbTriggerType,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Điều kiện chọn hàng tự động',
+                  prefixIcon: Icon(Icons.filter_alt_outlined),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'NearExpiryAndNew',
+                    child: Text(
+                      'Hàng cận hạn & Hàng mới về',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'NearExpiry',
+                    child: Text(
+                      'Chỉ hàng cận hạn (<= 30 ngày)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'NewArrival',
+                    child: Text(
+                      'Chỉ hàng mới nhập (3 ngày)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _fbTriggerType = val);
+                },
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _pickFacebookScheduleTime,
+                icon: const Icon(Icons.schedule_rounded, size: 16),
+                label: Text(
+                  'Giờ đăng $timeStr',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _fbCtaController,
+                maxLines: 2,
+                minLines: 1,
+                decoration: const InputDecoration(
+                  labelText: 'Lời kêu gọi hành động mặc định (CTA)',
+                  prefixIcon: Icon(Icons.campaign_outlined),
+                ),
+              ),
+              if (fbState.verifyResult != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: fbState.verifyResult!.success
+                        ? AppTheme.successLight
+                        : AppTheme.errorLight,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    fbState.verifyResult!.message,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: fbState.verifyResult!.success
+                          ? AppTheme.success
+                          : AppTheme.error,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final isNarrow = constraints.maxWidth < 340;
+                  final verifyBtn = OutlinedButton.icon(
+                    key: const Key('fb_cfg_verify_btn'),
+                    onPressed:
+                        fbState.isSubmitting ? null : _verifyFacebookConnection,
+                    icon: fbState.isVerifying
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.verified_user_outlined, size: 17),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Kiểm tra Page', maxLines: 1),
+                    ),
+                  );
+
+                  final saveBtn = ElevatedButton.icon(
+                    key: const Key('fb_cfg_save_btn'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.obsidian,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: fbState.isSubmitting ? null : _saveFacebookConfig,
+                    icon: fbState.isSaving
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.save_rounded, size: 16),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Lưu cấu hình', maxLines: 1),
+                    ),
+                  );
+
+                  if (isNarrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        verifyBtn,
+                        const SizedBox(height: 8),
+                        saveBtn,
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      Expanded(child: verifyBtn),
+                      const SizedBox(width: 8),
+                      Expanded(child: saveBtn),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        if (cfg?.lastRunMessage != null && cfg!.lastRunMessage!.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          GlassCard(
+            padding: const EdgeInsets.all(12),
+            variant: GlassCardVariant.milky,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  cfg.lastRunStatus?.toLowerCase() == 'success'
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
+                  color: cfg.lastRunStatus?.toLowerCase() == 'success'
+                      ? AppTheme.emerald
+                      : AppTheme.error,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    cfg.lastRunMessage!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        const Text(
+          'Lịch sử 10 bài đã đăng Fanpage gần nhất',
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.obsidian,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (fbState.logs.isEmpty)
+          const GlassCard(
+            padding: EdgeInsets.all(14),
+            child: Text(
+              'Chưa có lịch sử đăng bài Fanpage.',
+              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+            ),
+          )
+        else
+          ...fbState.logs.take(10).map((log) {
+            final df = DateFormat('dd/MM HH:mm');
+            final localTime = log.createdAtUtc?.toLocal();
+            final timeLabel = localTime != null ? df.format(localTime) : '--';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GlassCard(
+                padding: const EdgeInsets.all(11),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      log.isSuccess
+                          ? Icons.facebook_rounded
+                          : Icons.error_outline_rounded,
+                      color: log.isSuccess
+                          ? const Color(0xFF1877F2)
+                          : AppTheme.error,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            log.productName ?? 'Bài đăng Fanpage',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.obsidian,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${log.triggerType == 'ScheduledAutoPost' ? 'Tự động AI' : 'Đăng tay'} • $timeLabel • ${log.hasPhoto ? 'Kèm ảnh' : 'Chỉ chữ'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          if (log.facebookPostId != null &&
+                              log.facebookPostId!.isNotEmpty)
+                            Text(
+                              'Post ID: ${log.facebookPostId}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.emerald,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           if (log.errorSummary != null &&
                               log.errorSummary!.isNotEmpty)
                             Padding(

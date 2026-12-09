@@ -1989,3 +1989,53 @@
 .automation-hub-panel.active {
   display: block;
 }
+
+.fb-action-btn {
+  border-color: rgba(24, 119, 242, 0.28);
+  color: #1D4ED8;
+  background: rgba(24, 119, 242, 0.08);
+  font-weight: 700;
+}
+
+.fb-action-btn:hover {
+  background: rgba(24, 119, 242, 0.16);
+  color: #1E40AF;
+  border-color: rgba(24, 119, 242, 0.45);
+}
+
+.icon-btn.fb-post-btn {
+  color: #1877F2;
+  border-color: rgba(24, 119, 242, 0.22);
+  background: rgba(24, 119, 242, 0.06);
+}
+
+.icon-btn.fb-post-btn:hover {
+  background: rgba(24, 119, 242, 0.15);
+  color: #1E40AF;
+}
+
+.fb-post-product-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #FAF7F2;
+  border: 1px solid var(--border-hairline);
+}
+
+.fb-post-product-preview img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.fb-post-caption-area {
+  min-height: 170px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  resize: vertical;
+}

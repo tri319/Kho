@@ -1,6 +1,7 @@
 using KhoBackend.Services.Implementations;
 using KhoBackend.Services.Implementations.Copilot;
 using KhoBackend.Services.Implementations.Email;
+using KhoBackend.Services.Implementations.Social;
 using KhoBackend.Services.Interfaces;
 using Microsoft.OpenApi.Models;
 
@@ -29,10 +30,13 @@ namespace KhoBackend.Extensions
             services.AddScoped<IAiCopilotService, AiCopilotService>();
             services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
             services.AddScoped<IAiEmailReportService, AiEmailReportService>();
+            services.AddScoped<IFacebookGraphClient, FacebookGraphClient>();
+            services.AddScoped<IAiFacebookPostService, AiFacebookPostService>();
             services.AddScoped<IFileUploadService, FileUploadService>();
 
             services.AddHostedService<ExpiredOrderHoldReleaseWorker>();
             services.AddHostedService<ScheduledEmailReportWorker>();
+            services.AddHostedService<ScheduledFacebookPostWorker>();
 
             services.AddControllers()
                 .AddJsonOptions(options =>

@@ -5,6 +5,7 @@ import { showToast, openModal, closeModal, renderPaginationBar } from '../core/u
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
 import { loadGeminiConfigPanel } from './chat.js?v=20261203_v27';
 import { loadEmailReportSection, initEmailReportEvents } from './reports.js?v=20261203_v27';
+import { loadFacebookConfigSection, initFacebookConfigEvents } from './facebook_posts.js?v=20261209_v30';
 
 let securityCopilot = null;
 let activeHubTab = 'gemini';
@@ -52,19 +53,28 @@ function initSecurityAuditCopilot() {
 
 export function switchAutomationHubTab(tabName = 'gemini') {
   const role = String(state.user?.role || '').toLowerCase();
-  const canAccessEmail = role === 'admin' || role === 'manager';
-  const nextTab = (tabName === 'email' && canAccessEmail) ? 'email' : 'gemini';
+  const canAccessPrivilegeTabs = role === 'admin' || role === 'manager';
+  const nextTab = ((tabName === 'email' || tabName === 'facebook') && canAccessPrivilegeTabs)
+    ? tabName
+    : 'gemini';
   activeHubTab = nextTab;
 
   const geminiBtn = document.getElementById('btn-hub-tab-gemini');
   const emailBtn = document.getElementById('btn-hub-tab-email');
+  const facebookBtn = document.getElementById('btn-hub-tab-facebook');
   const geminiPanel = document.getElementById('hub-panel-gemini');
   const emailPanel = document.getElementById('hub-panel-email');
+  const facebookPanel = document.getElementById('hub-panel-facebook');
 
   if (emailBtn) {
-    emailBtn.style.display = canAccessEmail ? '' : 'none';
+    emailBtn.style.display = canAccessPrivilegeTabs ? '' : 'none';
     emailBtn.classList.toggle('active', nextTab === 'email');
     emailBtn.setAttribute('aria-selected', String(nextTab === 'email'));
+  }
+  if (facebookBtn) {
+    facebookBtn.style.display = canAccessPrivilegeTabs ? '' : 'none';
+    facebookBtn.classList.toggle('active', nextTab === 'facebook');
+    facebookBtn.setAttribute('aria-selected', String(nextTab === 'facebook'));
   }
   if (geminiBtn) {
     geminiBtn.classList.toggle('active', nextTab === 'gemini');
@@ -73,11 +83,13 @@ export function switchAutomationHubTab(tabName = 'gemini') {
 
   geminiPanel?.classList.toggle('active', nextTab === 'gemini');
   emailPanel?.classList.toggle('active', nextTab === 'email');
+  facebookPanel?.classList.toggle('active', nextTab === 'facebook');
 }
 
 export async function loadUsers(force = false) {
   initSecurityAuditCopilot();
   initEmailReportEvents();
+  initFacebookConfigEvents();
 
   const role = String(state.user?.role || '').toLowerCase();
   const isAdmin = role === 'admin';
@@ -97,10 +109,11 @@ export async function loadUsers(force = false) {
     });
   }
 
-  // Load both Gemini & Email Report configurations simultaneously in the unified hub
+  // Load Gemini, Email Report, and Facebook Fanpage configurations simultaneously in the unified hub
   await Promise.all([
     loadGeminiConfigPanel(),
-    canAccessEmail ? loadEmailReportSection() : Promise.resolve()
+    canAccessEmail ? loadEmailReportSection() : Promise.resolve(),
+    canAccessEmail ? loadFacebookConfigSection() : Promise.resolve()
   ]);
 
   if (!isAdmin) {
@@ -257,6 +270,7 @@ export async function loadAuditLogs(pageOverride = null) {
 
 export function setupUserEvents() {
   initEmailReportEvents();
+  initFacebookConfigEvents();
 
   document.getElementById('btn-hub-tab-gemini')?.addEventListener('click', () => {
     switchAutomationHubTab('gemini');
@@ -266,6 +280,11 @@ export function setupUserEvents() {
   document.getElementById('btn-hub-tab-email')?.addEventListener('click', () => {
     switchAutomationHubTab('email');
     loadEmailReportSection();
+  });
+
+  document.getElementById('btn-hub-tab-facebook')?.addEventListener('click', () => {
+    switchAutomationHubTab('facebook');
+    loadFacebookConfigSection();
   });
 
   document.getElementById('form-user')?.addEventListener('submit', async (e) => {

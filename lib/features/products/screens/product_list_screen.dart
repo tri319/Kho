@@ -15,6 +15,7 @@ import '../providers/product_provider.dart';
 import '../widgets/add_product_bottom_sheet.dart';
 import '../widgets/product_ai_advisor_bottom_sheet.dart';
 import '../widgets/product_card.dart';
+import '../widgets/product_facebook_post_sheet.dart';
 
 class ProductListScreen extends ConsumerStatefulWidget {
   const ProductListScreen({super.key});
@@ -399,7 +400,9 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
   @override
   Widget build(BuildContext context) {
     final pagedProductsState = ref.watch(pagedProductListProvider);
-    final isAdmin = ref.watch(authProvider).isAdmin;
+    final authState = ref.watch(authProvider);
+    final isAdmin = authState.isAdmin;
+    final canManageFacebook = authState.canManageEmailReports;
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
 
     return Scaffold(
@@ -678,6 +681,9 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                         },
                         onPrintBarcode: () => showPrintBarcodeDialog(context, product),
                         onDelete: () => _confirmDeleteProduct(context, product),
+                        onFacebookPost: canManageFacebook
+                            ? () => showProductFacebookPostSheet(context, product)
+                            : null,
                       );
                     },
                   ),

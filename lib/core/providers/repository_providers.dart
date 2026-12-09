@@ -5,6 +5,7 @@ import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/customer_repository.dart';
 import '../../data/repositories/dashboard_repository.dart';
+import '../../data/repositories/facebook_repository.dart';
 import '../../data/repositories/inventory_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../../data/repositories/product_repository.dart';
@@ -26,6 +27,10 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
 
 final reportRepositoryProvider = Provider<ReportRepository>((ref) {
   return ReportRepository();
+});
+
+final facebookRepositoryProvider = Provider<FacebookRepository>((ref) {
+  return FacebookRepository();
 });
 
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {

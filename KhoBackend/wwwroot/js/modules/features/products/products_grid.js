@@ -72,6 +72,11 @@ function populateProductFilterDropdown() {
 }
 
 export async function loadProducts(force = false, pageOverride = null) {
+  const role = String(state.user?.role || '').toLowerCase();
+  const canManageFb = role === 'admin' || role === 'manager';
+  const fbTopBtn = document.getElementById('btn-products-open-fb-post');
+  if (fbTopBtn) fbTopBtn.style.display = canManageFb ? '' : 'none';
+
   const targetPage = pageOverride != null ? pageOverride : productPageState.page;
   if (pageOverride != null) productPageState.page = pageOverride;
 
@@ -164,11 +169,16 @@ export function renderProductsList(products) {
 
   const catMap = {};
   state.categories.forEach(c => { catMap[c.id] = c.name; });
+  const role = String(state.user?.role || '').toLowerCase();
+  const canManageFb = role === 'admin' || role === 'manager';
 
   container.innerHTML = products.map(p => {
     const isLow = p.stockQuantity <= p.minStockLevel;
     const catName = catMap[p.categoryId] || 'Danh mục khác';
     const imgUrl = getProductImageUrl(p.imageUrl);
+    const fbBtnHtml = canManageFb
+      ? `<button type="button" class="icon-btn fb-post-btn" onclick="openFacebookPostModal(${p.id})" title="AI Soạn &amp; Đăng Facebook" aria-label="AI Soạn &amp; Đăng Facebook"><i class="fa-brands fa-facebook-f"></i></button>`
+      : '';
 
     return `
       <div class="product-item-card">
@@ -190,6 +200,7 @@ export function renderProductsList(products) {
           <div class="product-footer-row">
             <span class="product-price-tag">${formatCurrency(p.price)}</span>
             <div class="product-action-btns">
+              ${fbBtnHtml}
               <button type="button" class="icon-btn" onclick="openPrintBarcodeModal(${p.id})" title="In tem mã vạch Barcode" aria-label="In tem mã vạch">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
               </button>

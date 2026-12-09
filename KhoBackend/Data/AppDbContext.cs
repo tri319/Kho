@@ -27,6 +27,8 @@ namespace KhoBackend.Data
         public DbSet<AuditLog> AuditLogs { get; set; }
         public DbSet<EmailReportConfig> EmailReportConfigs { get; set; }
         public DbSet<EmailReportLog> EmailReportLogs { get; set; }
+        public DbSet<FacebookPageConfig> FacebookPageConfigs { get; set; }
+        public DbSet<FacebookPostLog> FacebookPostLogs { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -238,6 +240,41 @@ namespace KhoBackend.Data
                 e.Property(l => l.ErrorSummary).HasMaxLength(512);
                 e.HasIndex(l => l.CreatedAtUtc)
                     .HasDatabaseName("IX_EmailReportLogs_CreatedAtUtc");
+            });
+
+            modelBuilder.Entity<FacebookPageConfig>(e =>
+            {
+                e.Property(c => c.GraphApiVersion).HasMaxLength(16).HasDefaultValue("v22.0");
+                e.Property(c => c.PageId).HasMaxLength(64);
+                e.Property(c => c.PageName).HasMaxLength(128);
+                e.Property(c => c.EncryptedPageAccessToken).HasColumnType("nvarchar(max)");
+                e.Property(c => c.AutoPostTriggerType).HasMaxLength(32).HasDefaultValue("NearExpiryAndNew");
+                e.Property(c => c.ScheduleHourLocal).HasDefaultValue(10);
+                e.Property(c => c.ScheduleMinuteLocal).HasDefaultValue(0);
+                e.Property(c => c.TimeZoneId).HasMaxLength(64).HasDefaultValue("Asia/Ho_Chi_Minh");
+                e.Property(c => c.DefaultCallToAction).HasMaxLength(256).HasDefaultValue("Inbox ngay hoặc ghé cửa hàng để được tư vấn và giữ hàng!");
+                e.Property(c => c.LastAutoPostDateLocal).HasMaxLength(16);
+                e.Property(c => c.LastRunStatus).HasMaxLength(32);
+                e.Property(c => c.LastRunMessage).HasMaxLength(512);
+                e.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_FacebookPageConfigs_ScheduleHour_Valid", "[ScheduleHourLocal] >= 0 AND [ScheduleHourLocal] <= 23");
+                    t.HasCheckConstraint("CK_FacebookPageConfigs_ScheduleMinute_Valid", "[ScheduleMinuteLocal] >= 0 AND [ScheduleMinuteLocal] <= 59");
+                });
+            });
+
+            modelBuilder.Entity<FacebookPostLog>(e =>
+            {
+                e.Property(l => l.ProductName).HasMaxLength(256);
+                e.Property(l => l.TriggerType).HasMaxLength(32);
+                e.Property(l => l.Caption).HasColumnType("nvarchar(max)");
+                e.Property(l => l.FacebookPostId).HasMaxLength(128);
+                e.Property(l => l.ErrorSummary).HasMaxLength(512);
+                e.Property(l => l.CreatedByUsername).HasMaxLength(128);
+                e.HasIndex(l => l.CreatedAtUtc)
+                    .HasDatabaseName("IX_FacebookPostLogs_CreatedAtUtc");
+                e.HasIndex(l => new { l.ProductId, l.CreatedAtUtc })
+                    .HasDatabaseName("IX_FacebookPostLogs_ProductId_CreatedAtUtc");
             });
         }
     }

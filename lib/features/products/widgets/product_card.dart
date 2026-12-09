@@ -143,6 +143,7 @@ class ProductCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onPrintBarcode;
   final VoidCallback onDelete;
+  final VoidCallback? onFacebookPost;
 
   const ProductCard({
     super.key,
@@ -152,6 +153,7 @@ class ProductCard extends StatelessWidget {
     required this.onTap,
     required this.onPrintBarcode,
     required this.onDelete,
+    this.onFacebookPost,
   });
 
   Widget _buildShelfLifeBadge() {
@@ -443,6 +445,41 @@ class ProductCard extends StatelessWidget {
               ],
             ),
           ),
+          if (onFacebookPost != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: Key('product_fb_post_btn_${product.id}'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF1877F2),
+                  side: BorderSide(
+                    color: const Color(0xFF1877F2).withValues(alpha: 0.35),
+                  ),
+                  backgroundColor:
+                      const Color(0xFF1877F2).withValues(alpha: 0.06),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: onFacebookPost,
+                icon: const Icon(Icons.facebook_rounded, size: 17),
+                label: const Text(
+                  'AI Soạn & Đăng Facebook',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
