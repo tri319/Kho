@@ -74,12 +74,14 @@ class VerifyFacebookConnectionResultModel {
   final String message;
   final String pageId;
   final String pageName;
+  final bool tokenAutoUpgraded;
 
   const VerifyFacebookConnectionResultModel({
     required this.success,
     required this.message,
     this.pageId = '',
     this.pageName = '',
+    this.tokenAutoUpgraded = false,
   });
 
   factory VerifyFacebookConnectionResultModel.fromMap(
@@ -90,6 +92,7 @@ class VerifyFacebookConnectionResultModel {
       message: (map['message'] ?? '').toString(),
       pageId: (map['pageId'] ?? '').toString(),
       pageName: (map['pageName'] ?? '').toString(),
+      tokenAutoUpgraded: map['tokenAutoUpgraded'] as bool? ?? false,
     );
   }
 }

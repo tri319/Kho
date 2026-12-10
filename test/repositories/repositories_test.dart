@@ -540,6 +540,7 @@ void main() {
               'success': true,
               'pageId': '109876543210987',
               'pageName': 'KhoXR Official',
+              'tokenAutoUpgraded': true,
               'message': 'Đã kết nối Fanpage KhoXR Official',
             })),
             200,
@@ -610,6 +611,7 @@ void main() {
       final verified = await repo.verifyConnection(pageId: '109876543210987');
       expect(verified.success, isTrue);
       expect(verified.pageName, 'KhoXR Official');
+      expect(verified.tokenAutoUpgraded, isTrue);
 
       final draft = await repo.generateDraft(productId: 5);
       expect(draft.usedAi, isTrue);

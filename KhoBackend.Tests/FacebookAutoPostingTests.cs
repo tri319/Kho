@@ -36,7 +36,9 @@ namespace KhoBackend.Tests
             public List<(string Version, string PageId, string Token, string Caption)> FeedCalls { get; } = new();
 
             public string PageNameToReturn { get; set; } = "KhoXR Official Store";
+            public string? ExchangedTokenToReturn { get; set; }
             public bool FailNextPublish { get; set; }
+            public string? NextPublishError { get; set; }
 
             public Task<FacebookGraphVerifyResult> VerifyPageTokenAsync(
                 string graphApiVersion,
@@ -49,7 +51,8 @@ namespace KhoBackend.Tests
                 {
                     Success = true,
                     PageId = pageId,
-                    PageName = PageNameToReturn
+                    PageName = PageNameToReturn,
+                    ExchangedPageAccessToken = ExchangedTokenToReturn
                 });
             }
 
@@ -70,11 +73,13 @@ namespace KhoBackend.Tests
                 if (FailNextPublish)
                 {
                     FailNextPublish = false;
+                    var err = NextPublishError ?? "Meta Graph (190): Token hết hạn";
+                    NextPublishError = null;
                     return new FacebookGraphPublishResult
                     {
                         Success = false,
                         UsedPhoto = true,
-                        ErrorSummary = "Meta Graph (190): Token hết hạn"
+                        ErrorSummary = err
                     };
                 }
 
@@ -314,6 +319,53 @@ namespace KhoBackend.Tests
         }
 
         [Fact]
+        public async Task FacebookGraphClient_DetectsUserToken_ExchangesForPageToken_AndTranslatesPublishActionsError()
+        {
+            var handler = new RecordingHttpHandler((req, _) =>
+            {
+                var uri = req.RequestUri!.ToString();
+                if (uri.Contains("/me?"))
+                {
+                    // Return personal User ID != Target Page ID to simulate pasting a User Access Token
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{\"id\":\"user_888111\",\"name\":\"Nguyen Van A\"}", Encoding.UTF8, "application/json")
+                    });
+                }
+                if (uri.Contains("fields=id,name,access_token"))
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{\"id\":\"1611658945360197\",\"name\":\"Khoxr Store\",\"access_token\":\"EAAG_REAL_PAGE_TOKEN_999\"}", Encoding.UTF8, "application/json")
+                    });
+                }
+                if (uri.Contains("/feed"))
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)
+                    {
+                        Content = new StringContent("{\"error\":{\"message\":\"(#200) The permission(s) publish_actions are not available.\",\"code\":200}}", Encoding.UTF8, "application/json")
+                    });
+                }
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"id\":\"1611658945360197\",\"name\":\"Khoxr Store\"}", Encoding.UTF8, "application/json")
+                });
+            });
+
+            var client = new FacebookGraphClient(new FakeHttpClientFactory(handler), NullLogger<FacebookGraphClient>.Instance);
+
+            var verify = await client.VerifyPageTokenAsync("v22.0", "1611658945360197", "USER_TOKEN_ABC");
+            Assert.True(verify.Success);
+            Assert.Equal("Khoxr Store", verify.PageName);
+            Assert.Equal("EAAG_REAL_PAGE_TOKEN_999", verify.ExchangedPageAccessToken);
+
+            var failedFeed = await client.PublishFeedPostAsync("v22.0", "1611658945360197", "USER_TOKEN_ABC", "Test");
+            Assert.False(failedFeed.Success);
+            Assert.Contains("User Access Token", failedFeed.ErrorSummary);
+            Assert.Contains("me/accounts", failedFeed.ErrorSummary);
+        }
+
+        [Fact]
         public async Task ConfigProtection_AndRbac_EncryptsToken_NeverExposesOnGet_AndBlocksEmployeeAndManagerCredEdits()
         {
             var dbName = $"KhoDb_Test_Fb1_{Guid.NewGuid():N}"[..22];
@@ -534,6 +586,29 @@ namespace KhoBackend.Tests
                     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                     Assert.True(await db.FacebookPostLogs.AsNoTracking().AnyAsync(l => l.ProductId == productId && l.HasPhoto && l.IsSuccess));
                     Assert.True(await db.AuditLogs.AsNoTracking().AnyAsync(a => a.Action == "PUBLISH_FACEBOOK_POST"));
+                }
+
+                // 3. Auto-upgrade stored User Token when Graph returns (#200) publish_actions and retry cleanly
+                fakeGraph.FailNextPublish = true;
+                fakeGraph.NextPublishError = "Meta Graph (200): (#200) publish_actions is deprecated";
+                fakeGraph.ExchangedTokenToReturn = "EAAG_UPGRADED_PAGE_TOKEN_777";
+
+                var retryPubResp = await client.PostAsJsonAsync("/api/facebook/publish", new PublishFacebookPostRequestDto
+                {
+                    ProductId = productId,
+                    CustomCaption = "Retry post caption",
+                    AttachPhoto = true
+                });
+                Assert.Equal(HttpStatusCode.OK, retryPubResp.StatusCode);
+                Assert.Equal(3, fakeGraph.PhotoCalls.Count);
+                Assert.Equal("EAAG_UPGRADED_PAGE_TOKEN_777", fakeGraph.PhotoCalls[2].Token);
+
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var dp = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
+                    var cfgRow = await db.FacebookPageConfigs.AsNoTracking().FirstAsync();
+                    Assert.Equal("EAAG_UPGRADED_PAGE_TOKEN_777", FacebookPageTokenProtector.Unprotect(dp, cfgRow.EncryptedPageAccessToken));
                 }
             }
             finally

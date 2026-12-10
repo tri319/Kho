@@ -128,6 +128,9 @@ class FacebookConfigNotifier extends Notifier<FacebookConfigState> {
         pageId: pageId,
         pageAccessToken: pageAccessToken,
       );
+      if (result.tokenAutoUpgraded) {
+        await load(silent: true);
+      }
       state = state.copyWith(
         isSubmitting: false,
         clearSubmittingAction: true,

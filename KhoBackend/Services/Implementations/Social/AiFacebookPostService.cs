@@ -250,23 +250,47 @@ namespace KhoBackend.Services.Implementations.Social
                         : verifyRes.ErrorSummary);
             }
 
-            // Persist discovered official PageName if verifying saved Page credentials
-            if (cfg.Id > 0 && string.Equals(cfg.PageId, pageId, StringComparison.Ordinal) &&
-                !string.IsNullOrWhiteSpace(verifyRes.PageName))
+            var tokenAutoUpgraded = false;
+            var hasChanges = false;
+            if (!string.IsNullOrWhiteSpace(verifyRes.ExchangedPageAccessToken) &&
+                (isAdmin || (cfg.Id > 0 && string.Equals(cfg.PageId, verifyRes.PageId, StringComparison.Ordinal))))
             {
-                cfg.PageName = verifyRes.PageName.Length > 128 ? verifyRes.PageName[..128] : verifyRes.PageName;
+                cfg.PageId = verifyRes.PageId;
+                cfg.GraphApiVersion = version;
+                cfg.EncryptedPageAccessToken = FacebookPageTokenProtector.Protect(
+                    _dataProtectionProvider,
+                    verifyRes.ExchangedPageAccessToken);
+                tokenAutoUpgraded = true;
+                hasChanges = true;
+            }
+
+            // Persist discovered official PageName if verifying saved Page or upgrading Page config
+            if (!string.IsNullOrWhiteSpace(verifyRes.PageName) &&
+                (tokenAutoUpgraded || (cfg.Id > 0 && string.Equals(cfg.PageId, pageId, StringComparison.Ordinal))))
+            {
+                cfg.PageName = Truncate(verifyRes.PageName, 128);
+                hasChanges = true;
+            }
+
+            if (hasChanges)
+            {
                 cfg.UpdatedAtUtc = DateTime.UtcNow;
                 await _context.SaveChangesAsync(cancellationToken);
             }
+
+            var successMessage = tokenAutoUpgraded
+                ? $"Phát hiện bạn nhập Mã Người Dùng — hệ thống đã tự quy đổi & lưu Page Access Token cho Fanpage \"{verifyRes.PageName}\" (ID: {verifyRes.PageId})!"
+                : (string.IsNullOrWhiteSpace(verifyRes.PageName)
+                    ? $"Kết nối thành công tới Fanpage ID {verifyRes.PageId}."
+                    : $"Đã kết nối Fanpage \"{verifyRes.PageName}\" (ID: {verifyRes.PageId}).");
 
             return ServiceResult<VerifyFacebookConnectionResponseDto>.Ok(new VerifyFacebookConnectionResponseDto
             {
                 Success = true,
                 PageId = verifyRes.PageId,
                 PageName = verifyRes.PageName,
-                Message = string.IsNullOrWhiteSpace(verifyRes.PageName)
-                    ? $"Kết nối thành công tới Fanpage ID {verifyRes.PageId}."
-                    : $"Đã kết nối Fanpage \"{verifyRes.PageName}\" (ID: {verifyRes.PageId})."
+                TokenAutoUpgraded = tokenAutoUpgraded,
+                Message = successMessage
             });
         }
 
@@ -533,40 +557,44 @@ namespace KhoBackend.Services.Implementations.Social
             var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), tz);
             var todayLocal = todayLocalOverride ?? localNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-            FacebookGraphPublishResult graphResult;
-            if (attachPhoto && !string.IsNullOrWhiteSpace(product.ImageUrl))
+            var graphResult = await DispatchGraphPublishAsync(
+                cfg,
+                plainToken,
+                product,
+                caption,
+                attachPhoto,
+                cancellationToken);
+
+            // Auto-recover if SQL Server stored a User Access Token instead of a Page Access Token
+            if (!graphResult.Success &&
+                graphResult.ErrorSummary.Contains("publish_actions", StringComparison.OrdinalIgnoreCase))
             {
-                await using var openedFile = await _storageProvider.OpenReadAsync(product.ImageUrl, cancellationToken);
-                if (openedFile != null)
-                {
-                    graphResult = await _graphClient.PublishPhotoPostAsync(
-                        cfg.GraphApiVersion,
-                        cfg.PageId,
-                        plainToken,
-                        caption,
-                        openedFile.Stream,
-                        openedFile.FileName,
-                        openedFile.ContentType,
-                        cancellationToken);
-                }
-                else
-                {
-                    graphResult = await _graphClient.PublishFeedPostAsync(
-                        cfg.GraphApiVersion,
-                        cfg.PageId,
-                        plainToken,
-                        caption,
-                        cancellationToken);
-                }
-            }
-            else
-            {
-                graphResult = await _graphClient.PublishFeedPostAsync(
+                var verifyUpgrade = await _graphClient.VerifyPageTokenAsync(
                     cfg.GraphApiVersion,
                     cfg.PageId,
                     plainToken,
-                    caption,
                     cancellationToken);
+
+                if (verifyUpgrade.Success &&
+                    !string.IsNullOrWhiteSpace(verifyUpgrade.ExchangedPageAccessToken))
+                {
+                    var upgradedToken = verifyUpgrade.ExchangedPageAccessToken;
+                    cfg.EncryptedPageAccessToken = FacebookPageTokenProtector.Protect(
+                        _dataProtectionProvider,
+                        upgradedToken);
+                    if (!string.IsNullOrWhiteSpace(verifyUpgrade.PageName))
+                    {
+                        cfg.PageName = Truncate(verifyUpgrade.PageName, 128);
+                    }
+
+                    graphResult = await DispatchGraphPublishAsync(
+                        cfg,
+                        upgradedToken,
+                        product,
+                        caption,
+                        attachPhoto,
+                        cancellationToken);
+                }
             }
 
             if (graphResult.Success)
@@ -650,6 +678,39 @@ namespace KhoBackend.Services.Implementations.Social
             await _context.SaveChangesAsync(cancellationToken);
 
             return (false, safeError, null, graphResult.UsedPhoto, utcNow, failedLog.Id);
+        }
+
+        private async Task<FacebookGraphPublishResult> DispatchGraphPublishAsync(
+            FacebookPageConfig cfg,
+            string token,
+            Product product,
+            string caption,
+            bool attachPhoto,
+            CancellationToken cancellationToken)
+        {
+            if (attachPhoto && !string.IsNullOrWhiteSpace(product.ImageUrl))
+            {
+                await using var openedFile = await _storageProvider.OpenReadAsync(product.ImageUrl, cancellationToken);
+                if (openedFile != null)
+                {
+                    return await _graphClient.PublishPhotoPostAsync(
+                        cfg.GraphApiVersion,
+                        cfg.PageId,
+                        token,
+                        caption,
+                        openedFile.Stream,
+                        openedFile.FileName,
+                        openedFile.ContentType,
+                        cancellationToken);
+                }
+            }
+
+            return await _graphClient.PublishFeedPostAsync(
+                cfg.GraphApiVersion,
+                cfg.PageId,
+                token,
+                caption,
+                cancellationToken);
         }
 
         private sealed class CandidateProductInfo

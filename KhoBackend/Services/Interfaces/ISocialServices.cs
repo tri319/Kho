@@ -9,6 +9,7 @@ namespace KhoBackend.Services.Interfaces
         public string PageId { get; init; } = string.Empty;
         public string PageName { get; init; } = string.Empty;
         public string ErrorSummary { get; init; } = string.Empty;
+        public string? ExchangedPageAccessToken { get; init; }
     }
 
     public sealed class FacebookGraphPublishResult

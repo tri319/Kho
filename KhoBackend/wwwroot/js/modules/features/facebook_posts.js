@@ -216,8 +216,24 @@ async function verifyFacebookConnection() {
     const res = await api('/api/facebook/verify-connection', 'POST', req);
     if (res?.pageName) {
       const pageNameEl = document.getElementById('fb-cfg-page-name');
-      if (pageNameEl && !pageNameEl.value.trim()) {
+      if (pageNameEl) {
         pageNameEl.value = res.pageName;
+      }
+    }
+
+    if (res?.tokenAutoUpgraded) {
+      const tokenEl = document.getElementById('fb-cfg-page-token');
+      const tokenBadgeEl = document.getElementById('fb-cfg-token-badge');
+      if (tokenEl) {
+        tokenEl.value = '';
+        tokenEl.placeholder = 'Đã tự quy đổi & lưu Page Access Token mã hóa (để trống nếu giữ nguyên)...';
+      }
+      if (tokenBadgeEl) {
+        tokenBadgeEl.classList.add('saved');
+        tokenBadgeEl.textContent = 'Đã lưu Token mã hóa';
+      }
+      if (currentFbConfig) {
+        currentFbConfig.hasPageAccessToken = true;
       }
     }
 

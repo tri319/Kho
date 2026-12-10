@@ -1,6 +1,6 @@
 import { debounce } from '../core/utils.js';
 import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261203_v27';
-import { openFacebookPostModal, initFacebookConfigEvents } from './facebook_posts.js?v=20261209_v30';
+import { openFacebookPostModal, initFacebookConfigEvents } from './facebook_posts.js?v=20261211_v31';
 import {
   getCurrentFilteredProducts,
   getCurrentFilterSummary,

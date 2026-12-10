@@ -202,8 +202,15 @@ class _AiAndAutomationHubSheetState
                 ? _fbTokenController.text.trim()
                 : null,
           );
-      if (mounted && res.pageName.isNotEmpty && _fbPageNameController.text.trim().isEmpty) {
-        setState(() => _fbPageNameController.text = res.pageName);
+      if (mounted) {
+        setState(() {
+          if (res.pageName.isNotEmpty) {
+            _fbPageNameController.text = res.pageName;
+          }
+          if (res.tokenAutoUpgraded) {
+            _fbTokenController.clear();
+          }
+        });
       }
       _showSnack(res.message.isNotEmpty ? res.message : 'Kết nối Fanpage thành công!');
     } catch (e) {
@@ -1413,7 +1420,10 @@ class _AiAndAutomationHubSheetState
                 decoration: InputDecoration(
                   hintText: hasToken
                       ? 'Để trống nếu giữ Token cũ'
-                      : 'EAAG... (dán Page Access Token)',
+                      : 'EAA... (copy access_token từ me/accounts)',
+                  helperText:
+                      'Dùng access_token của Trang trong Edge me/accounts (hoặc bấm Kiểm tra Page để tự quy đổi nếu lỡ nhập Mã người dùng).',
+                  helperMaxLines: 2,
                   prefixIcon: const Icon(Icons.key_rounded),
                   suffixIcon: IconButton(
                     icon: Icon(

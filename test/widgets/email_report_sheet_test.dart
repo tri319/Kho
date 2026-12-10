@@ -308,11 +308,15 @@ class _FakeFacebookRepository extends FacebookRepository {
     String? pageAccessToken,
   }) async {
     verifyCalls++;
+    final upgraded = (pageAccessToken ?? '').startsWith('USER_TOKEN_');
     return VerifyFacebookConnectionResultModel(
       success: true,
       pageId: pageId ?? config.pageId,
       pageName: config.pageName ?? 'KhoXR Official Store',
-      message: 'Đã kết nối Fanpage "${config.pageName}" thành công.',
+      tokenAutoUpgraded: upgraded,
+      message: upgraded
+          ? 'Đã tự quy đổi sang Page Access Token chính thức!'
+          : 'Đã kết nối Fanpage "${config.pageName}" thành công.',
     );
   }
 
@@ -666,10 +670,21 @@ void main() {
     expect(find.text('Đã lưu Token mã hóa'), findsOneWidget);
     expect(find.text('Sữa tươi Meiji'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('fb_cfg_page_token_field')));
+    await tester.enterText(
+      find.byKey(const Key('fb_cfg_page_token_field')),
+      'USER_TOKEN_TO_UPGRADE',
+    );
+    await tester.pumpAndSettle();
+
     await tester.ensureVisible(find.byKey(const Key('fb_cfg_verify_btn')));
     await tester.tap(find.byKey(const Key('fb_cfg_verify_btn')));
     await tester.pumpAndSettle();
     expect(fakeFbRepo.verifyCalls, 1);
+    final tokenField = tester.widget<TextField>(
+      find.byKey(const Key('fb_cfg_page_token_field')),
+    );
+    expect(tokenField.controller?.text, isEmpty);
     expect(tester.takeException(), isNull);
 
     // 2. Employee sees only Tab 1 in read-only mode (Email & Facebook tabs hidden)

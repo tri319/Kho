@@ -47,6 +47,7 @@ namespace KhoBackend.DTOs.Social
         public string Message { get; set; } = string.Empty;
         public string PageId { get; set; } = string.Empty;
         public string PageName { get; set; } = string.Empty;
+        public bool TokenAutoUpgraded { get; set; }
     }
 
     public class GenerateFacebookDraftRequestDto

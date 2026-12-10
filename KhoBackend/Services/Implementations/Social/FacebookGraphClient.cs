@@ -78,11 +78,57 @@ namespace KhoBackend.Services.Implementations.Social
                 var resolvedId = root.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? cleanPageId : cleanPageId;
                 var resolvedName = root.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty;
 
+                // Detect whether the caller supplied a User Access Token instead of a Page Access Token.
+                // For a Page Access Token, /me returns id == PageId; for a User Access Token, /me returns the User ID.
+                string? exchangedPageToken = null;
+                var meEndpoint =
+                    $"https://graph.facebook.com/{version}/me" +
+                    $"?fields=id,name&access_token={Uri.EscapeDataString(cleanToken)}";
+
+                using var meResp = await client.GetAsync(meEndpoint, cancellationToken);
+                if (meResp.IsSuccessStatusCode)
+                {
+                    var meBody = await meResp.Content.ReadAsStringAsync(cancellationToken);
+                    using var meDoc = JsonDocument.Parse(meBody);
+                    var meId = meDoc.RootElement.TryGetProperty("id", out var meIdEl)
+                        ? meIdEl.GetString()
+                        : null;
+
+                    if (!string.IsNullOrWhiteSpace(meId) &&
+                        !string.Equals(meId, resolvedId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var exchange = await TryExchangeUserTokenForPageTokenAsync(
+                            client,
+                            version,
+                            resolvedId,
+                            cleanToken,
+                            cancellationToken);
+
+                        if (!exchange.Success || string.IsNullOrWhiteSpace(exchange.PageAccessToken))
+                        {
+                            return new FacebookGraphVerifyResult
+                            {
+                                Success = false,
+                                PageId = resolvedId,
+                                PageName = resolvedName,
+                                ErrorSummary = exchange.ErrorSummary
+                            };
+                        }
+
+                        exchangedPageToken = exchange.PageAccessToken;
+                        if (!string.IsNullOrWhiteSpace(exchange.PageName))
+                        {
+                            resolvedName = exchange.PageName;
+                        }
+                    }
+                }
+
                 return new FacebookGraphVerifyResult
                 {
                     Success = true,
                     PageId = resolvedId,
-                    PageName = resolvedName
+                    PageName = resolvedName,
+                    ExchangedPageAccessToken = exchangedPageToken
                 };
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -299,8 +345,18 @@ namespace KhoBackend.Services.Implementations.Social
                             rawMsg = rawMsg.Replace(sensitiveToken, "***", StringComparison.Ordinal);
                         }
 
-                        var codePrefix = errorObj.TryGetProperty("code", out var codeEl)
-                            ? $"Meta Graph ({codeEl}): "
+                        var code = errorObj.TryGetProperty("code", out var codeEl)
+                            ? codeEl.ToString()
+                            : string.Empty;
+
+                        if (code == "200" ||
+                            rawMsg.Contains("publish_actions", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return "Meta Graph (200): Token hiện tại là Mã Người Dùng (User Access Token) hoặc thiếu quyền 'pages_manage_posts' cho Fanpage (Meta báo deprecated publish_actions). Vui lòng lấy đúng 'access_token' bên trong dữ liệu Trang từ Edge 'me/accounts' hoặc bấm 'Kiểm tra kết nối Page' để hệ thống tự quy đổi.";
+                        }
+
+                        var codePrefix = !string.IsNullOrEmpty(code)
+                            ? $"Meta Graph ({code}): "
                             : $"Meta Graph HTTP {statusCode}: ";
 
                         var combined = $"{codePrefix}{rawMsg}".Trim();
@@ -314,6 +370,105 @@ namespace KhoBackend.Services.Implementations.Social
             }
 
             return $"Meta Graph API trả về lỗi HTTP {statusCode}.";
+        }
+
+        private static async Task<(bool Success, string? PageAccessToken, string? PageName, string ErrorSummary)> TryExchangeUserTokenForPageTokenAsync(
+            HttpClient client,
+            string version,
+            string targetPageId,
+            string userAccessToken,
+            CancellationToken cancellationToken)
+        {
+            var directUrl =
+                $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(targetPageId)}" +
+                $"?fields=id,name,access_token&access_token={Uri.EscapeDataString(userAccessToken)}";
+
+            try
+            {
+                using var directResp = await client.GetAsync(directUrl, cancellationToken);
+                if (directResp.IsSuccessStatusCode)
+                {
+                    var directBody = await directResp.Content.ReadAsStringAsync(cancellationToken);
+                    using var directDoc = JsonDocument.Parse(directBody);
+                    var root = directDoc.RootElement;
+                    var directName = root.TryGetProperty("name", out var nEl) ? nEl.GetString() : null;
+                    if (root.TryGetProperty("access_token", out var tokEl))
+                    {
+                        var pageToken = tokEl.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(pageToken))
+                        {
+                            return (true, pageToken, directName, string.Empty);
+                        }
+                    }
+                }
+
+                var accountsUrl =
+                    $"https://graph.facebook.com/{version}/me/accounts" +
+                    $"?fields=id,name,access_token,tasks&limit=100&access_token={Uri.EscapeDataString(userAccessToken)}";
+
+                using var accResp = await client.GetAsync(accountsUrl, cancellationToken);
+                if (accResp.IsSuccessStatusCode)
+                {
+                    var accBody = await accResp.Content.ReadAsStringAsync(cancellationToken);
+                    using var accDoc = JsonDocument.Parse(accBody);
+                    if (accDoc.RootElement.TryGetProperty("data", out var dataArr) &&
+                        dataArr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in dataArr.EnumerateArray())
+                        {
+                            var itemId = item.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                            if (!string.Equals(itemId, targetPageId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                continue;
+                            }
+
+                            var pageName = item.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
+                            var pageToken = item.TryGetProperty("access_token", out var tokEl)
+                                ? tokEl.GetString()?.Trim()
+                                : null;
+
+                            if (item.TryGetProperty("tasks", out var tasksEl) &&
+                                tasksEl.ValueKind == JsonValueKind.Array)
+                            {
+                                var tasks = tasksEl.EnumerateArray()
+                                    .Select(t => t.GetString())
+                                    .Where(t => !string.IsNullOrEmpty(t))
+                                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                                if (tasks.Count > 0 &&
+                                    !tasks.Contains("CREATE_CONTENT") &&
+                                    !tasks.Contains("MANAGE"))
+                                {
+                                    return (
+                                        false,
+                                        null,
+                                        pageName,
+                                        "Tài khoản của bạn thiếu quyền CREATE_CONTENT hoặc MANAGE trên Fanpage này nên không thể đăng bài.");
+                                }
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(pageToken))
+                            {
+                                return (true, pageToken, pageName, string.Empty);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Fall through to structured guidance error below
+            }
+
+            return (
+                false,
+                null,
+                null,
+                "Bạn đang dùng Mã Người Dùng (User Access Token), không phải Page Access Token của Fanpage. Hãy cấp đủ quyền 'pages_show_list' + 'pages_manage_posts' rồi copy trường 'access_token' của Fanpage từ Edge 'me/accounts'.");
         }
     }
 }

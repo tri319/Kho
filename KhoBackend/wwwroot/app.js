@@ -13,7 +13,7 @@ import { loadOrders, openCreateOrderModal, onOrderCustomerChange, addOrderItemRo
 import { loadCustomers, loadSuppliers, openCustomerHistory, openEditCustomerModal, deleteCustomer, openEditSupplierModal, deleteSupplier, askCustomerCrmPitch, draftSupplierPurchaseOrder, setupPartnerEvents } from './js/modules/features/partners.js?v=20261203_v27';
 import { loadUsers, toggleUserRole, deleteUserAccount, setupUserEvents } from './js/modules/features/users.js?v=20261209_v30';
 import { openChatbotPanel, openAiConfigModal, setupChatbotEvents } from './js/modules/features/chat.js?v=20261203_v27';
-import { openFacebookPostModal } from './js/modules/features/facebook_posts.js?v=20261209_v30';
+import { openFacebookPostModal } from './js/modules/features/facebook_posts.js?v=20261211_v31';
 
 if (window.Chart) {
   window.Chart.defaults.font.family = "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";

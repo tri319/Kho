@@ -5,7 +5,7 @@ import { showToast, openModal, closeModal, renderPaginationBar } from '../core/u
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
 import { loadGeminiConfigPanel } from './chat.js?v=20261203_v27';
 import { loadEmailReportSection, initEmailReportEvents } from './reports.js?v=20261203_v27';
-import { loadFacebookConfigSection, initFacebookConfigEvents } from './facebook_posts.js?v=20261209_v30';
+import { loadFacebookConfigSection, initFacebookConfigEvents } from './facebook_posts.js?v=20261211_v31';
 
 let securityCopilot = null;
 let activeHubTab = 'gemini';
