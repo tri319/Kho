@@ -45,6 +45,19 @@ namespace KhoBackend.Models
         [MaxLength(512)]
         public string? LastRunMessage { get; set; }
 
+        public bool IsMessengerBotEnabled { get; set; } = false;
+
+        public string? EncryptedWebhookVerifyToken { get; set; }
+
+        public string? EncryptedAppSecret { get; set; }
+
+        public int MessengerOrderHoldMinutes { get; set; } = 120;
+
+        public bool AutoCreateOrderOnCheckoutIntent { get; set; } = true;
+
+        [MaxLength(512)]
+        public string? MessengerSalesPolicyNote { get; set; }
+
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
     }
 }

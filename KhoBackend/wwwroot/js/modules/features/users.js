@@ -5,7 +5,19 @@ import { showToast, openModal, closeModal, renderPaginationBar } from '../core/u
 import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
 import { loadGeminiConfigPanel } from './chat.js?v=20261203_v27';
 import { loadEmailReportSection, initEmailReportEvents } from './reports.js?v=20261203_v27';
-import { loadFacebookConfigSection, initFacebookConfigEvents } from './facebook_posts.js?v=20261211_v31';
+import {
+  loadFacebookConfigSection,
+  initFacebookConfigEvents,
+  saveFacebookConfig,
+  registerMessengerConfigBridge
+} from './facebook_posts.js?v=20261211_v31';
+import {
+  initMessengerEvents,
+  applyMessengerConfigToUi,
+  buildMessengerConfigPayloadFromForm,
+  loadMessengerConversationsSection,
+  registerSaveCombinedFacebookHandler
+} from './messenger.js?v=20261211_v32';
 
 let securityCopilot = null;
 let activeHubTab = 'gemini';
@@ -90,6 +102,12 @@ export async function loadUsers(force = false) {
   initSecurityAuditCopilot();
   initEmailReportEvents();
   initFacebookConfigEvents();
+  registerMessengerConfigBridge({
+    applyConfig: applyMessengerConfigToUi,
+    buildPayload: buildMessengerConfigPayloadFromForm
+  });
+  registerSaveCombinedFacebookHandler(saveFacebookConfig);
+  initMessengerEvents();
 
   const role = String(state.user?.role || '').toLowerCase();
   const isAdmin = role === 'admin';
@@ -109,11 +127,12 @@ export async function loadUsers(force = false) {
     });
   }
 
-  // Load Gemini, Email Report, and Facebook Fanpage configurations simultaneously in the unified hub
+  // Load Gemini, Email Report, Facebook Fanpage, and Messenger AI configurations simultaneously in the unified hub
   await Promise.all([
     loadGeminiConfigPanel(),
     canAccessEmail ? loadEmailReportSection() : Promise.resolve(),
-    canAccessEmail ? loadFacebookConfigSection() : Promise.resolve()
+    canAccessEmail ? loadFacebookConfigSection() : Promise.resolve(),
+    canAccessEmail ? loadMessengerConversationsSection() : Promise.resolve()
   ]);
 
   if (!isAdmin) {

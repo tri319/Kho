@@ -37,12 +37,14 @@ class ApiConstants {
   static const String emailReportsSendNowUrl = '$baseUrl/email-reports/send-now';
   static const String emailReportsLogsUrl = '$baseUrl/email-reports/logs';
 
-  // Facebook Fanpage AI Auto-Posting endpoints
+  // Facebook Fanpage AI Auto-Posting & Messenger Sales endpoints
   static const String facebookConfigUrl = '$baseUrl/facebook/config';
   static const String facebookVerifyConnectionUrl = '$baseUrl/facebook/verify-connection';
   static const String facebookGenerateDraftUrl = '$baseUrl/facebook/generate-draft';
   static const String facebookPublishUrl = '$baseUrl/facebook/publish';
   static const String facebookLogsUrl = '$baseUrl/facebook/logs';
+  static const String messengerConversationsUrl = '$baseUrl/messenger/conversations';
+  static const String messengerSimulateUrl = '$baseUrl/messenger/simulate';
 
   // Server-side Paged endpoints
   static const String productsPagedUrl = '$baseUrl/Products/paged';

@@ -320,6 +320,11 @@ namespace KhoBackend.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AutoCreateOrderOnCheckoutIntent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("AutoPostTriggerType")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -334,8 +339,14 @@ namespace KhoBackend.Migrations
                         .HasColumnType("nvarchar(256)")
                         .HasDefaultValue("Inbox ngay hoặc ghé cửa hàng để được tư vấn và giữ hàng!");
 
+                    b.Property<string>("EncryptedAppSecret")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("EncryptedPageAccessToken")
                         .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EncryptedWebhookVerifyToken")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("GraphApiVersion")
@@ -348,6 +359,11 @@ namespace KhoBackend.Migrations
                     b.Property<bool>("IsAutoPostEnabled")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsMessengerBotEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("LastAutoPostDateLocal")
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
@@ -359,6 +375,15 @@ namespace KhoBackend.Migrations
                     b.Property<string>("LastRunStatus")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("MessengerOrderHoldMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<string>("MessengerSalesPolicyNote")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
 
                     b.Property<string>("PageId")
                         .IsRequired()
@@ -393,6 +418,8 @@ namespace KhoBackend.Migrations
 
                     b.ToTable("FacebookPageConfigs", t =>
                         {
+                            t.HasCheckConstraint("CK_FacebookPageConfigs_HoldMinutes_Valid", "[MessengerOrderHoldMinutes] >= 5 AND [MessengerOrderHoldMinutes] <= 10080");
+
                             t.HasCheckConstraint("CK_FacebookPageConfigs_ScheduleHour_Valid", "[ScheduleHourLocal] >= 0 AND [ScheduleHourLocal] <= 23");
 
                             t.HasCheckConstraint("CK_FacebookPageConfigs_ScheduleMinute_Valid", "[ScheduleMinuteLocal] >= 0 AND [ScheduleMinuteLocal] <= 59");
@@ -673,6 +700,108 @@ namespace KhoBackend.Migrations
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("VoucherDate", "Type"), new[] { "TotalAmount", "TotalQuantity", "VoucherNumber" });
 
                     b.ToTable("InventoryVouchers");
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.MessengerConversation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsBotPausedForHuman")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime>("LastMessageAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("LastOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LinkedCustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SenderName")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("SenderPsid")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LastMessageAtUtc")
+                        .HasDatabaseName("IX_MessengerConversations_LastMessageAtUtc");
+
+                    b.HasIndex("SenderPsid")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MessengerConversations_SenderPsid");
+
+                    b.ToTable("MessengerConversations");
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.MessengerMessageLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ConversationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DetectedIntent")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("ErrorSummary")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("FacebookMid")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("IsSuccess")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("MessageText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FacebookMid")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MessengerMessageLogs_FacebookMid")
+                        .HasFilter("[FacebookMid] IS NOT NULL");
+
+                    b.HasIndex("ConversationId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_MessengerMessageLogs_ConversationId_CreatedAtUtc");
+
+                    b.ToTable("MessengerMessageLogs");
                 });
 
             modelBuilder.Entity("KhoBackend.Models.Order", b =>
@@ -1221,6 +1350,17 @@ namespace KhoBackend.Migrations
                     b.Navigation("Supplier");
                 });
 
+            modelBuilder.Entity("KhoBackend.Models.MessengerMessageLog", b =>
+                {
+                    b.HasOne("KhoBackend.Models.MessengerConversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+                });
+
             modelBuilder.Entity("KhoBackend.Models.Order", b =>
                 {
                     b.HasOne("KhoBackend.Models.Customer", "Customer")
@@ -1317,6 +1457,11 @@ namespace KhoBackend.Migrations
             modelBuilder.Entity("KhoBackend.Models.InventoryVoucher", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("KhoBackend.Models.MessengerConversation", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("KhoBackend.Models.Order", b =>

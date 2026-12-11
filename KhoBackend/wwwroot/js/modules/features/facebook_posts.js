@@ -126,6 +126,12 @@ function renderFacebookLogsTable(logs) {
   }).join('');
 }
 
+let messengerConfigBridge = null;
+
+export function registerMessengerConfigBridge(bridge) {
+  messengerConfigBridge = bridge || null;
+}
+
 export async function loadFacebookConfigSection() {
   if (!canManageFacebook()) return null;
   try {
@@ -134,6 +140,9 @@ export async function loadFacebookConfigSection() {
       api('/api/facebook/logs?limit=10')
     ]);
     applyFacebookConfigToUi(cfg);
+    if (messengerConfigBridge?.applyConfig) {
+      messengerConfigBridge.applyConfig(cfg);
+    }
     renderFacebookLogsTable(logs);
     return cfg;
   } catch (err) {
@@ -174,19 +183,28 @@ function buildFacebookConfigPayloadFromForm() {
   return payload;
 }
 
-async function saveFacebookConfig() {
+export async function saveFacebookConfig() {
   const saveBtn = document.getElementById('btn-fb-save-config');
+  const msgSaveBtn = document.getElementById('btn-msg-save-config');
   if (saveBtn) saveBtn.disabled = true;
+  if (msgSaveBtn) msgSaveBtn.disabled = true;
 
   try {
     const payload = buildFacebookConfigPayloadFromForm();
+    if (messengerConfigBridge?.buildPayload) {
+      Object.assign(payload, messengerConfigBridge.buildPayload());
+    }
     const updated = await api('/api/facebook/config', 'PUT', payload);
     applyFacebookConfigToUi(updated);
-    showToast('Đã lưu cấu hình tự động đăng Fanpage Facebook!', 'success');
+    if (messengerConfigBridge?.applyConfig) {
+      messengerConfigBridge.applyConfig(updated);
+    }
+    showToast('Đã lưu cấu hình Fanpage Facebook & AI Messenger!', 'success');
   } catch (err) {
     showToast(`Lỗi lưu cấu hình Fanpage: ${err.message}`, 'error');
   } finally {
     if (saveBtn) saveBtn.disabled = false;
+    if (msgSaveBtn) msgSaveBtn.disabled = false;
   }
 }
 

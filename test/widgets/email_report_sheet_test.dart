@@ -231,15 +231,20 @@ class _FakeReportRepository extends ReportRepository {
 class _FakeFacebookRepository extends FacebookRepository {
   FacebookPageConfigModel config;
   List<FacebookPostLogModel> logs;
+  List<MessengerConversationModel> conversations;
   int verifyCalls = 0;
   int draftCalls = 0;
   int publishCalls = 0;
+  int toggleBotCalls = 0;
+  int simulateCalls = 0;
   String? lastPublishedCaption;
   bool? lastAttachPhoto;
+  Map<String, dynamic>? lastUpdatedPayload;
 
   _FakeFacebookRepository({
     FacebookPageConfigModel? initialConfig,
     List<FacebookPostLogModel>? initialLogs,
+    List<MessengerConversationModel>? initialConversations,
   })  : config = initialConfig ??
             const FacebookPageConfigModel(
               id: 1,
@@ -253,6 +258,13 @@ class _FakeFacebookRepository extends FacebookRepository {
               scheduleMinuteLocal: 0,
               defaultCallToAction: 'Inbox ngay để giữ hàng!',
               canEditPageCredentials: true,
+              isMessengerBotEnabled: true,
+              hasWebhookVerifyToken: true,
+              hasAppSecret: true,
+              messengerOrderHoldMinutes: 120,
+              autoCreateOrderOnCheckoutIntent: true,
+              messengerSalesPolicyNote: 'Freeship đơn từ 500k',
+              webhookPath: '/api/messenger/webhook',
             ),
         logs = initialLogs ??
             [
@@ -267,6 +279,22 @@ class _FakeFacebookRepository extends FacebookRepository {
                 isSuccess: true,
                 createdAtUtc: DateTime.utc(2026, 12, 9, 3, 0),
               ),
+            ],
+        conversations = initialConversations ??
+            [
+              MessengerConversationModel(
+                id: 1,
+                senderPsid: 'psid_888',
+                senderName: 'Nguyễn Văn Khách',
+                linkedCustomerId: 10,
+                linkedCustomerName: 'Nguyễn Văn Khách',
+                linkedCustomerPhone: '0909123456',
+                isBotPausedForHuman: false,
+                lastOrderId: 77,
+                lastMessagePreview: 'Cho mình đặt 1 gói cà phê nhé!',
+                lastMessageAtUtc: DateTime.utc(2026, 12, 10, 9, 0),
+                createdAtUtc: DateTime.utc(2026, 12, 10, 8, 50),
+              ),
             ];
 
   @override
@@ -276,6 +304,7 @@ class _FakeFacebookRepository extends FacebookRepository {
   Future<FacebookPageConfigModel> updateConfig(
     Map<String, dynamic> payload,
   ) async {
+    lastUpdatedPayload = payload;
     config = FacebookPageConfigModel(
       id: config.id,
       isAutoPostEnabled:
@@ -297,6 +326,24 @@ class _FakeFacebookRepository extends FacebookRepository {
           payload['defaultCallToAction'] as String? ??
               config.defaultCallToAction,
       canEditPageCredentials: config.canEditPageCredentials,
+      isMessengerBotEnabled:
+          payload['isMessengerBotEnabled'] as bool? ??
+              config.isMessengerBotEnabled,
+      hasWebhookVerifyToken: config.hasWebhookVerifyToken ||
+          ((payload['webhookVerifyToken'] as String?)?.trim().isNotEmpty ??
+              false),
+      hasAppSecret: config.hasAppSecret ||
+          ((payload['appSecret'] as String?)?.trim().isNotEmpty ?? false),
+      messengerOrderHoldMinutes:
+          payload['messengerOrderHoldMinutes'] as int? ??
+              config.messengerOrderHoldMinutes,
+      autoCreateOrderOnCheckoutIntent:
+          payload['autoCreateOrderOnCheckoutIntent'] as bool? ??
+              config.autoCreateOrderOnCheckoutIntent,
+      messengerSalesPolicyNote:
+          payload['messengerSalesPolicyNote'] as String? ??
+              config.messengerSalesPolicyNote,
+      webhookPath: config.webhookPath,
     );
     return config;
   }
@@ -363,6 +410,83 @@ class _FakeFacebookRepository extends FacebookRepository {
   @override
   Future<List<FacebookPostLogModel>> getLogs({int limit = 10}) async =>
       logs.take(limit).toList();
+
+  @override
+  Future<List<MessengerConversationModel>> getMessengerConversations({
+    int limit = 20,
+  }) async =>
+      conversations.take(limit).toList();
+
+  @override
+  Future<List<MessengerMessageLogModel>> getMessengerConversationMessages(
+    int conversationId, {
+    int limit = 50,
+  }) async =>
+      [
+        MessengerMessageLogModel(
+          id: 1,
+          conversationId: conversationId,
+          direction: 'Inbound',
+          messageText: 'Cho mình đặt 1 gói cà phê nhé!',
+          detectedIntent: 'CHECKOUT',
+          createdOrderId: 77,
+          createdAtUtc: DateTime.utc(2026, 12, 10, 9, 0),
+        ),
+      ];
+
+  @override
+  Future<ToggleMessengerBotResultModel> toggleMessengerConversationBot({
+    required int conversationId,
+    bool? isPaused,
+  }) async {
+    toggleBotCalls++;
+    var nextPaused = isPaused ?? true;
+    conversations = conversations.map((c) {
+      if (c.id != conversationId) return c;
+      nextPaused = isPaused ?? !c.isBotPausedForHuman;
+      return MessengerConversationModel(
+        id: c.id,
+        senderPsid: c.senderPsid,
+        senderName: c.senderName,
+        linkedCustomerId: c.linkedCustomerId,
+        linkedCustomerName: c.linkedCustomerName,
+        linkedCustomerPhone: c.linkedCustomerPhone,
+        isBotPausedForHuman: nextPaused,
+        lastOrderId: c.lastOrderId,
+        lastMessagePreview: c.lastMessagePreview,
+        lastMessageAtUtc: c.lastMessageAtUtc,
+        createdAtUtc: c.createdAtUtc,
+      );
+    }).toList();
+
+    return ToggleMessengerBotResultModel(
+      conversationId: conversationId,
+      isBotPausedForHuman: nextPaused,
+      message: nextPaused
+          ? 'Đã tạm dừng AI cho hội thoại.'
+          : 'Đã bật lại AI cho hội thoại.',
+    );
+  }
+
+  @override
+  Future<SimulateMessengerResultModel> simulateMessenger({
+    String? senderPsid,
+    String? senderName,
+    required String messageText,
+  }) async {
+    simulateCalls++;
+    return const SimulateMessengerResultModel(
+      processed: true,
+      conversationId: 1,
+      senderPsid: 'flutter-sim-01',
+      detectedIntent: 'CHECKOUT',
+      replyText: 'Shop đã giữ đơn #88 cho bạn trong 120 phút!',
+      createdOrderId: 88,
+      orderTotalAmount: 150000,
+      usedAi: true,
+      modelUsed: 'gemini-3.5-flash',
+    );
+  }
 }
 
 void main() {
@@ -880,6 +1004,76 @@ void main() {
     await tester.pumpWidget(buildDrawerForRole('Employee', const ValueKey('drawer-emp')));
     await tester.pumpAndSettle();
     expect(find.text('Cấu hình AI & Tự động hóa'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'AiAndAutomationHubSheet Tab 3 displays Messenger AI Bot config, simulation and conversation toggle on 360x800',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final fakeFbRepo = _FakeFacebookRepository();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          reportRepositoryProvider.overrideWithValue(
+            _FakeReportRepository(config: sampleConfig(), logs: sampleLogs()),
+          ),
+          chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
+          facebookRepositoryProvider.overrideWithValue(fakeFbRepo),
+          authProvider.overrideWith(
+            () => _FakeAuthNotifier(
+              AuthState(
+                isAuthenticated: true,
+                user: {'id': 1, 'role': 'Admin', 'email': 'admin@kho.vn'},
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: AiAndAutomationHubSheet(initialTabIndex: 2),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final listScrollable = find.byType(Scrollable).first;
+    final messengerHeading = find.text('💬 AI Trợ lý Chốt đơn Messenger');
+    await tester.scrollUntilVisible(messengerHeading, 250, scrollable: listScrollable);
+    expect(messengerHeading, findsOneWidget);
+    expect(find.text('/api/messenger/webhook'), findsOneWidget);
+    expect(find.text('Đã lưu Verify Token'), findsOneWidget);
+
+    final convToggleBtn = find.byKey(const Key('msg_conv_toggle_1'));
+    await tester.scrollUntilVisible(convToggleBtn, 250, scrollable: listScrollable);
+    expect(find.text('Nguyễn Văn Khách'), findsOneWidget);
+    expect(find.text('Đơn #77'), findsOneWidget);
+    expect(find.text('Tạm dừng AI'), findsOneWidget);
+
+    await tester.tap(convToggleBtn);
+    await tester.pumpAndSettle();
+    expect(fakeFbRepo.toggleBotCalls, 1);
+    expect(find.text('Bật lại AI'), findsOneWidget);
+
+    final simField = find.byKey(const Key('msg_sim_text_field'));
+    await tester.scrollUntilVisible(simField, -200, scrollable: listScrollable);
+    await tester.enterText(simField, 'Cho mình 1 cà phê giao 12 Nguyễn Huệ SĐT 0909123456');
+    final simBtn = find.byKey(const Key('msg_sim_send_btn'));
+    await tester.ensureVisible(simBtn);
+    await tester.tap(simBtn);
+    await tester.pumpAndSettle();
+
+    expect(fakeFbRepo.simulateCalls, 1);
+    expect(find.text('✅ Đã chốt đơn #88'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

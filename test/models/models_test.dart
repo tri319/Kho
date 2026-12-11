@@ -481,5 +481,76 @@ void main() {
       expect(pub.logId, 44);
       expect(pub.publishedAtUtc, isNotNull);
     });
+
+    test('Messenger AI Bot config, conversation, message log and simulate models parse cleanly', () {
+      final cfg = FacebookPageConfigModel.fromMap({
+        'id': 1,
+        'pageId': '1611658945360197',
+        'hasPageAccessToken': true,
+        'isMessengerBotEnabled': true,
+        'hasWebhookVerifyToken': true,
+        'hasAppSecret': true,
+        'messengerOrderHoldMinutes': 90,
+        'autoCreateOrderOnCheckoutIntent': true,
+        'messengerSalesPolicyNote': 'Freeship đơn từ 500k',
+        'webhookPath': '/api/messenger/webhook',
+      });
+
+      expect(cfg.isMessengerBotEnabled, isTrue);
+      expect(cfg.hasWebhookVerifyToken, isTrue);
+      expect(cfg.hasAppSecret, isTrue);
+      expect(cfg.messengerOrderHoldMinutes, 90);
+      expect(cfg.autoCreateOrderOnCheckoutIntent, isTrue);
+      expect(cfg.messengerSalesPolicyNote, 'Freeship đơn từ 500k');
+      expect(cfg.webhookPath, '/api/messenger/webhook');
+
+      final conv = MessengerConversationModel.fromMap({
+        'id': 15,
+        'senderPsid': 'psid_9988',
+        'senderName': 'Trần Bình',
+        'linkedCustomerId': 42,
+        'linkedCustomerName': 'Trần Bình',
+        'linkedCustomerPhone': '0909123456',
+        'isBotPausedForHuman': true,
+        'lastOrderId': 108,
+        'lastMessagePreview': 'Cho mình 2 hộp trà',
+        'lastMessageAtUtc': '2026-12-10T10:15:00Z',
+        'createdAtUtc': '2026-12-10T10:00:00Z',
+      });
+      expect(conv.id, 15);
+      expect(conv.isBotPausedForHuman, isTrue);
+      expect(conv.lastOrderId, 108);
+      expect(conv.linkedCustomerPhone, '0909123456');
+
+      final msg = MessengerMessageLogModel.fromMap({
+        'id': 33,
+        'conversationId': 15,
+        'facebookMid': 'mid.xyz.1',
+        'direction': 'OutboundAi',
+        'messageText': 'Shop đã giữ đơn #108',
+        'detectedIntent': 'CHECKOUT',
+        'createdOrderId': 108,
+        'isSuccess': true,
+        'createdAtUtc': '2026-12-10T10:16:00Z',
+      });
+      expect(msg.direction, 'OutboundAi');
+      expect(msg.createdOrderId, 108);
+
+      final sim = SimulateMessengerResultModel.fromMap({
+        'processed': true,
+        'conversationId': 15,
+        'senderPsid': 'sim-local',
+        'detectedIntent': 'CHECKOUT',
+        'replyText': 'Xác nhận đơn #109',
+        'createdOrderId': 109,
+        'orderTotalAmount': 250000,
+        'usedAi': true,
+        'modelUsed': 'gemini-3.5-flash',
+      });
+      expect(sim.processed, isTrue);
+      expect(sim.createdOrderId, 109);
+      expect(sim.orderTotalAmount, 250000.0);
+      expect(sim.usedAi, isTrue);
+    });
   });
 }

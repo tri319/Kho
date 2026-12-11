@@ -295,6 +295,237 @@ namespace KhoBackend.Services.Implementations.Social
             }
         }
 
+        public async Task<FacebookMessengerSendResult> SendMessengerTextAsync(
+            string graphApiVersion,
+            string pageId,
+            string pageAccessToken,
+            string recipientPsid,
+            string text,
+            CancellationToken cancellationToken = default)
+        {
+            var version = NormalizeVersion(graphApiVersion);
+            var cleanPageId = (pageId ?? string.Empty).Trim();
+            var cleanToken = (pageAccessToken ?? string.Empty).Trim();
+            var cleanPsid = (recipientPsid ?? string.Empty).Trim();
+
+            if (!PageIdRegex().IsMatch(cleanPageId) ||
+                !PageIdRegex().IsMatch(cleanPsid) ||
+                string.IsNullOrWhiteSpace(cleanToken))
+            {
+                return new FacebookMessengerSendResult
+                {
+                    Success = false,
+                    ErrorSummary = "Page ID, PSID người nhận hoặc Page Access Token không hợp lệ."
+                };
+            }
+
+            var chunks = SplitMessengerChunks(text, 1900);
+            if (chunks.Count == 0)
+            {
+                return new FacebookMessengerSendResult
+                {
+                    Success = false,
+                    ErrorSummary = "Nội dung tin nhắn gửi Messenger không được để trống."
+                };
+            }
+
+            var endpoint = $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(cleanPageId)}/messages";
+            string? firstMessageId = null;
+            int chunksSent = 0;
+
+            try
+            {
+                var client = _httpClientFactory.CreateClient("FacebookGraph");
+                foreach (var chunk in chunks)
+                {
+                    var payload = JsonSerializer.Serialize(new
+                    {
+                        recipient = new { id = cleanPsid },
+                        messaging_type = "RESPONSE",
+                        message = new { text = chunk }
+                    });
+
+                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                    {
+                        Content = new StringContent(payload, Encoding.UTF8, "application/json")
+                    };
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cleanToken);
+
+                    using var response = await client.SendAsync(request, cancellationToken);
+                    var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return new FacebookMessengerSendResult
+                        {
+                            Success = false,
+                            FirstMessageId = firstMessageId,
+                            ChunksSent = chunksSent,
+                            ErrorSummary = ExtractGraphError(body, cleanToken, (int)response.StatusCode)
+                        };
+                    }
+
+                    chunksSent++;
+                    var msgId = ExtractMessengerMessageId(body);
+                    if (string.IsNullOrEmpty(firstMessageId) && !string.IsNullOrEmpty(msgId))
+                    {
+                        firstMessageId = msgId;
+                    }
+                }
+
+                return new FacebookMessengerSendResult
+                {
+                    Success = true,
+                    FirstMessageId = firstMessageId,
+                    ChunksSent = chunksSent
+                };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Meta Graph API Messenger /messages failed for Page {PageId}.", cleanPageId);
+                return new FacebookMessengerSendResult
+                {
+                    Success = false,
+                    FirstMessageId = firstMessageId,
+                    ChunksSent = chunksSent,
+                    ErrorSummary = "Không thể gửi tin nhắn phản hồi qua Messenger Graph API."
+                };
+            }
+        }
+
+        public async Task<FacebookMessengerProfile?> GetMessengerUserProfileAsync(
+            string graphApiVersion,
+            string pageAccessToken,
+            string psid,
+            CancellationToken cancellationToken = default)
+        {
+            var version = NormalizeVersion(graphApiVersion);
+            var cleanToken = (pageAccessToken ?? string.Empty).Trim();
+            var cleanPsid = (psid ?? string.Empty).Trim();
+
+            if (!PageIdRegex().IsMatch(cleanPsid) || string.IsNullOrWhiteSpace(cleanToken))
+            {
+                return null;
+            }
+
+            var endpoint = $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(cleanPsid)}?fields=first_name,last_name";
+            try
+            {
+                var client = _httpClientFactory.CreateClient("FacebookGraph");
+                using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cleanToken);
+
+                using var response = await client.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (string.IsNullOrWhiteSpace(body))
+                {
+                    return null;
+                }
+
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                var firstName = root.TryGetProperty("first_name", out var fn) ? fn.GetString() ?? string.Empty : string.Empty;
+                var lastName = root.TryGetProperty("last_name", out var ln) ? ln.GetString() ?? string.Empty : string.Empty;
+                if (string.IsNullOrWhiteSpace(firstName) && string.IsNullOrWhiteSpace(lastName))
+                {
+                    return null;
+                }
+
+                return new FacebookMessengerProfile
+                {
+                    FirstName = firstName.Trim(),
+                    LastName = lastName.Trim()
+                };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Meta Graph API profile lookup skipped for PSID {Psid}.", cleanPsid);
+                return null;
+            }
+        }
+
+        private static List<string> SplitMessengerChunks(string? text, int maxLength)
+        {
+            var normalized = (text ?? string.Empty).Trim();
+            var chunks = new List<string>();
+            if (string.IsNullOrEmpty(normalized))
+            {
+                return chunks;
+            }
+
+            int offset = 0;
+            while (offset < normalized.Length)
+            {
+                int remaining = normalized.Length - offset;
+                if (remaining <= maxLength)
+                {
+                    chunks.Add(normalized[offset..].Trim());
+                    break;
+                }
+
+                int splitAt = normalized.LastIndexOf('\n', offset + maxLength, maxLength);
+                if (splitAt <= offset)
+                {
+                    splitAt = normalized.LastIndexOf(' ', offset + maxLength, maxLength);
+                }
+
+                if (splitAt <= offset)
+                {
+                    splitAt = offset + maxLength;
+                }
+
+                var piece = normalized[offset..splitAt].Trim();
+                if (!string.IsNullOrEmpty(piece))
+                {
+                    chunks.Add(piece);
+                }
+
+                offset = splitAt;
+                while (offset < normalized.Length && char.IsWhiteSpace(normalized[offset]))
+                {
+                    offset++;
+                }
+            }
+
+            return chunks;
+        }
+
+        private static string ExtractMessengerMessageId(string jsonBody)
+        {
+            if (string.IsNullOrWhiteSpace(jsonBody))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(jsonBody);
+                if (doc.RootElement.TryGetProperty("message_id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                {
+                    return idEl.GetString() ?? string.Empty;
+                }
+            }
+            catch
+            {
+                // Ignore malformed optional body
+            }
+
+            return string.Empty;
+        }
+
         private static string NormalizeVersion(string? raw)
         {
             var v = (raw ?? "v22.0").Trim();

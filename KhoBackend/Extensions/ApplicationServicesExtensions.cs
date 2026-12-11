@@ -1,3 +1,4 @@
+using KhoBackend.Helpers;
 using KhoBackend.Services.Implementations;
 using KhoBackend.Services.Implementations.Copilot;
 using KhoBackend.Services.Implementations.Email;
@@ -31,12 +32,16 @@ namespace KhoBackend.Extensions
             services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
             services.AddScoped<IAiEmailReportService, AiEmailReportService>();
             services.AddScoped<IFacebookGraphClient, FacebookGraphClient>();
+            services.AddSingleton<IFacebookPageTokenProtector, FacebookPageTokenProtectorService>();
             services.AddScoped<IAiFacebookPostService, AiFacebookPostService>();
+            services.AddScoped<IMessengerSalesService, AiMessengerSalesService>();
+            services.AddSingleton<IMessengerWebhookQueue, ChannelMessengerWebhookQueue>();
             services.AddScoped<IFileUploadService, FileUploadService>();
 
             services.AddHostedService<ExpiredOrderHoldReleaseWorker>();
             services.AddHostedService<ScheduledEmailReportWorker>();
             services.AddHostedService<ScheduledFacebookPostWorker>();
+            services.AddHostedService<MessengerWebhookWorker>();
 
             services.AddControllers()
                 .AddJsonOptions(options =>

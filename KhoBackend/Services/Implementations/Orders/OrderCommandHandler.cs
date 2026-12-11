@@ -124,7 +124,9 @@ namespace KhoBackend.Services.Implementations.Orders
                         Status = normalizedStatus,
                         TotalAmount = calculatedTotal,
                         PaidAmount = initialPaid,
-                        HoldExpiresAt = (normalizedStatus == "PENDING" && initialPaid <= 0m) ? orderNow.AddHours(_pendingHoldHours) : null,
+                        HoldExpiresAt = (normalizedStatus == "PENDING" && initialPaid <= 0m)
+                            ? (request.HoldExpiresAtUtc ?? orderNow.AddHours(_pendingHoldHours))
+                            : null,
                         ShippingAddress = request.ShippingAddress,
                         CreatedByName = createdBy,
                         OrderItems = orderItems

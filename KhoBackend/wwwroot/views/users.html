@@ -355,6 +355,152 @@
                     </table>
                   </div>
                 </div>
+
+                <!-- 💬 AI Trợ lý Tư vấn & Chốt đơn Facebook Messenger -->
+                <div id="msg-cfg-section" style="margin-top: 22px; padding-top: 18px; border-top: 1px dashed rgba(28, 25, 23, 0.16);">
+                  <div class="email-rep-header" style="margin-bottom: 12px;">
+                    <div>
+                      <h4 style="margin: 0; font-size: 14.5px; font-weight: 700; color: var(--obsidian); display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-brands fa-facebook-messenger" style="color: #0084FF;"></i>
+                        💬 AI Trợ lý Chốt đơn Messenger (Dùng chung Page ID &amp; Token phía trên)
+                      </h4>
+                      <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-muted);">
+                        Tự động tư vấn tồn kho thật, xin SĐT + địa chỉ và tạo đơn PENDING giữ hàng khi khách nhắn qua Fanpage
+                      </p>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                      <span id="msg-cfg-status-badge" class="email-rep-status-pill">Bot đang tắt</span>
+                      <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; font-size: 13px;">
+                        <input type="checkbox" id="msg-cfg-enabled"> Bật Chatbot Messenger
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="form-grid-2" style="margin-bottom: 10px;">
+                    <div class="form-group">
+                      <label>
+                        Webhook Verify Token (Mã hóa DataProtection)
+                        <span id="msg-cfg-verify-badge" class="key-status-badge">Chưa lưu Token</span>
+                      </label>
+                      <div style="display: flex; gap: 6px;">
+                        <input type="password" id="msg-cfg-verify-token" autocomplete="off"
+                          placeholder="Nhập chuỗi tự đặt (VD: khoxr_verify_2026)..." style="flex: 1;">
+                        <button type="button" id="btn-msg-toggle-verify-eye" class="btn btn-secondary btn-sm" title="Ẩn/Hiện Verify Token">
+                          <i class="fa-regular fa-eye"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label>
+                        Meta App Secret (Kiểm tra X-Hub-Signature-256)
+                        <span id="msg-cfg-secret-badge" class="key-status-badge">Chưa lưu Secret</span>
+                      </label>
+                      <div style="display: flex; gap: 6px;">
+                        <input type="password" id="msg-cfg-app-secret" autocomplete="off"
+                          placeholder="App Secret trong Meta App Settings (tùy chọn)..." style="flex: 1;">
+                        <button type="button" id="btn-msg-toggle-secret-eye" class="btn btn-secondary btn-sm" title="Ẩn/Hiện App Secret">
+                          <i class="fa-regular fa-eye"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="form-grid-3" style="margin-bottom: 10px;">
+                    <div class="form-group">
+                      <label>Webhook Callback URL (Dán vào Meta App)</label>
+                      <div style="display: flex; gap: 6px;">
+                        <input type="text" id="msg-cfg-webhook-url" readonly value="/api/messenger/webhook"
+                          style="flex: 1; font-size: 12px; background: rgba(245, 242, 235, 0.7);">
+                        <button type="button" id="btn-msg-copy-webhook" class="btn btn-secondary btn-sm" title="Copy URL">
+                          <i class="fa-regular fa-copy"></i> Copy
+                        </button>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label>Thời gian giữ hàng đơn Messenger (phút)</label>
+                      <input type="number" id="msg-cfg-hold-minutes" min="5" max="10080" value="120">
+                    </div>
+                    <div class="form-group" style="display: flex; flex-direction: column; justify-content: flex-end;">
+                      <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 9px 10px; border-radius: 10px; background: rgba(245, 242, 235, 0.65); border: 1px solid rgba(28, 25, 23, 0.10);">
+                        <input type="checkbox" id="msg-cfg-auto-order" checked>
+                        <span style="font-size: 12.5px; font-weight: 600;">Tự động tạo đơn khi đủ SĐT &amp; địa chỉ</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 12px;">
+                    <label>Ghi chú chính sách bán hàng cho AI Messenger (Ship, ưu đãi, thanh toán)</label>
+                    <input type="text" id="msg-cfg-policy-note" maxlength="512"
+                      placeholder="VD: Freeship nội thành cho đơn từ 500.000đ, giữ đơn tối đa 2 giờ, nhận COD hoặc chuyển khoản...">
+                  </div>
+
+                  <div style="display: flex; justify-content: flex-end; margin-bottom: 16px;">
+                    <button type="button" id="btn-msg-save-config" class="btn btn-primary btn-sm">
+                      <i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Messenger &amp; Fanpage
+                    </button>
+                  </div>
+
+                  <!-- Test AI Simulate Box -->
+                  <div id="msg-simulate-card" style="background: rgba(245, 242, 235, 0.7); border: 1px solid rgba(28, 25, 23, 0.10); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px;">
+                    <div style="font-size: 13px; font-weight: 700; color: var(--obsidian); margin-bottom: 8px;">
+                      <i class="fa-solid fa-flask" style="color: #F59E0B; margin-right: 6px;"></i>
+                      Test thử AI Chốt đơn Messenger ngay trên localhost (Không gửi ra Facebook thật)
+                    </div>
+                    <form id="form-msg-simulate">
+                      <div class="form-grid-2" style="margin-bottom: 8px;">
+                        <input type="text" id="msg-sim-psid" value="sim-local-customer" placeholder="PSID giả lập (VD: sim-khach-01)">
+                        <input type="text" id="msg-sim-name" placeholder="Tên khách giả lập (tùy chọn)">
+                      </div>
+                      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <textarea id="msg-sim-text" rows="2" style="flex: 1; min-width: 220px;"
+                          placeholder="Nhập tin nhắn khách hàng... VD: Cho mình 1 gói cà phê Arabica về 123 Nguyễn Huệ Q1, SĐT 0909123456"></textarea>
+                        <button type="submit" id="btn-msg-simulate-send" class="btn btn-primary btn-sm" style="align-self: flex-end;">
+                          <i class="fa-solid fa-paper-plane"></i> Chạy thử AI Chốt đơn
+                        </button>
+                      </div>
+                    </form>
+                    <div id="msg-sim-result" style="display: none; margin-top: 10px; font-size: 12.5px;"></div>
+                  </div>
+
+                  <!-- 10 Recent Conversations -->
+                  <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                      <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: var(--obsidian);">
+                        <i class="fa-regular fa-comments" style="color: #0084FF; margin-right: 6px;"></i>
+                        10 Hội thoại Messenger gần nhất (Tự động nhường nhân viên khi shop trả lời tay)
+                      </h4>
+                      <button type="button" id="btn-msg-refresh-conversations" class="btn btn-secondary btn-sm">
+                        <i class="fa-solid fa-rotate"></i> Làm mới
+                      </button>
+                    </div>
+                    <div class="email-rep-logs-wrap">
+                      <table class="email-rep-logs-table">
+                        <thead>
+                          <tr>
+                            <th>Khách hàng / PSID</th>
+                            <th>Tin nhắn cuối</th>
+                            <th>Đơn gần nhất</th>
+                            <th>Chế độ AI</th>
+                            <th>Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody id="msg-conversations-body">
+                          <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 14px;">Đang tải hội thoại...</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div id="msg-conv-detail-box" style="display: none; margin-top: 12px; background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(28, 25, 23, 0.12); border-radius: 12px; padding: 12px;">
+                      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <strong id="msg-conv-detail-title" style="font-size: 13px; color: var(--obsidian);">Lịch sử tin nhắn</strong>
+                        <button type="button" id="btn-msg-close-detail" class="btn btn-secondary btn-sm">Đóng</button>
+                      </div>
+                      <div id="msg-conv-messages-body" style="max-height: 240px; overflow-y: auto;"></div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

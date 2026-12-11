@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/email_report_model.dart';
@@ -63,7 +64,7 @@ class _AiAndAutomationHubSheetState
   bool _includeAi = true;
   bool _emailHydrated = false;
 
-  // --- Tab 3: Facebook Fanpage Auto-Post Controllers & State ---
+  // --- Tab 3: Facebook Fanpage Auto-Post & Messenger AI Controllers & State ---
   final _fbPageIdController = TextEditingController();
   final _fbPageNameController = TextEditingController();
   final _fbGraphVersionController = TextEditingController(text: 'v22.0');
@@ -74,6 +75,18 @@ class _AiAndAutomationHubSheetState
   TimeOfDay _fbScheduleTime = const TimeOfDay(hour: 10, minute: 0);
   bool _obscureFbToken = true;
   bool _fbHydrated = false;
+
+  // Messenger AI Sales Closing controls
+  final _msgVerifyTokenController = TextEditingController();
+  final _msgAppSecretController = TextEditingController();
+  final _msgHoldMinutesController = TextEditingController(text: '120');
+  final _msgPolicyNoteController = TextEditingController();
+  final _msgSimTextController = TextEditingController();
+  bool _msgBotEnabled = false;
+  bool _msgAutoOrder = true;
+  bool _obscureMsgVerifyToken = true;
+  bool _obscureMsgAppSecret = true;
+  SimulateMessengerResultModel? _lastSimResult;
 
   static const List<String> _defaultGeminiModels = [
     'gemini-3.5-flash',
@@ -125,6 +138,11 @@ class _AiAndAutomationHubSheetState
     _fbGraphVersionController.dispose();
     _fbTokenController.dispose();
     _fbCtaController.dispose();
+    _msgVerifyTokenController.dispose();
+    _msgAppSecretController.dispose();
+    _msgHoldMinutesController.dispose();
+    _msgPolicyNoteController.dispose();
+    _msgSimTextController.dispose();
     super.dispose();
   }
 
@@ -173,6 +191,14 @@ class _AiAndAutomationHubSheetState
       minute: cfg.scheduleMinuteLocal.clamp(0, 59),
     );
     _fbCtaController.text = cfg.defaultCallToAction;
+
+    _msgBotEnabled = cfg.isMessengerBotEnabled;
+    _msgAutoOrder = cfg.autoCreateOrderOnCheckoutIntent;
+    _msgHoldMinutesController.text =
+        cfg.messengerOrderHoldMinutes.clamp(5, 10080).toString();
+    _msgPolicyNoteController.text = cfg.messengerSalesPolicyNote;
+    _msgVerifyTokenController.clear();
+    _msgAppSecretController.clear();
   }
 
   Future<void> _pickFacebookScheduleTime() async {
@@ -221,6 +247,10 @@ class _AiAndAutomationHubSheetState
   Future<void> _saveFacebookConfig() async {
     final cfg = ref.read(facebookConfigProvider).config;
     final canEdit = _canEditFbCredentials(cfg);
+    final holdParsed =
+        int.tryParse(_msgHoldMinutesController.text.trim()) ?? 120;
+    final holdMinutes = holdParsed.clamp(5, 10080);
+
     final payload = <String, dynamic>{
       'isAutoPostEnabled': _fbAutoPostEnabled,
       'autoPostTriggerType': _fbTriggerType,
@@ -228,6 +258,10 @@ class _AiAndAutomationHubSheetState
       'scheduleMinuteLocal': _fbScheduleTime.minute,
       'timeZoneId': 'Asia/Ho_Chi_Minh',
       'defaultCallToAction': _fbCtaController.text.trim(),
+      'isMessengerBotEnabled': _msgBotEnabled,
+      'messengerOrderHoldMinutes': holdMinutes,
+      'autoCreateOrderOnCheckoutIntent': _msgAutoOrder,
+      'messengerSalesPolicyNote': _msgPolicyNoteController.text.trim(),
     };
     if (canEdit) {
       payload['pageId'] = _fbPageIdController.text.trim();
@@ -239,6 +273,14 @@ class _AiAndAutomationHubSheetState
       if (token.isNotEmpty) {
         payload['pageAccessToken'] = token;
       }
+      final verifyToken = _msgVerifyTokenController.text.trim();
+      if (verifyToken.isNotEmpty) {
+        payload['webhookVerifyToken'] = verifyToken;
+      }
+      final appSecret = _msgAppSecretController.text.trim();
+      if (appSecret.isNotEmpty) {
+        payload['appSecret'] = appSecret;
+      }
     }
 
     try {
@@ -246,10 +288,682 @@ class _AiAndAutomationHubSheetState
       if (mounted) {
         setState(() => _syncFacebookFromConfig(updated, force: true));
       }
-      _showSnack('Đã lưu cấu hình Fanpage Facebook!');
+      _showSnack('Đã lưu cấu hình Fanpage Facebook & AI Messenger!');
     } catch (e) {
       _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
     }
+  }
+
+  Future<void> _copyWebhookPath(String webhookPath) async {
+    await Clipboard.setData(ClipboardData(text: webhookPath));
+    _showSnack('Đã sao chép đường dẫn Webhook ($webhookPath)');
+  }
+
+  Future<void> _toggleMessengerConversationBot(
+    MessengerConversationModel conv,
+  ) async {
+    try {
+      final res = await ref
+          .read(facebookConfigProvider.notifier)
+          .toggleConversationBot(
+            conversationId: conv.id,
+            isPaused: !conv.isBotPausedForHuman,
+          );
+      _showSnack(res.message);
+    } catch (e) {
+      _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
+  Future<void> _openConversationMessagesDialog(
+    MessengerConversationModel conv,
+  ) async {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => FutureBuilder<List<MessengerMessageLogModel>>(
+        future: ref
+            .read(facebookConfigProvider.notifier)
+            .getConversationMessages(conv.id, limit: 30),
+        builder: (ctx, snap) {
+          final title = conv.senderName?.isNotEmpty == true
+              ? conv.senderName!
+              : conv.senderPsid;
+          Widget content;
+          if (snap.connectionState == ConnectionState.waiting) {
+            content = const SizedBox(
+              height: 120,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            );
+          } else if (snap.hasError) {
+            content = Text(
+              snap.error.toString().replaceFirst('Exception: ', ''),
+              style: const TextStyle(color: AppTheme.error, fontSize: 13),
+            );
+          } else {
+            final msgs = snap.data ?? const [];
+            if (msgs.isEmpty) {
+              content = const Text('Chưa có lịch sử tin nhắn nào.');
+            } else {
+              content = SizedBox(
+                width: double.maxFinite,
+                height: 300,
+                child: ListView.separated(
+                  itemCount: msgs.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final m = msgs[i];
+                    final isInbound = m.direction == 'Inbound';
+                    final isHuman = m.direction == 'OutboundHumanEcho';
+                    final speaker = isInbound
+                        ? 'Khách hàng'
+                        : (isHuman ? 'Nhân viên' : 'AI KhoXR');
+                    return Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isInbound
+                            ? Colors.grey.shade100
+                            : (isHuman
+                                ? AppTheme.solarGoldSoft
+                                : AppTheme.emeraldLight),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$speaker • ${DateFormat('HH:mm dd/MM').format(m.createdAtUtc.toLocal())}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            m.messageText,
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                          if (m.createdOrderId != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '✅ Chốt đơn #${m.createdOrderId}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.emerald,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              );
+            }
+          }
+          return AlertDialog(
+            title: Text(
+              'Hội thoại: $title',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            content: content,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Đóng'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _runMessengerSimulation() async {
+    final text = _msgSimTextController.text.trim();
+    if (text.isEmpty) {
+      _showSnack('Nhập nội dung tin nhắn khách hàng để test AI.', isError: true);
+      return;
+    }
+    try {
+      final res = await ref
+          .read(facebookConfigProvider.notifier)
+          .simulateMessenger(
+            senderPsid: 'flutter-sim-01',
+            senderName: 'Khách Test Mobile',
+            messageText: text,
+          );
+      if (mounted) {
+        setState(() => _lastSimResult = res);
+      }
+      if (res.createdOrderId != null) {
+        _showSnack('AI Messenger đã chốt đơn #${res.createdOrderId}!');
+      }
+    } catch (e) {
+      _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
+  Widget _buildMessengerBotSection(
+    FacebookConfigState fbState,
+    bool canEditCreds,
+    bool isAdmin,
+  ) {
+    final cfg = fbState.config;
+    final hasVerifyToken = cfg?.hasWebhookVerifyToken ?? false;
+    final hasAppSecret = cfg?.hasAppSecret ?? false;
+    final webhookPath = cfg?.webhookPath ?? '/api/messenger/webhook';
+    final conversations = fbState.conversations;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 24),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.86),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.black.withValues(alpha: 0.07)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: Color(0xFF0084FF),
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      '💬 AI Trợ lý Chốt đơn Messenger',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.obsidian,
+                      ),
+                    ),
+                  ),
+                  Switch.adaptive(
+                    key: const Key('msg_cfg_enabled_switch'),
+                    value: _msgBotEnabled,
+                    activeTrackColor: const Color(0xFF0084FF),
+                    onChanged: (v) => setState(() => _msgBotEnabled = v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Dùng chung Page ID & Token phía trên • Tự tư vấn tồn kho, xin SĐT/địa chỉ và giữ hàng.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.textSecondary.withValues(alpha: 0.85),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Webhook Verify Token',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.obsidian,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: hasVerifyToken
+                          ? AppTheme.emeraldLight
+                          : AppTheme.solarGoldSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      hasVerifyToken
+                          ? 'Đã lưu Verify Token'
+                          : 'Chưa lưu Verify Token',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: hasVerifyToken
+                            ? AppTheme.emerald
+                            : AppTheme.solarGoldDeep,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: const Key('msg_cfg_verify_token_field'),
+                controller: _msgVerifyTokenController,
+                enabled: canEditCreds,
+                obscureText: _obscureMsgVerifyToken,
+                decoration: InputDecoration(
+                  hintText: hasVerifyToken
+                      ? 'Để trống nếu giữ Token cũ'
+                      : 'VD: khoxr_verify_2026',
+                  prefixIcon: const Icon(Icons.verified_outlined),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureMsgVerifyToken
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                    ),
+                    onPressed: () => setState(
+                      () => _obscureMsgVerifyToken = !_obscureMsgVerifyToken,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Meta App Secret (tùy chọn)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.obsidian,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: hasAppSecret
+                          ? AppTheme.emeraldLight
+                          : Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      hasAppSecret ? 'Đã lưu Secret mã hóa' : 'Chưa cấu hình',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: hasAppSecret
+                            ? AppTheme.emerald
+                            : AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _msgAppSecretController,
+                enabled: canEditCreds,
+                obscureText: _obscureMsgAppSecret,
+                decoration: InputDecoration(
+                  hintText: hasAppSecret
+                      ? 'Để trống nếu giữ Secret cũ'
+                      : 'App Secret kiểm tra X-Hub-Signature-256',
+                  prefixIcon: const Icon(Icons.shield_outlined),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureMsgAppSecret
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                    ),
+                    onPressed: () => setState(
+                      () => _obscureMsgAppSecret = !_obscureMsgAppSecret,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppTheme.warmCanvas,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Webhook Path',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            webhookPath,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.obsidian,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Sao chép Webhook Path',
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      onPressed: () => _copyWebhookPath(webhookPath),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('msg_cfg_hold_minutes_field'),
+                controller: _msgHoldMinutesController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Thời gian giữ hàng đơn Messenger (phút)',
+                  hintText: '120',
+                  prefixIcon: Icon(Icons.timer_outlined),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Tự động tạo đơn khi đủ SĐT & địa chỉ',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: _msgAutoOrder,
+                    activeTrackColor: AppTheme.emerald,
+                    onChanged: (v) => setState(() => _msgAutoOrder = v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _msgPolicyNoteController,
+                maxLines: 2,
+                minLines: 1,
+                decoration: const InputDecoration(
+                  labelText: 'Chính sách bán hàng cho AI Messenger',
+                  hintText: 'VD: Freeship đơn >= 500k, giữ đơn 120 phút...',
+                  prefixIcon: Icon(Icons.policy_outlined),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  key: const Key('msg_cfg_save_btn'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0084FF),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: fbState.isSubmitting ? null : _saveFacebookConfig,
+                  icon: fbState.isSaving
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_rounded, size: 16),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Lưu cấu hình Messenger & Fanpage', maxLines: 1),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (isAdmin) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.82),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.black.withValues(alpha: 0.07)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '🧪 Test thử AI Chốt đơn Messenger',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.obsidian,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('msg_sim_text_field'),
+                  controller: _msgSimTextController,
+                  maxLines: 2,
+                  minLines: 1,
+                  decoration: const InputDecoration(
+                    hintText:
+                        'VD: Cho mình 1 cà phê Arabica về 123 Nguyễn Huệ Q1, SĐT 0909123456',
+                    prefixIcon: Icon(Icons.send_and_archive_outlined),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('msg_sim_send_btn'),
+                    onPressed: fbState.isSubmitting ? null : _runMessengerSimulation,
+                    icon: fbState.isSimulating
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.smart_toy_outlined, size: 16),
+                    label: const Text('Chạy thử AI Chốt đơn'),
+                  ),
+                ),
+                if (_lastSimResult != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.warmCanvas,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Intent: ${_lastSimResult!.detectedIntent} • ${_lastSimResult!.usedAi ? _lastSimResult!.modelUsed : 'Fallback'}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _lastSimResult!.replyText,
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                        if (_lastSimResult!.createdOrderId != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '✅ Đã chốt đơn #${_lastSimResult!.createdOrderId}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.emerald,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        const Text(
+          'Hội thoại Messenger gần nhất (10 khách)',
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.obsidian,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (conversations.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Chưa có hội thoại Messenger nào.',
+              style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+            ),
+          )
+        else
+          ...conversations.map((conv) {
+            final paused = conv.isBotPausedForHuman;
+            final displayName = conv.senderName?.isNotEmpty == true
+                ? conv.senderName!
+                : (conv.linkedCustomerName?.isNotEmpty == true
+                    ? conv.linkedCustomerName!
+                    : 'Khách ${conv.senderPsid}');
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          displayName,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.obsidian,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: paused
+                              ? Colors.orange.shade100
+                              : AppTheme.emeraldLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          paused ? 'Nhân viên trực' : 'AI đang bật',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: paused
+                                ? Colors.orange.shade900
+                                : AppTheme.emerald,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (conv.lastMessagePreview?.isNotEmpty == true) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      conv.lastMessagePreview!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (conv.lastOrderId != null)
+                        Text(
+                          'Đơn #${conv.lastOrderId}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.emerald,
+                          ),
+                        ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => _openConversationMessagesDialog(conv),
+                        icon: const Icon(Icons.forum_outlined, size: 15),
+                        label: const Text('Xem tin', style: TextStyle(fontSize: 12)),
+                      ),
+                      OutlinedButton(
+                        key: Key('msg_conv_toggle_${conv.id}'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => _toggleMessengerConversationBot(conv),
+                        child: Text(
+                          paused ? 'Bật lại AI' : 'Tạm dừng AI',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
   }
 
   void _showSnack(String message, {bool isError = false}) {
@@ -1601,6 +2315,7 @@ class _AiAndAutomationHubSheetState
             ],
           ),
         ),
+        _buildMessengerBotSection(fbState, canEditCreds, ref.watch(authProvider).isAdmin),
         if (cfg?.lastRunMessage != null && cfg!.lastRunMessage!.isNotEmpty) ...[
           const SizedBox(height: 10),
           GlassCard(

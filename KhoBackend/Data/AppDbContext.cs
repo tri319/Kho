@@ -29,6 +29,8 @@ namespace KhoBackend.Data
         public DbSet<EmailReportLog> EmailReportLogs { get; set; }
         public DbSet<FacebookPageConfig> FacebookPageConfigs { get; set; }
         public DbSet<FacebookPostLog> FacebookPostLogs { get; set; }
+        public DbSet<MessengerConversation> MessengerConversations { get; set; }
+        public DbSet<MessengerMessageLog> MessengerMessageLogs { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -256,10 +258,17 @@ namespace KhoBackend.Data
                 e.Property(c => c.LastAutoPostDateLocal).HasMaxLength(16);
                 e.Property(c => c.LastRunStatus).HasMaxLength(32);
                 e.Property(c => c.LastRunMessage).HasMaxLength(512);
+                e.Property(c => c.IsMessengerBotEnabled).HasDefaultValue(false);
+                e.Property(c => c.EncryptedWebhookVerifyToken).HasColumnType("nvarchar(max)");
+                e.Property(c => c.EncryptedAppSecret).HasColumnType("nvarchar(max)");
+                e.Property(c => c.MessengerOrderHoldMinutes).HasDefaultValue(120);
+                e.Property(c => c.AutoCreateOrderOnCheckoutIntent).HasDefaultValue(true);
+                e.Property(c => c.MessengerSalesPolicyNote).HasMaxLength(512);
                 e.ToTable(t =>
                 {
                     t.HasCheckConstraint("CK_FacebookPageConfigs_ScheduleHour_Valid", "[ScheduleHourLocal] >= 0 AND [ScheduleHourLocal] <= 23");
                     t.HasCheckConstraint("CK_FacebookPageConfigs_ScheduleMinute_Valid", "[ScheduleMinuteLocal] >= 0 AND [ScheduleMinuteLocal] <= 59");
+                    t.HasCheckConstraint("CK_FacebookPageConfigs_HoldMinutes_Valid", "[MessengerOrderHoldMinutes] >= 5 AND [MessengerOrderHoldMinutes] <= 10080");
                 });
             });
 
@@ -275,6 +284,38 @@ namespace KhoBackend.Data
                     .HasDatabaseName("IX_FacebookPostLogs_CreatedAtUtc");
                 e.HasIndex(l => new { l.ProductId, l.CreatedAtUtc })
                     .HasDatabaseName("IX_FacebookPostLogs_ProductId_CreatedAtUtc");
+            });
+
+            modelBuilder.Entity<MessengerConversation>(e =>
+            {
+                e.Property(c => c.SenderPsid).HasMaxLength(64);
+                e.Property(c => c.SenderName).HasMaxLength(128);
+                e.Property(c => c.IsBotPausedForHuman).HasDefaultValue(false);
+                e.HasIndex(c => c.SenderPsid)
+                    .IsUnique()
+                    .HasDatabaseName("IX_MessengerConversations_SenderPsid");
+                e.HasIndex(c => c.LastMessageAtUtc)
+                    .HasDatabaseName("IX_MessengerConversations_LastMessageAtUtc");
+            });
+
+            modelBuilder.Entity<MessengerMessageLog>(e =>
+            {
+                e.Property(m => m.FacebookMid).HasMaxLength(128);
+                e.Property(m => m.Direction).HasMaxLength(24);
+                e.Property(m => m.MessageText).HasColumnType("nvarchar(max)");
+                e.Property(m => m.DetectedIntent).HasMaxLength(32);
+                e.Property(m => m.ErrorSummary).HasMaxLength(512);
+                e.Property(m => m.IsSuccess).HasDefaultValue(true);
+                e.HasIndex(m => m.FacebookMid)
+                    .IsUnique()
+                    .HasFilter("[FacebookMid] IS NOT NULL")
+                    .HasDatabaseName("IX_MessengerMessageLogs_FacebookMid");
+                e.HasIndex(m => new { m.ConversationId, m.CreatedAtUtc })
+                    .HasDatabaseName("IX_MessengerMessageLogs_ConversationId_CreatedAtUtc");
+                e.HasOne(m => m.Conversation)
+                    .WithMany(c => c.Messages)
+                    .HasForeignKey(m => m.ConversationId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

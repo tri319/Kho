@@ -76,6 +76,7 @@ namespace KhoBackend.DTOs.Orders
         public string? PaymentReferenceCode { get; set; }
         public string? ShippingAddress { get; set; }
         public string? CreatedByName { get; set; }
+        public DateTime? HoldExpiresAtUtc { get; set; }
         public List<CreateOrderItemDto> OrderItems { get; set; } = new();
     }
 

@@ -5,15 +5,17 @@ import '../../../data/models/facebook_post_model.dart';
 class FacebookConfigState {
   final FacebookPageConfigModel? config;
   final List<FacebookPostLogModel> logs;
+  final List<MessengerConversationModel> conversations;
   final bool isLoading;
   final bool isSubmitting;
-  final String? submittingAction; // 'save' | 'verify' | 'publish'
+  final String? submittingAction; // 'save' | 'verify' | 'publish' | 'simulate'
   final String? errorMessage;
   final VerifyFacebookConnectionResultModel? verifyResult;
 
   const FacebookConfigState({
     this.config,
     this.logs = const [],
+    this.conversations = const [],
     this.isLoading = false,
     this.isSubmitting = false,
     this.submittingAction,
@@ -24,10 +26,12 @@ class FacebookConfigState {
   bool get isSaving => isSubmitting && submittingAction == 'save';
   bool get isVerifying => isSubmitting && submittingAction == 'verify';
   bool get isPublishing => isSubmitting && submittingAction == 'publish';
+  bool get isSimulating => isSubmitting && submittingAction == 'simulate';
 
   FacebookConfigState copyWith({
     FacebookPageConfigModel? config,
     List<FacebookPostLogModel>? logs,
+    List<MessengerConversationModel>? conversations,
     bool? isLoading,
     bool? isSubmitting,
     String? submittingAction,
@@ -40,6 +44,7 @@ class FacebookConfigState {
     return FacebookConfigState(
       config: config ?? this.config,
       logs: logs ?? this.logs,
+      conversations: conversations ?? this.conversations,
       isLoading: isLoading ?? this.isLoading,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       submittingAction: clearSubmittingAction
@@ -58,7 +63,11 @@ class FacebookConfigNotifier extends Notifier<FacebookConfigState> {
     return const FacebookConfigState();
   }
 
-  Future<void> load({bool silent = false, int logLimit = 10}) async {
+  Future<void> load({
+    bool silent = false,
+    int logLimit = 10,
+    int conversationLimit = 10,
+  }) async {
     if (!silent) {
       state = state.copyWith(isLoading: true, clearError: true);
     }
@@ -67,10 +76,12 @@ class FacebookConfigNotifier extends Notifier<FacebookConfigState> {
       final results = await Future.wait([
         repo.getConfig(),
         repo.getLogs(limit: logLimit),
+        repo.getMessengerConversations(limit: conversationLimit),
       ]);
       state = state.copyWith(
         config: results[0] as FacebookPageConfigModel,
         logs: results[1] as List<FacebookPostLogModel>,
+        conversations: results[2] as List<MessengerConversationModel>,
         isLoading: false,
         clearError: true,
       );
@@ -190,6 +201,79 @@ class FacebookConfigNotifier extends Notifier<FacebookConfigState> {
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
       await load(silent: true);
+      state = state.copyWith(
+        isSubmitting: false,
+        clearSubmittingAction: true,
+        errorMessage: msg,
+      );
+      rethrow;
+    }
+  }
+
+  Future<List<MessengerMessageLogModel>> getConversationMessages(
+    int conversationId, {
+    int limit = 30,
+  }) {
+    return ref
+        .read(facebookRepositoryProvider)
+        .getMessengerConversationMessages(conversationId, limit: limit);
+  }
+
+  Future<ToggleMessengerBotResultModel> toggleConversationBot({
+    required int conversationId,
+    bool? isPaused,
+  }) async {
+    final res = await ref
+        .read(facebookRepositoryProvider)
+        .toggleMessengerConversationBot(
+          conversationId: conversationId,
+          isPaused: isPaused,
+        );
+    final updatedConvs = state.conversations.map((c) {
+      if (c.id != conversationId) return c;
+      return MessengerConversationModel(
+        id: c.id,
+        senderPsid: c.senderPsid,
+        senderName: c.senderName,
+        linkedCustomerId: c.linkedCustomerId,
+        linkedCustomerName: c.linkedCustomerName,
+        linkedCustomerPhone: c.linkedCustomerPhone,
+        isBotPausedForHuman: res.isBotPausedForHuman,
+        lastOrderId: c.lastOrderId,
+        lastMessagePreview: c.lastMessagePreview,
+        lastMessageAtUtc: c.lastMessageAtUtc,
+        createdAtUtc: c.createdAtUtc,
+      );
+    }).toList();
+    state = state.copyWith(conversations: updatedConvs);
+    return res;
+  }
+
+  Future<SimulateMessengerResultModel> simulateMessenger({
+    String? senderPsid,
+    String? senderName,
+    required String messageText,
+  }) async {
+    state = state.copyWith(
+      isSubmitting: true,
+      submittingAction: 'simulate',
+      clearError: true,
+    );
+    try {
+      final repo = ref.read(facebookRepositoryProvider);
+      final res = await repo.simulateMessenger(
+        senderPsid: senderPsid,
+        senderName: senderName,
+        messageText: messageText,
+      );
+      await load(silent: true);
+      state = state.copyWith(
+        isSubmitting: false,
+        clearSubmittingAction: true,
+      );
+      return res;
+    } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         isSubmitting: false,
         clearSubmittingAction: true,

@@ -76,6 +76,8 @@ namespace KhoBackend.Services.Implementations.Social
             {
                 var touchesCredentials =
                     !string.IsNullOrWhiteSpace(request.PageAccessToken) ||
+                    !string.IsNullOrWhiteSpace(request.WebhookVerifyToken) ||
+                    !string.IsNullOrWhiteSpace(request.AppSecret) ||
                     (request.PageId != null && !string.Equals(request.PageId.Trim(), cfg.PageId, StringComparison.Ordinal)) ||
                     (request.PageName != null && !string.Equals(request.PageName.Trim(), cfg.PageName ?? string.Empty, StringComparison.Ordinal)) ||
                     (request.GraphApiVersion != null && !string.Equals(request.GraphApiVersion.Trim(), cfg.GraphApiVersion, StringComparison.OrdinalIgnoreCase));
@@ -84,7 +86,7 @@ namespace KhoBackend.Services.Implementations.Social
                 {
                     return ServiceResult<FacebookPageConfigDto>.Fail(
                         403,
-                        "Chỉ Quản trị viên (Admin) mới có quyền thay đổi Page ID hoặc Page Access Token.");
+                        "Chỉ Quản trị viên (Admin) mới có quyền thay đổi Page ID, Token hoặc Secret Webhook.");
                 }
             }
 
@@ -163,6 +165,64 @@ namespace KhoBackend.Services.Implementations.Social
                 nextEncryptedToken = FacebookPageTokenProtector.Protect(_dataProtectionProvider, cfg.EncryptedPageAccessToken);
             }
 
+            var nextHoldMinutes = request.MessengerOrderHoldMinutes ?? cfg.MessengerOrderHoldMinutes;
+            if (nextHoldMinutes < 5 || nextHoldMinutes > 10080)
+            {
+                return ServiceResult<FacebookPageConfigDto>.Fail(
+                    400,
+                    "Thời gian giữ hàng Messenger phải từ 5 đến 10080 phút (tối đa 7 ngày).");
+            }
+
+            var nextMessengerEnabled = request.IsMessengerBotEnabled ?? cfg.IsMessengerBotEnabled;
+            var nextAutoCreateOrder = request.AutoCreateOrderOnCheckoutIntent ?? cfg.AutoCreateOrderOnCheckoutIntent;
+            var nextPolicyNote = request.MessengerSalesPolicyNote != null
+                ? (string.IsNullOrWhiteSpace(request.MessengerSalesPolicyNote) ? null : Truncate(request.MessengerSalesPolicyNote.Trim(), 512))
+                : cfg.MessengerSalesPolicyNote;
+
+            var nextEncryptedVerifyToken = cfg.EncryptedWebhookVerifyToken;
+            if (!string.IsNullOrWhiteSpace(request.WebhookVerifyToken))
+            {
+                var cleanVerify = request.WebhookVerifyToken.Trim();
+                if (cleanVerify.Length < 4)
+                {
+                    return ServiceResult<FacebookPageConfigDto>.Fail(400, "Webhook Verify Token phải có ít nhất 4 ký tự.");
+                }
+                nextEncryptedVerifyToken = FacebookPageTokenProtector.ProtectWithPurpose(
+                    _dataProtectionProvider,
+                    cleanVerify,
+                    FacebookPageTokenProtector.WebhookVerifyTokenPurpose);
+            }
+            else if (!string.IsNullOrWhiteSpace(cfg.EncryptedWebhookVerifyToken) &&
+                     !FacebookPageTokenProtector.IsProtected(cfg.EncryptedWebhookVerifyToken))
+            {
+                nextEncryptedVerifyToken = FacebookPageTokenProtector.ProtectWithPurpose(
+                    _dataProtectionProvider,
+                    cfg.EncryptedWebhookVerifyToken,
+                    FacebookPageTokenProtector.WebhookVerifyTokenPurpose);
+            }
+
+            var nextEncryptedAppSecret = cfg.EncryptedAppSecret;
+            if (!string.IsNullOrWhiteSpace(request.AppSecret))
+            {
+                var cleanSecret = request.AppSecret.Trim();
+                if (cleanSecret.Length < 8)
+                {
+                    return ServiceResult<FacebookPageConfigDto>.Fail(400, "Facebook App Secret phải có ít nhất 8 ký tự.");
+                }
+                nextEncryptedAppSecret = FacebookPageTokenProtector.ProtectWithPurpose(
+                    _dataProtectionProvider,
+                    cleanSecret,
+                    FacebookPageTokenProtector.AppSecretPurpose);
+            }
+            else if (!string.IsNullOrWhiteSpace(cfg.EncryptedAppSecret) &&
+                     !FacebookPageTokenProtector.IsProtected(cfg.EncryptedAppSecret))
+            {
+                nextEncryptedAppSecret = FacebookPageTokenProtector.ProtectWithPurpose(
+                    _dataProtectionProvider,
+                    cfg.EncryptedAppSecret,
+                    FacebookPageTokenProtector.AppSecretPurpose);
+            }
+
             var nextEnabled = request.IsAutoPostEnabled ?? cfg.IsAutoPostEnabled;
             if (nextEnabled)
             {
@@ -186,6 +246,12 @@ namespace KhoBackend.Services.Implementations.Social
             cfg.ScheduleMinuteLocal = nextMinute;
             cfg.TimeZoneId = nextTimeZoneId;
             cfg.DefaultCallToAction = nextCta;
+            cfg.IsMessengerBotEnabled = nextMessengerEnabled;
+            cfg.EncryptedWebhookVerifyToken = nextEncryptedVerifyToken;
+            cfg.EncryptedAppSecret = nextEncryptedAppSecret;
+            cfg.MessengerOrderHoldMinutes = nextHoldMinutes;
+            cfg.AutoCreateOrderOnCheckoutIntent = nextAutoCreateOrder;
+            cfg.MessengerSalesPolicyNote = nextPolicyNote;
             cfg.UpdatedAtUtc = DateTime.UtcNow;
 
             _auditLogService.AddLog(
@@ -194,7 +260,7 @@ namespace KhoBackend.Services.Implementations.Social
                 "UPDATE_FACEBOOK_PAGE_CONFIG",
                 "FacebookPageConfig",
                 cfg.Id == 0 ? null : cfg.Id,
-                $"Cập nhật cấu hình Fanpage Facebook: Enabled={cfg.IsAutoPostEnabled}, PageId={cfg.PageId}, Trigger={cfg.AutoPostTriggerType}, Time={cfg.ScheduleHourLocal:D2}:{cfg.ScheduleMinuteLocal:D2}");
+                $"Cập nhật cấu hình Fanpage/Messenger: AutoPost={cfg.IsAutoPostEnabled}, MessengerBot={cfg.IsMessengerBotEnabled}, HoldMin={cfg.MessengerOrderHoldMinutes}, PageId={cfg.PageId}");
 
             await _context.SaveChangesAsync(cancellationToken);
 
@@ -1047,6 +1113,9 @@ namespace KhoBackend.Services.Implementations.Social
             ScheduleMinuteLocal = 0,
             TimeZoneId = "Asia/Ho_Chi_Minh",
             DefaultCallToAction = "Inbox ngay hoặc ghé cửa hàng để được tư vấn và giữ hàng!",
+            IsMessengerBotEnabled = false,
+            MessengerOrderHoldMinutes = 120,
+            AutoCreateOrderOnCheckoutIntent = true,
             UpdatedAtUtc = DateTime.UtcNow
         };
 
@@ -1067,7 +1136,14 @@ namespace KhoBackend.Services.Implementations.Social
             LastRunStatus = cfg.LastRunStatus,
             LastRunMessage = cfg.LastRunMessage,
             UpdatedAtUtc = cfg.UpdatedAtUtc,
-            CanEditPageCredentials = isAdmin
+            CanEditPageCredentials = isAdmin,
+            IsMessengerBotEnabled = cfg.IsMessengerBotEnabled,
+            HasWebhookVerifyToken = !string.IsNullOrWhiteSpace(cfg.EncryptedWebhookVerifyToken),
+            HasAppSecret = !string.IsNullOrWhiteSpace(cfg.EncryptedAppSecret),
+            MessengerOrderHoldMinutes = cfg.MessengerOrderHoldMinutes,
+            AutoCreateOrderOnCheckoutIntent = cfg.AutoCreateOrderOnCheckoutIntent,
+            MessengerSalesPolicyNote = cfg.MessengerSalesPolicyNote,
+            WebhookPath = "/api/messenger/webhook"
         };
 
         private static string? Truncate(string? value, int maxLen)

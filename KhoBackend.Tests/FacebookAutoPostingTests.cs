@@ -118,6 +118,35 @@ namespace KhoBackend.Tests
                     PostId = $"{pageId}_feed_{FeedCalls.Count}"
                 });
             }
+
+            public Task<FacebookMessengerSendResult> SendMessengerTextAsync(
+                string graphApiVersion,
+                string pageId,
+                string pageAccessToken,
+                string recipientPsid,
+                string text,
+                CancellationToken cancellationToken = default)
+            {
+                return Task.FromResult(new FacebookMessengerSendResult
+                {
+                    Success = true,
+                    FirstMessageId = $"m_test_{recipientPsid}",
+                    ChunksSent = 1
+                });
+            }
+
+            public Task<FacebookMessengerProfile?> GetMessengerUserProfileAsync(
+                string graphApiVersion,
+                string pageAccessToken,
+                string psid,
+                CancellationToken cancellationToken = default)
+            {
+                return Task.FromResult<FacebookMessengerProfile?>(new FacebookMessengerProfile
+                {
+                    FirstName = "Khách",
+                    LastName = "Test"
+                });
+            }
         }
 
         private sealed class RecordingHttpHandler : HttpMessageHandler
