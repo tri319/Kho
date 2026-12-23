@@ -13,21 +13,17 @@ function canManageFacebook() {
   return role === 'admin' || role === 'manager';
 }
 
-function formatTriggerLabel(triggerType) {
-  return triggerType === 'ScheduledAutoPost' ? 'Tự động AI' : 'Đăng tay AI';
+function formatTriggerLabel() {
+  return 'Chủ động đăng';
 }
 
 function applyFacebookConfigToUi(cfg) {
   if (!cfg) return;
   currentFbConfig = cfg;
 
-  const isEnabled = Boolean(cfg.isAutoPostEnabled);
   const canEditCreds = cfg.canEditPageCredentials !== false;
-  const hh = String(cfg.scheduleHourLocal ?? 10).padStart(2, '0');
-  const mm = String(cfg.scheduleMinuteLocal ?? 0).padStart(2, '0');
-  const timeStr = `${hh}:${mm}`;
+  const isConnected = Boolean(cfg.pageId && cfg.hasPageAccessToken);
 
-  const enabledEl = document.getElementById('fb-cfg-enabled');
   const badgeEl = document.getElementById('fb-cfg-status-badge');
   const permNoteEl = document.getElementById('fb-cfg-perm-note');
   const pageIdEl = document.getElementById('fb-cfg-page-id');
@@ -35,15 +31,12 @@ function applyFacebookConfigToUi(cfg) {
   const versionEl = document.getElementById('fb-cfg-graph-version');
   const tokenEl = document.getElementById('fb-cfg-page-token');
   const tokenBadgeEl = document.getElementById('fb-cfg-token-badge');
-  const triggerEl = document.getElementById('fb-cfg-trigger-type');
-  const timeEl = document.getElementById('fb-cfg-time');
   const ctaEl = document.getElementById('fb-cfg-cta');
   const lastRunEl = document.getElementById('fb-cfg-last-run-box');
 
-  if (enabledEl) enabledEl.checked = isEnabled;
   if (badgeEl) {
-    badgeEl.classList.toggle('active', isEnabled);
-    badgeEl.textContent = isEnabled ? `Đang bật • ${timeStr} hàng ngày` : 'Đang tạm tắt';
+    badgeEl.classList.toggle('active', isConnected);
+    badgeEl.textContent = isConnected ? 'Đã kết nối • Chỉ đăng chủ động' : 'Chưa kết nối • Chỉ đăng chủ động';
   }
 
   if (permNoteEl) permNoteEl.style.display = canEditCreds ? 'none' : 'block';
@@ -72,8 +65,6 @@ function applyFacebookConfigToUi(cfg) {
     tokenBadgeEl.textContent = cfg.hasPageAccessToken ? 'Đã lưu Token mã hóa' : 'Chưa lưu Token';
   }
 
-  if (triggerEl) triggerEl.value = cfg.autoPostTriggerType || 'NearExpiryAndNew';
-  if (timeEl) timeEl.value = timeStr;
   if (ctaEl) ctaEl.value = cfg.defaultCallToAction || '';
 
   if (lastRunEl) {
@@ -84,7 +75,7 @@ function applyFacebookConfigToUi(cfg) {
       if (statusLower === 'failed') lastRunEl.classList.add('failed');
       lastRunEl.textContent = `Lần đăng gần nhất (${cfg.lastRunStatus || '--'}): ${cfg.lastRunMessage}`;
     } else {
-      lastRunEl.textContent = 'Chưa có lịch sử tự động đăng bài hoặc đăng thủ công lên Facebook.';
+      lastRunEl.textContent = 'Chưa có lịch sử đăng bài lên Fanpage Facebook.';
     }
   }
 }
@@ -156,16 +147,8 @@ export async function loadFacebookConfigSection() {
 }
 
 function buildFacebookConfigPayloadFromForm() {
-  const timeVal = document.getElementById('fb-cfg-time')?.value || '10:00';
-  const [hhRaw, mmRaw] = timeVal.split(':');
-  const scheduleHourLocal = Math.min(23, Math.max(0, parseInt(hhRaw || '10', 10) || 0));
-  const scheduleMinuteLocal = Math.min(59, Math.max(0, parseInt(mmRaw || '0', 10) || 0));
-
   const payload = {
-    isAutoPostEnabled: Boolean(document.getElementById('fb-cfg-enabled')?.checked),
-    autoPostTriggerType: document.getElementById('fb-cfg-trigger-type')?.value || 'NearExpiryAndNew',
-    scheduleHourLocal,
-    scheduleMinuteLocal,
+    isAutoPostEnabled: false,
     timeZoneId: 'Asia/Ho_Chi_Minh',
     defaultCallToAction: document.getElementById('fb-cfg-cta')?.value.trim() || ''
   };
@@ -290,7 +273,7 @@ function renderFbModalProductPreview(product) {
     ? ` • HSD: ${formatDate(product.expiryDate)}`
     : '';
   previewEl.innerHTML = `
-    <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(product.name)}" onerror="this.src='/uploads/products/p1.jpg'">
+    <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(product.name)}" onerror="this.src='/images/logo.svg'">
     <div style="min-width: 0; flex: 1;">
       <div style="font-weight: 800; font-size: 13.5px; color: var(--obsidian); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
         ${escapeHtml(product.name)}
@@ -469,14 +452,8 @@ export function initFacebookConfigEvents() {
     if (icon) icon.className = isPwd ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
   });
 
-  document.getElementById('fb-cfg-enabled')?.addEventListener('change', () => {
-    const enabled = Boolean(document.getElementById('fb-cfg-enabled')?.checked);
-    const badgeEl = document.getElementById('fb-cfg-status-badge');
-    const timeVal = document.getElementById('fb-cfg-time')?.value || '10:00';
-    if (badgeEl) {
-      badgeEl.classList.toggle('active', enabled);
-      badgeEl.textContent = enabled ? `Sẽ bật • ${timeVal} hàng ngày` : 'Đang tạm tắt';
-    }
+  document.getElementById('btn-fb-open-manual-post')?.addEventListener('click', () => {
+    openFacebookPostModal();
   });
 
   document.getElementById('fb-post-product-select')?.addEventListener('change', async (e) => {

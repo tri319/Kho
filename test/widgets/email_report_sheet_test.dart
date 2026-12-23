@@ -788,9 +788,11 @@ void main() {
     expect(find.text('Đã lưu mật khẩu mã hóa'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Switch to Tab 3 (Fanpage Facebook)
+    // Switch to Tab 3 (Fanpage Facebook - Manual publishing mode only)
     await tester.tap(find.byKey(const Key('hub_tab_facebook')));
     await tester.pumpAndSettle();
+    expect(find.text('📘 Chế độ đăng bài chủ động'), findsOneWidget);
+    expect(find.text('Tự động đăng Fanpage hằng ngày'), findsNothing);
     expect(find.text('Đã lưu Token mã hóa'), findsOneWidget);
     expect(find.text('Sữa tươi Meiji'), findsOneWidget);
 

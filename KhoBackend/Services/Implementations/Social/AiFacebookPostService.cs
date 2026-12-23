@@ -223,20 +223,8 @@ namespace KhoBackend.Services.Implementations.Social
                     FacebookPageTokenProtector.AppSecretPurpose);
             }
 
-            var nextEnabled = request.IsAutoPostEnabled ?? cfg.IsAutoPostEnabled;
-            if (nextEnabled)
-            {
-                if (string.IsNullOrWhiteSpace(nextPageId))
-                {
-                    return ServiceResult<FacebookPageConfigDto>.Fail(400, "Vui lòng nhập Facebook Page ID trước khi bật tự động đăng.");
-                }
-                if (string.IsNullOrWhiteSpace(nextEncryptedToken))
-                {
-                    return ServiceResult<FacebookPageConfigDto>.Fail(400, "Vui lòng nhập Page Access Token trước khi bật tự động đăng.");
-                }
-            }
-
-            cfg.IsAutoPostEnabled = nextEnabled;
+            // Automatic background posting is permanently disabled; posts are published strictly when an operator explicitly invokes Publish
+            cfg.IsAutoPostEnabled = false;
             cfg.GraphApiVersion = nextVersion;
             cfg.PageId = nextPageId;
             cfg.PageName = nextPageName;
@@ -260,7 +248,7 @@ namespace KhoBackend.Services.Implementations.Social
                 "UPDATE_FACEBOOK_PAGE_CONFIG",
                 "FacebookPageConfig",
                 cfg.Id == 0 ? null : cfg.Id,
-                $"Cập nhật cấu hình Fanpage/Messenger: AutoPost={cfg.IsAutoPostEnabled}, MessengerBot={cfg.IsMessengerBotEnabled}, HoldMin={cfg.MessengerOrderHoldMinutes}, PageId={cfg.PageId}");
+                $"Cập nhật cấu hình Fanpage/Messenger (Chỉ đăng chủ động): MessengerBot={cfg.IsMessengerBotEnabled}, HoldMin={cfg.MessengerOrderHoldMinutes}, PageId={cfg.PageId}");
 
             await _context.SaveChangesAsync(cancellationToken);
 
@@ -491,92 +479,6 @@ namespace KhoBackend.Services.Implementations.Social
             return ServiceResult<PublishFacebookPostResponseDto>.Ok(responseDto);
         }
 
-        public async Task<bool> RunScheduledAutoPostAsync(
-            DateTime? utcNowOverride = null,
-            CancellationToken cancellationToken = default)
-        {
-            var utcNow = utcNowOverride ?? DateTime.UtcNow;
-            var preCheck = await _context.FacebookPageConfigs
-                .AsNoTracking()
-                .OrderBy(c => c.Id)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (!IsAutoPostScheduleDue(preCheck, utcNow, out _))
-            {
-                return false;
-            }
-
-            var connStr = _context.Database.GetConnectionString();
-            var published = false;
-
-            await MigrationLockHelper.TryExecuteWithAppLockAsync(
-                connStr,
-                DistributedLockResource,
-                lockTimeoutMs: 2500,
-                _logger,
-                async () =>
-                {
-                    var cfg = await _context.FacebookPageConfigs
-                        .OrderBy(c => c.Id)
-                        .FirstOrDefaultAsync(cancellationToken);
-
-                    if (!IsAutoPostScheduleDue(cfg, utcNow, out var todayLocal))
-                    {
-                        return;
-                    }
-
-                    var plainToken = FacebookPageTokenProtector.Unprotect(
-                        _dataProtectionProvider,
-                        cfg!.EncryptedPageAccessToken);
-
-                    if (string.IsNullOrWhiteSpace(cfg.PageId) || string.IsNullOrWhiteSpace(plainToken))
-                    {
-                        return;
-                    }
-
-                    // 15-minute cooldown after failure to avoid retrying every 60s tick
-                    if (string.Equals(cfg.LastRunStatus, "Failed", StringComparison.OrdinalIgnoreCase) &&
-                        cfg.UpdatedAtUtc > utcNow.AddMinutes(-15))
-                    {
-                        return;
-                    }
-
-                    var candidate = await PickAutoPostCandidateAsync(cfg.AutoPostTriggerType, utcNow, cancellationToken);
-                    if (candidate == null)
-                    {
-                        return;
-                    }
-
-                    var (caption, _, _, _) = await GenerateCaptionCoreAsync(
-                        candidate.Product,
-                        candidate.EffectiveExpiryUtc,
-                        candidate.CampaignGoal,
-                        cfg.DefaultCallToAction,
-                        utcNow,
-                        cancellationToken);
-
-                    var outcome = await ExecutePublishAndLogAsync(
-                        cfg,
-                        plainToken,
-                        candidate.Product,
-                        caption,
-                        attachPhoto: true,
-                        triggerType: "ScheduledAutoPost",
-                        actorEmail: "system@khoxr.local",
-                        actorName: "Hệ thống AI Marketing",
-                        auditAction: "AUTO_PUBLISH_FACEBOOK_POST",
-                        utcNow: utcNow,
-                        markTodayAutoPosted: true,
-                        todayLocalOverride: todayLocal,
-                        cancellationToken: cancellationToken);
-
-                    published = outcome.Success;
-                },
-                cancellationToken);
-
-            return published;
-        }
-
         public async Task<List<FacebookPostLogDto>> GetLogsAsync(
             int limit = 10,
             CancellationToken cancellationToken = default)
@@ -779,116 +681,6 @@ namespace KhoBackend.Services.Implementations.Social
                 cancellationToken);
         }
 
-        private sealed class CandidateProductInfo
-        {
-            public Product Product { get; init; } = null!;
-            public DateTime? EffectiveExpiryUtc { get; init; }
-            public string CampaignGoal { get; init; } = string.Empty;
-        }
-
-        private async Task<CandidateProductInfo?> PickAutoPostCandidateAsync(
-            string triggerType,
-            DateTime utcNow,
-            CancellationToken cancellationToken)
-        {
-            var cutoff7Days = utcNow.AddDays(-7);
-            var recentlyPostedIds = await _context.FacebookPostLogs
-                .AsNoTracking()
-                .Where(l => l.ProductId != null &&
-                            l.IsSuccess &&
-                            l.TriggerType == "ScheduledAutoPost" &&
-                            l.CreatedAtUtc >= cutoff7Days)
-                .Select(l => l.ProductId!.Value)
-                .Distinct()
-                .ToListAsync(cancellationToken);
-
-            var normalizedTrigger = NormalizeTriggerType(triggerType) ?? "NearExpiryAndNew";
-            var includeNearExpiry = normalizedTrigger is "NearExpiry" or "NearExpiryAndNew";
-            var includeNewArrival = normalizedTrigger is "NewArrival" or "NearExpiryAndNew";
-
-            if (includeNearExpiry)
-            {
-                var todayDate = utcNow.Date;
-                var limit30Days = todayDate.AddDays(30);
-
-                // Check earliest expiring active ProductBatches first
-                var expiringBatches = await _context.ProductBatches
-                    .AsNoTracking()
-                    .Include(b => b.Product)
-                    .Where(b => b.Quantity > 0 &&
-                                b.ExpiryDate != null &&
-                                b.ExpiryDate >= todayDate &&
-                                b.ExpiryDate <= limit30Days &&
-                                b.Product != null &&
-                                b.Product.StockQuantity > 0 &&
-                                !recentlyPostedIds.Contains(b.ProductId))
-                    .OrderBy(b => b.ExpiryDate)
-                    .ThenBy(b => b.Id)
-                    .Take(5)
-                    .ToListAsync(cancellationToken);
-
-                var bestBatch = expiringBatches.FirstOrDefault(b => b.Product != null);
-                if (bestBatch?.Product != null)
-                {
-                    return new CandidateProductInfo
-                    {
-                        Product = bestBatch.Product,
-                        EffectiveExpiryUtc = bestBatch.ExpiryDate,
-                        CampaignGoal = "Xả hàng cận hạn & Ưu đãi giá sốc"
-                    };
-                }
-
-                // Fallback to Product.ExpiryDate when batches are not recorded
-                var expiringProducts = await _context.Products
-                    .AsNoTracking()
-                    .Where(p => p.StockQuantity > 0 &&
-                                p.ExpiryDate != null &&
-                                p.ExpiryDate >= todayDate &&
-                                p.ExpiryDate <= limit30Days &&
-                                !recentlyPostedIds.Contains(p.Id))
-                    .OrderBy(p => p.ExpiryDate)
-                    .ThenByDescending(p => p.StockQuantity)
-                    .Take(5)
-                    .ToListAsync(cancellationToken);
-
-                var firstExpiringProd = expiringProducts.FirstOrDefault();
-                if (firstExpiringProd != null)
-                {
-                    return new CandidateProductInfo
-                    {
-                        Product = firstExpiringProd,
-                        EffectiveExpiryUtc = firstExpiringProd.ExpiryDate,
-                        CampaignGoal = "Xả hàng cận hạn & Ưu đãi giá sốc"
-                    };
-                }
-            }
-
-            if (includeNewArrival)
-            {
-                var newCutoff = utcNow.AddDays(-3);
-                var newProduct = await _context.Products
-                    .AsNoTracking()
-                    .Where(p => p.StockQuantity > 0 &&
-                                p.CreatedAt >= newCutoff &&
-                                !recentlyPostedIds.Contains(p.Id))
-                    .OrderByDescending(p => p.CreatedAt)
-                    .ThenByDescending(p => p.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (newProduct != null)
-                {
-                    return new CandidateProductInfo
-                    {
-                        Product = newProduct,
-                        EffectiveExpiryUtc = await ResolveEffectiveExpiryUtcAsync(newProduct, utcNow, cancellationToken),
-                        CampaignGoal = "Giới thiệu hàng mới vừa về kho"
-                    };
-                }
-            }
-
-            return null;
-        }
-
         private async Task<DateTime?> ResolveEffectiveExpiryUtcAsync(
             Product product,
             DateTime utcNow,
@@ -1034,31 +826,6 @@ namespace KhoBackend.Services.Implementations.Social
             return sb.ToString().Trim();
         }
 
-        private static bool IsAutoPostScheduleDue(
-            FacebookPageConfig? cfg,
-            DateTime utcNow,
-            out string todayLocal)
-        {
-            todayLocal = string.Empty;
-            if (cfg == null || !cfg.IsAutoPostEnabled)
-            {
-                return false;
-            }
-
-            var tz = AiEmailReportService.ResolveTimeZone(cfg.TimeZoneId);
-            var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), tz);
-            todayLocal = localNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-            if (string.Equals(cfg.LastAutoPostDateLocal, todayLocal, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            var currentMinutes = (localNow.Hour * 60) + localNow.Minute;
-            var scheduledMinutes = (cfg.ScheduleHourLocal * 60) + cfg.ScheduleMinuteLocal;
-            return currentMinutes >= scheduledMinutes;
-        }
-
         private static string? NormalizeTriggerType(string? raw)
         {
             if (string.IsNullOrWhiteSpace(raw))
@@ -1122,7 +889,7 @@ namespace KhoBackend.Services.Implementations.Social
         private static FacebookPageConfigDto MapToDto(FacebookPageConfig cfg, bool isAdmin) => new()
         {
             Id = cfg.Id,
-            IsAutoPostEnabled = cfg.IsAutoPostEnabled,
+            IsAutoPostEnabled = false,
             GraphApiVersion = cfg.GraphApiVersion,
             PageId = cfg.PageId,
             PageName = cfg.PageName,

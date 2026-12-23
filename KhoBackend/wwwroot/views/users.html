@@ -8,7 +8,7 @@
                   ⚙️ Trung tâm Cấu hình AI &amp; Tự động hóa
                 </h3>
                 <span class="card-subtitle">
-                  Quản lý tập trung kết nối API Gemini, Báo cáo Email Gmail và Tự động đăng Fanpage Facebook
+                  Quản lý tập trung kết nối API Gemini, Báo cáo Email Gmail và Kết nối Fanpage Facebook
                 </span>
               </div>
               <div class="automation-hub-tabs" id="automation-hub-tabs" role="tablist">
@@ -25,7 +25,7 @@
                 <button type="button" class="automation-hub-tab" id="btn-hub-tab-facebook"
                   data-hub-tab="facebook" role="tab" aria-selected="false">
                   <i class="fa-brands fa-facebook"></i>
-                  <span>3. Tự động đăng Fanpage Facebook</span>
+                  <span>3. Kết nối Fanpage Facebook</span>
                 </button>
               </div>
             </div>
@@ -229,32 +229,31 @@
               </div>
             </div>
 
-            <!-- PANEL 3: TỰ ĐỘNG ĐĂNG FANPAGE FACEBOOK (META GRAPH API + AI) -->
+            <!-- PANEL 3: KẾT NỐI FANPAGE FACEBOOK & ĐĂNG BÀI CHỦ ĐỘNG (META GRAPH API + AI) -->
             <div class="automation-hub-panel" id="hub-panel-facebook" role="tabpanel">
               <div id="fb-cfg-card">
                 <div class="email-rep-header">
                   <div>
                     <h4 style="font-size: 15.5px; font-weight: 800; color: var(--obsidian); margin: 0 0 4px 0;">
-                      📘 Tự động Soạn Bài AI &amp; Đăng Fanpage Facebook
+                      📘 Kết nối Fanpage Facebook &amp; AI Soạn Bài Đăng Chủ Động
                     </h4>
                     <p style="font-size: 12.5px; color: var(--text-secondary); margin: 0;">
-                      Kết nối Meta Graph API để AI tự viết bài giới thiệu hàng mới, xả hàng cận hạn kèm ảnh sản phẩm lên Fanpage
+                      Kết nối Meta Graph API để AI hỗ trợ viết caption kèm ảnh sản phẩm — chỉ đăng lên Fanpage khi bạn chủ động bấm Đăng bài
                     </p>
                   </div>
                   <div class="email-rep-header-actions">
-                    <span class="email-rep-status-badge" id="fb-cfg-status-badge">Đang tạm tắt</span>
-                    <label class="khoxr-switch" title="Bật hoặc tắt tự động đăng bài hằng ngày">
-                      <input type="checkbox" id="fb-cfg-enabled">
-                      <span class="khoxr-switch-track"></span>
-                      <span>Bật đăng tự động</span>
-                    </label>
+                    <span class="email-rep-status-badge" id="fb-cfg-status-badge">Chỉ đăng chủ động</span>
+                    <button type="button" class="btn btn-gold btn-sm" id="btn-fb-open-manual-post">
+                      <i class="fa-solid fa-pen-to-square"></i>
+                      <span>Soạn &amp; Đăng bài ngay</span>
+                    </button>
                   </div>
                 </div>
 
                 <div id="fb-cfg-perm-note"
                   style="display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12.5px; font-weight: 600;">
                   <i class="fa-solid fa-shield-halved" style="margin-right: 6px;"></i>
-                  Tài khoản Quản lý (Manager): Chỉ Quản trị viên (Admin) được thay đổi Page ID, Graph API Version &amp; Page Access Token. Bạn vẫn có thể chỉnh lịch đăng, điều kiện chọn hàng, CTA và đăng bài cho sản phẩm.
+                  Tài khoản Quản lý (Manager): Chỉ Quản trị viên (Admin) được thay đổi Page ID, Graph API Version &amp; Page Access Token. Bạn vẫn có thể chỉnh lời kêu gọi hành động (CTA) và chủ động bấm đăng bài cho sản phẩm.
                 </div>
 
                 <form id="form-fb-page-config">
@@ -288,24 +287,10 @@
                     </div>
                   </div>
 
-                  <div class="email-rep-grid" style="grid-template-columns: 1.3fr 1fr 2fr;">
-                    <div class="form-group" style="margin-bottom: 0;">
-                      <label class="form-label" for="fb-cfg-trigger-type">Điều kiện chọn hàng tự động</label>
-                      <select class="form-control" id="fb-cfg-trigger-type">
-                        <option value="NearExpiryAndNew">Hàng cận hạn &amp; Hàng mới về</option>
-                        <option value="NearExpiry">Chỉ hàng cận hạn (&le; 30 ngày)</option>
-                        <option value="NewArrival">Chỉ hàng mới nhập (3 ngày)</option>
-                      </select>
-                    </div>
-                    <div class="form-group" style="margin-bottom: 0;">
-                      <label class="form-label" for="fb-cfg-time">Giờ đăng tự động (VN)</label>
-                      <input type="time" class="form-control" id="fb-cfg-time" value="10:00">
-                    </div>
-                    <div class="form-group" style="margin-bottom: 0;">
-                      <label class="form-label" for="fb-cfg-cta">Lời kêu gọi hành động mặc định (CTA)</label>
-                      <input type="text" class="form-control" id="fb-cfg-cta"
-                        placeholder="Inbox ngay hoặc ghé cửa hàng để được tư vấn và giữ hàng!">
-                    </div>
+                  <div class="form-group" style="margin-top: 12px; margin-bottom: 0;">
+                    <label class="form-label" for="fb-cfg-cta">Lời kêu gọi hành động mặc định (CTA) khi AI soạn bài</label>
+                    <input type="text" class="form-control" id="fb-cfg-cta"
+                      placeholder="Inbox ngay hoặc ghé cửa hàng để được tư vấn và giữ hàng!">
                   </div>
 
                   <div id="fb-cfg-verify-result"
@@ -325,7 +310,7 @@
                 </form>
 
                 <div class="email-rep-last-run" id="fb-cfg-last-run-box">
-                  Chưa có lịch sử tự động đăng bài hoặc đăng thủ công lên Facebook.
+                  Chưa có lịch sử đăng bài lên Fanpage Facebook.
                 </div>
 
                 <div>

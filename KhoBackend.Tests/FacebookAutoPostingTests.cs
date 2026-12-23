@@ -485,19 +485,17 @@ namespace KhoBackend.Tests
                 });
                 Assert.Equal(HttpStatusCode.Forbidden, mgrBad.StatusCode);
 
-                // Manager allowed to change CTA and schedule
+                // Manager allowed to change CTA while auto-posting remains permanently forced off
                 var mgrOk = await mgrClient.PutAsJsonAsync("/api/facebook/config", new UpdateFacebookPageConfigRequestDto
                 {
                     IsAutoPostEnabled = true,
-                    AutoPostTriggerType = "NearExpiryAndNew",
-                    ScheduleHourLocal = 14,
-                    ScheduleMinuteLocal = 15,
                     DefaultCallToAction = "Ghé ngay hôm nay!"
                 });
                 Assert.Equal(HttpStatusCode.OK, mgrOk.StatusCode);
                 var mgrDto = await mgrOk.Content.ReadFromJsonAsync<FacebookPageConfigDto>(JsonOpts)!;
                 Assert.False(mgrDto!.CanEditPageCredentials);
-                Assert.Equal(14, mgrDto.ScheduleHourLocal);
+                Assert.False(mgrDto.IsAutoPostEnabled);
+                Assert.Equal("Ghé ngay hôm nay!", mgrDto.DefaultCallToAction);
             }
             finally
             {
@@ -647,7 +645,7 @@ namespace KhoBackend.Tests
         }
 
         [Fact]
-        public async Task ScheduledAutoPost_PrioritizesNearExpiryOverNewArrival_PostsOncePerDay_AndRespects7DayCooldown()
+        public async Task AutoPostIsPermanentlyDisabled_NoBackgroundWorkerRegistered_OnlyExplicitPublishPostsToFacebook()
         {
             var dbName = $"KhoDb_Test_Fb3_{Guid.NewGuid():N}"[..22];
             var tempRoot = Path.Combine(Path.GetTempPath(), $"KhoFbTest3_{Guid.NewGuid():N}");
@@ -662,92 +660,30 @@ namespace KhoBackend.Tests
                 var token = await LoginAsync(client, "fb-admin@kho.test", "FbAdmin@2026!");
                 client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-                var baseUtc = DateTime.UtcNow;
-                int nearExpiryId;
-                int newArrivalId;
-
-                using (var scope = factory.Services.CreateScope())
-                {
-                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                    var cat = new Category { Name = "Thực phẩm" };
-                    db.Categories.Add(cat);
-                    await db.SaveChangesAsync();
-
-                    var pNear = new Product
-                    {
-                        Sku = "EXP-01",
-                        Name = "Bánh Trung Thu Hạn Ngắn",
-                        CategoryId = cat.Id,
-                        Price = 120000m,
-                        CostPrice = 80000m,
-                        StockQuantity = 15,
-                        MinStockLevel = 2,
-                        ExpiryDate = baseUtc.Date.AddDays(6),
-                        CreatedAt = baseUtc.AddDays(-20)
-                    };
-                    var pNew = new Product
-                    {
-                        Sku = "NEW-01",
-                        Name = "Nước Ép Lựu Mới Nhập",
-                        CategoryId = cat.Id,
-                        Price = 65000m,
-                        CostPrice = 40000m,
-                        StockQuantity = 50,
-                        MinStockLevel = 5,
-                        ExpiryDate = baseUtc.Date.AddDays(180),
-                        CreatedAt = baseUtc.AddHours(-12)
-                    };
-
-                    db.Products.AddRange(pNear, pNew);
-                    await db.SaveChangesAsync();
-                    nearExpiryId = pNear.Id;
-                    newArrivalId = pNew.Id;
-                }
-
-                await client.PutAsJsonAsync("/api/facebook/config", new UpdateFacebookPageConfigRequestDto
+                // Even if a client sends IsAutoPostEnabled = true, server enforces false
+                var putResp = await client.PutAsJsonAsync("/api/facebook/config", new UpdateFacebookPageConfigRequestDto
                 {
                     IsAutoPostEnabled = true,
                     PageId = "777888999",
-                    PageAccessToken = "EAAG_SCHED_TOKEN",
-                    AutoPostTriggerType = "NearExpiryAndNew",
-                    ScheduleHourLocal = 10,
-                    ScheduleMinuteLocal = 0,
-                    TimeZoneId = "Asia/Ho_Chi_Minh"
+                    PageAccessToken = "EAAG_MANUAL_ONLY_TOKEN"
                 });
+                Assert.Equal(HttpStatusCode.OK, putResp.StatusCode);
+                var cfgDto = await putResp.Content.ReadFromJsonAsync<FacebookPageConfigDto>(JsonOpts)!;
+                Assert.False(cfgDto!.IsAutoPostEnabled);
 
-                using var workerScope = factory.Services.CreateScope();
-                var fbService = workerScope.ServiceProvider.GetRequiredService<IAiFacebookPostService>();
-                var appDb = workerScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var hostedServices = scope.ServiceProvider.GetServices<Microsoft.Extensions.Hosting.IHostedService>();
+                    Assert.DoesNotContain(hostedServices, s => s.GetType().Name.Contains("FacebookPost", StringComparison.OrdinalIgnoreCase));
 
-                // Today 09:50 VN = 02:50 UTC -> Not due yet
-                var todayDate = baseUtc.Date;
-                var beforeDueUtc = new DateTime(todayDate.Year, todayDate.Month, todayDate.Day, 2, 50, 0, DateTimeKind.Utc);
-                Assert.False(await fbService.RunScheduledAutoPostAsync(beforeDueUtc));
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var row = await db.FacebookPageConfigs.AsNoTracking().FirstAsync();
+                    Assert.False(row.IsAutoPostEnabled);
+                }
+
+                // Zero posts happen without an explicit manual POST /api/facebook/publish
                 Assert.Empty(fakeGraph.FeedCalls);
-
-                // Today 10:05 VN = 03:05 UTC -> Due, must pick nearExpiryId first!
-                var dueDay1Utc = new DateTime(todayDate.Year, todayDate.Month, todayDate.Day, 3, 5, 0, DateTimeKind.Utc);
-                Assert.True(await fbService.RunScheduledAutoPostAsync(dueDay1Utc));
-                Assert.Single(fakeGraph.FeedCalls);
-                Assert.Contains("Bánh Trung Thu Hạn Ngắn", fakeGraph.FeedCalls[0].Caption, StringComparison.OrdinalIgnoreCase);
-
-                var log1 = await appDb.FacebookPostLogs.AsNoTracking().OrderByDescending(l => l.Id).FirstAsync();
-                Assert.Equal(nearExpiryId, log1.ProductId);
-                Assert.Equal("ScheduledAutoPost", log1.TriggerType);
-
-                // Same day 11:00 VN -> must NOT post a second time today
-                var laterDay1Utc = new DateTime(todayDate.Year, todayDate.Month, todayDate.Day, 4, 0, 0, DateTimeKind.Utc);
-                Assert.False(await fbService.RunScheduledAutoPostAsync(laterDay1Utc));
-                Assert.Single(fakeGraph.FeedCalls);
-
-                // Next day 10:05 VN -> nearExpiryId is in 7-day cooldown, so must pick newArrivalId!
-                var dueDay2Utc = dueDay1Utc.AddDays(1);
-                Assert.True(await fbService.RunScheduledAutoPostAsync(dueDay2Utc));
-                Assert.Equal(2, fakeGraph.FeedCalls.Count);
-                Assert.Contains("Nước Ép Lựu Mới Nhập", fakeGraph.FeedCalls[1].Caption, StringComparison.OrdinalIgnoreCase);
-
-                var log2 = await appDb.FacebookPostLogs.AsNoTracking().OrderByDescending(l => l.Id).FirstAsync();
-                Assert.Equal(newArrivalId, log2.ProductId);
+                Assert.Empty(fakeGraph.PhotoCalls);
             }
             finally
             {

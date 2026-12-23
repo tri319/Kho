@@ -40,7 +40,6 @@ namespace KhoBackend.Extensions
 
             services.AddHostedService<ExpiredOrderHoldReleaseWorker>();
             services.AddHostedService<ScheduledEmailReportWorker>();
-            services.AddHostedService<ScheduledFacebookPostWorker>();
             services.AddHostedService<MessengerWebhookWorker>();
 
             services.AddControllers()

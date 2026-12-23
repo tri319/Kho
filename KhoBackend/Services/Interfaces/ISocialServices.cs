@@ -111,10 +111,6 @@ namespace KhoBackend.Services.Interfaces
             string actorName,
             CancellationToken cancellationToken = default);
 
-        Task<bool> RunScheduledAutoPostAsync(
-            DateTime? utcNowOverride = null,
-            CancellationToken cancellationToken = default);
-
         Task<List<FacebookPostLogDto>> GetLogsAsync(
             int limit = 10,
             CancellationToken cancellationToken = default);

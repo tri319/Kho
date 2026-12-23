@@ -64,15 +64,12 @@ class _AiAndAutomationHubSheetState
   bool _includeAi = true;
   bool _emailHydrated = false;
 
-  // --- Tab 3: Facebook Fanpage Auto-Post & Messenger AI Controllers & State ---
+  // --- Tab 3: Facebook Fanpage Connection & Messenger AI Controllers & State ---
   final _fbPageIdController = TextEditingController();
   final _fbPageNameController = TextEditingController();
   final _fbGraphVersionController = TextEditingController(text: 'v22.0');
   final _fbTokenController = TextEditingController();
   final _fbCtaController = TextEditingController();
-  bool _fbAutoPostEnabled = false;
-  String _fbTriggerType = 'NearExpiryAndNew';
-  TimeOfDay _fbScheduleTime = const TimeOfDay(hour: 10, minute: 0);
   bool _obscureFbToken = true;
   bool _fbHydrated = false;
 
@@ -180,16 +177,10 @@ class _AiAndAutomationHubSheetState
   void _syncFacebookFromConfig(FacebookPageConfigModel cfg, {bool force = false}) {
     if (_fbHydrated && !force) return;
     _fbHydrated = true;
-    _fbAutoPostEnabled = cfg.isAutoPostEnabled;
     _fbPageIdController.text = cfg.pageId;
     _fbPageNameController.text = cfg.pageName ?? '';
     _fbGraphVersionController.text = cfg.graphApiVersion;
     _fbTokenController.clear();
-    _fbTriggerType = cfg.autoPostTriggerType;
-    _fbScheduleTime = TimeOfDay(
-      hour: cfg.scheduleHourLocal.clamp(0, 23),
-      minute: cfg.scheduleMinuteLocal.clamp(0, 59),
-    );
     _fbCtaController.text = cfg.defaultCallToAction;
 
     _msgBotEnabled = cfg.isMessengerBotEnabled;
@@ -199,16 +190,6 @@ class _AiAndAutomationHubSheetState
     _msgPolicyNoteController.text = cfg.messengerSalesPolicyNote;
     _msgVerifyTokenController.clear();
     _msgAppSecretController.clear();
-  }
-
-  Future<void> _pickFacebookScheduleTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _fbScheduleTime,
-    );
-    if (picked != null && mounted) {
-      setState(() => _fbScheduleTime = picked);
-    }
   }
 
   bool _canEditFbCredentials(FacebookPageConfigModel? cfg) {
@@ -252,10 +233,7 @@ class _AiAndAutomationHubSheetState
     final holdMinutes = holdParsed.clamp(5, 10080);
 
     final payload = <String, dynamic>{
-      'isAutoPostEnabled': _fbAutoPostEnabled,
-      'autoPostTriggerType': _fbTriggerType,
-      'scheduleHourLocal': _fbScheduleTime.hour,
-      'scheduleMinuteLocal': _fbScheduleTime.minute,
+      'isAutoPostEnabled': false,
       'timeZoneId': 'Asia/Ho_Chi_Minh',
       'defaultCallToAction': _fbCtaController.text.trim(),
       'isMessengerBotEnabled': _msgBotEnabled,
@@ -1994,8 +1972,6 @@ class _AiAndAutomationHubSheetState
     final canEditCreds =
         (cfg?.canEditPageCredentials ?? true) && !isManagerOnly;
     final hasToken = cfg?.hasPageAccessToken ?? false;
-    final timeStr =
-        '${_fbScheduleTime.hour.toString().padLeft(2, '0')}:${_fbScheduleTime.minute.toString().padLeft(2, '0')}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2023,29 +1999,36 @@ class _AiAndAutomationHubSheetState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                activeThumbColor: AppTheme.solarGold,
-                activeTrackColor: AppTheme.obsidian,
-                title: const Text(
-                  'Tự động đăng Fanpage hằng ngày',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.obsidian,
-                  ),
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceVariant,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.border),
                 ),
-                subtitle: Text(
-                  _fbAutoPostEnabled
-                      ? 'AI tự chọn hàng và đăng lúc $timeStr hằng ngày'
-                      : 'Đang tạm tắt tự động đăng bài',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.textSecondary,
-                  ),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '📘 Chế độ đăng bài chủ động',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.obsidian,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Chỉ đăng bài khi bạn chủ động bấm "AI Soạn & Đăng Facebook" trên từng sản phẩm (không tự động đăng nền).',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                value: _fbAutoPostEnabled,
-                onChanged: (val) => setState(() => _fbAutoPostEnabled = val),
               ),
               if (!canEditCreds)
                 Container(
@@ -2057,7 +2040,7 @@ class _AiAndAutomationHubSheetState
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Text(
-                    'Vai trò Manager: Chỉ Admin được đổi Page ID & Page Access Token. Bạn vẫn có thể chỉnh lịch đăng, điều kiện hàng, CTA và kiểm tra kết nối.',
+                    'Vai trò Manager: Chỉ Admin được đổi Page ID & Page Access Token. Bạn vẫn có thể chỉnh CTA, kiểm tra kết nối và chủ động đăng bài cho sản phẩm.',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: AppTheme.warning,
@@ -2158,54 +2141,6 @@ class _AiAndAutomationHubSheetState
                   labelText: 'Meta Graph API Version',
                   hintText: 'v22.0',
                   prefixIcon: Icon(Icons.api_rounded),
-                ),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                key: const Key('fb_cfg_trigger_dropdown'),
-                initialValue: _fbTriggerType,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Điều kiện chọn hàng tự động',
-                  prefixIcon: Icon(Icons.filter_alt_outlined),
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'NearExpiryAndNew',
-                    child: Text(
-                      'Hàng cận hạn & Hàng mới về',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  DropdownMenuItem(
-                    value: 'NearExpiry',
-                    child: Text(
-                      'Chỉ hàng cận hạn (<= 30 ngày)',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  DropdownMenuItem(
-                    value: 'NewArrival',
-                    child: Text(
-                      'Chỉ hàng mới nhập (3 ngày)',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-                onChanged: (val) {
-                  if (val != null) setState(() => _fbTriggerType = val);
-                },
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _pickFacebookScheduleTime,
-                icon: const Icon(Icons.schedule_rounded, size: 16),
-                label: Text(
-                  'Giờ đăng $timeStr',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -2403,7 +2338,7 @@ class _AiAndAutomationHubSheetState
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${log.triggerType == 'ScheduledAutoPost' ? 'Tự động AI' : 'Đăng tay'} • $timeLabel • ${log.hasPhoto ? 'Kèm ảnh' : 'Chỉ chữ'}',
+                            'Chủ động đăng • $timeLabel • ${log.hasPhoto ? 'Kèm ảnh' : 'Chỉ chữ'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
