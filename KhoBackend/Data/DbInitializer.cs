@@ -45,6 +45,16 @@ namespace KhoBackend.Data
 
         private static async Task ResetDemoTablesAsync(AppDbContext context)
         {
+            context.MessengerMessageLogs.RemoveRange(context.MessengerMessageLogs);
+            context.MessengerConversations.RemoveRange(context.MessengerConversations);
+            context.FacebookPostLogs.RemoveRange(context.FacebookPostLogs);
+            context.EmailReportLogs.RemoveRange(context.EmailReportLogs);
+            context.AuditLogs.RemoveRange(context.AuditLogs);
+            context.IdempotencyRecords.RemoveRange(context.IdempotencyRecords);
+            context.OrderReturnItems.RemoveRange(context.OrderReturnItems);
+            context.OrderReturns.RemoveRange(context.OrderReturns);
+            context.OrderPayments.RemoveRange(context.OrderPayments);
+            context.ProductBatches.RemoveRange(context.ProductBatches);
             context.InventoryTransactions.RemoveRange(context.InventoryTransactions);
             context.InventoryVouchers.RemoveRange(context.InventoryVouchers);
             context.OrderItems.RemoveRange(context.OrderItems);
@@ -54,6 +64,26 @@ namespace KhoBackend.Data
             context.Suppliers.RemoveRange(context.Suppliers);
             context.Categories.RemoveRange(context.Categories);
             await context.SaveChangesAsync();
+
+            if (context.Database.IsRelational())
+            {
+                var tablesToReseed = new[]
+                {
+                    "MessengerMessageLogs", "MessengerConversations", "FacebookPostLogs",
+                    "EmailReportLogs", "AuditLogs", "IdempotencyRecords",
+                    "OrderReturnItems", "OrderReturns", "OrderPayments", "ProductBatches",
+                    "InventoryTransactions", "InventoryVouchers", "OrderItems", "Orders",
+                    "Products", "Customers", "Suppliers", "Categories"
+                };
+
+                foreach (var tbl in tablesToReseed)
+                {
+                    var sql = $@"
+IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'dbo.{tbl}') AND last_value IS NOT NULL)
+    DBCC CHECKIDENT (N'dbo.{tbl}', RESEED, 0);";
+                    await context.Database.ExecuteSqlRawAsync(sql);
+                }
+            }
         }
 
         private static async Task EnsureBootstrapAdminAsync(AppDbContext context)

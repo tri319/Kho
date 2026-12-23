@@ -35,6 +35,7 @@ namespace KhoBackend.Data
         public decimal Price { get; set; }
         public decimal CostPrice { get; set; }
         public int MinStockLevel { get; set; }
+        public int? InitialImportQty { get; set; }
         public string ImageUrl { get; set; } = string.Empty;
         public int? ManufacturingOffsetDays { get; set; }
         public int? ExpiryOffsetDays { get; set; }

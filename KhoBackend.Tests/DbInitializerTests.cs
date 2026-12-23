@@ -31,19 +31,26 @@ namespace KhoBackend.Tests
                     SqlServerTestDb.CreateTestConfiguration());
 
                 Assert.True(await db.Context.Users.AnyAsync(u => u.Email == "bootstrap@kho.test" && u.Role == "Admin"));
-                Assert.Equal(12, await db.Context.Categories.CountAsync());
-                Assert.Equal(16, await db.Context.Suppliers.CountAsync());
-                Assert.Equal(35, await db.Context.Customers.CountAsync());
-                Assert.Equal(125, await db.Context.Products.CountAsync());
-                Assert.Equal(72, await db.Context.Orders.CountAsync());
+                Assert.Equal(9, await db.Context.Categories.CountAsync());
+                Assert.Equal(10, await db.Context.Suppliers.CountAsync());
+                Assert.Equal(18, await db.Context.Customers.CountAsync());
+                Assert.Equal(40, await db.Context.Products.CountAsync());
+                Assert.Equal(26, await db.Context.Orders.CountAsync());
+                Assert.True(await db.Context.OrderPayments.AnyAsync());
+                Assert.True(await db.Context.ProductBatches.AnyAsync());
                 Assert.True(await db.Context.InventoryVouchers.AnyAsync());
+
+                // Every seeded product must have its own dedicated realistic image URL
+                var imageUrls = await db.Context.Products.Select(p => p.ImageUrl).ToListAsync();
+                Assert.All(imageUrls, url => Assert.False(string.IsNullOrWhiteSpace(url)));
+                Assert.Equal(40, imageUrls.Distinct(StringComparer.OrdinalIgnoreCase).Count());
 
                 // Running a second time must be idempotent
                 await DbInitializer.InitializeAsync(
                     db.Context,
                     new TestHostEnvironment(),
                     SqlServerTestDb.CreateTestConfiguration());
-                Assert.Equal(125, await db.Context.Products.CountAsync());
+                Assert.Equal(40, await db.Context.Products.CountAsync());
             }
             finally
             {
