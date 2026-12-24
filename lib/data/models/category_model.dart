@@ -19,8 +19,8 @@ class CategoryModel {
 
   factory CategoryModel.fromMap(Map<String, dynamic> map) {
     return CategoryModel(
-      id: map['id'] as int?,
-      name: map['name'] as String,
+      id: (map['id'] as num?)?.toInt(),
+      name: map['name'] as String? ?? '',
       description: map['description'] as String?,
     );
   }

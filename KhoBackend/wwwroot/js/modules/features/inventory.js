@@ -1,6 +1,6 @@
 import { state } from '../core/state.js';
 import { debounce } from '../core/utils.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261225_v35';
 import {
   getCurrentFilteredVouchers,
   getInventoryPageState,

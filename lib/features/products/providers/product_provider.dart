@@ -60,6 +60,7 @@ class ProductListNotifier extends AsyncNotifier<List<ProductModel>> {
       state = AsyncValue.data(products);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
   
@@ -73,6 +74,7 @@ class ProductListNotifier extends AsyncNotifier<List<ProductModel>> {
       state = AsyncValue.data(products);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 
@@ -86,6 +88,7 @@ class ProductListNotifier extends AsyncNotifier<List<ProductModel>> {
       state = AsyncValue.data(products);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 }

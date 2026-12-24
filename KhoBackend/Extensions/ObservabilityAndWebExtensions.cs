@@ -131,8 +131,23 @@ namespace KhoBackend.Extensions
             app.UseCors("DefaultCorsPolicy");
             app.UseResponseCompression();
 
-            if (!app.Environment.IsDevelopment())
+            app.Use(async (ctx, next) =>
             {
+                var headers = ctx.Response.Headers;
+                headers.TryAdd("X-Content-Type-Options", "nosniff");
+                headers.TryAdd("X-Frame-Options", "DENY");
+                var referrerPolicy = app.Environment.IsDevelopment() &&
+                    !ctx.Request.Path.StartsWithSegments("/api")
+                    ? "no-referrer-when-downgrade"
+                    : "strict-origin-when-cross-origin";
+                headers.TryAdd("Referrer-Policy", referrerPolicy);
+                await next();
+            });
+
+            if (!app.Environment.IsDevelopment() &&
+                app.Configuration.GetValue<bool>("Networking:EnableHttpsRedirection"))
+            {
+                app.UseHsts();
                 app.UseHttpsRedirection();
             }
 

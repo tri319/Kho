@@ -38,7 +38,7 @@ void main() {
       expect(out['stockQuantity'], 15);
     });
 
-    test('fromMap falls back costPrice when missing or zero', () {
+    test('fromMap keeps costPrice as 0 when missing or zero without fabricating 0.78', () {
       final product = ProductModel.fromMap({
         'sku': 'SKU-FALLBACK',
         'name': 'Sản phẩm A',
@@ -50,7 +50,7 @@ void main() {
         'createdAt': '2026-11-01T00:00:00Z',
       });
 
-      expect(product.costPrice, 78000.0);
+      expect(product.costPrice, 0.0);
     });
   });
 
@@ -326,7 +326,7 @@ void main() {
   });
 
   group('OverviewReportModel JSON parsing', () {
-    test('fromMap handles empty lists and computes fallback profit', () {
+    test('fromMap handles empty lists and defaults missing COGS to 0 without fabricating 0.78', () {
       final report = OverviewReportModel.fromMap({
         'totalRevenue': 10000000,
         'totalOrders': 5,
@@ -339,8 +339,9 @@ void main() {
       });
 
       expect(report.totalRevenue, 10000000.0);
-      expect(report.totalCostOfGoodsSold, 7800000.0);
-      expect(report.grossProfit, 2200000.0);
+      expect(report.totalCostOfGoodsSold, 0.0);
+      expect(report.grossProfit, 10000000.0);
+      expect(report.totalInventoryCostValue, 0.0);
       expect(report.lowStockProducts, isEmpty);
       expect(report.dailyRevenueLast7Days, isEmpty);
     });

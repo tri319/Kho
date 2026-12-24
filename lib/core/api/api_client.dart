@@ -211,7 +211,10 @@ Future<bool> _tryRefreshTokenSingleFlight() async {
       }
     }
 
-    await SecureTokenStorage.clearTokens();
+    // Only clear stored session on definitive auth rejection; preserve tokens during transient 429/5xx outages.
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      await SecureTokenStorage.clearTokens();
+    }
     completer.complete(false);
     return false;
   } catch (_) {
@@ -244,7 +247,7 @@ Future<standard_http.Response> _withAutoRefresh(
 Future<standard_http.Response> get(
   Uri url, {
   Map<String, String>? headers,
-  Duration timeout = const Duration(seconds: 4),
+  Duration timeout = const Duration(seconds: 10),
 }) async {
   return _withAutoRefresh(url, () async {
     final reqHeaders = await _getHeaders(headers);
@@ -262,15 +265,17 @@ Future<standard_http.Response> post(
   Map<String, String>? headers,
   Object? body,
   Encoding? encoding,
-  Duration timeout = const Duration(seconds: 4),
+  Duration timeout = const Duration(seconds: 15),
+  bool allowFallbackOnTimeout = false,
 }) async {
   return _withAutoRefresh(url, () async {
     final reqHeaders = await _getHeaders(headers);
+    final hasIdempotencyKey = reqHeaders.keys.any((k) => k.toLowerCase() == 'idempotency-key');
     return _executeWithFallback(
       url,
       (target) => _sharedHttpClient.post(target, headers: reqHeaders, body: body, encoding: encoding),
       timeout: timeout,
-      allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
+      allowFallbackOnTimeout: allowFallbackOnTimeout || hasIdempotencyKey,
     );
   });
 }
@@ -280,23 +285,36 @@ Future<standard_http.Response> put(
   Map<String, String>? headers,
   Object? body,
   Encoding? encoding,
-  Duration timeout = const Duration(seconds: 4),
+  Duration timeout = const Duration(seconds: 15),
+  bool allowFallbackOnTimeout = false,
+}) async {
+  return _withAutoRefresh(url, () async {
+    final reqHeaders = await _getHeaders(headers);
+    final hasIdempotencyKey = reqHeaders.keys.any((k) => k.toLowerCase() == 'idempotency-key');
+    return _executeWithFallback(
+      url,
+      (target) => _sharedHttpClient.put(target, headers: reqHeaders, body: body, encoding: encoding),
+      timeout: timeout,
+      allowFallbackOnTimeout: allowFallbackOnTimeout || hasIdempotencyKey,
+    );
+  });
+}
+
+Future<standard_http.Response> delete(
+  Uri url, {
+  Map<String, String>? headers,
+  Object? body,
+  Encoding? encoding,
+  Duration timeout = const Duration(seconds: 12),
 }) async {
   return _withAutoRefresh(url, () async {
     final reqHeaders = await _getHeaders(headers);
     return _executeWithFallback(
       url,
-      (target) => _sharedHttpClient.put(target, headers: reqHeaders, body: body, encoding: encoding),
+      (target) => _sharedHttpClient.delete(target, headers: reqHeaders, body: body, encoding: encoding),
       timeout: timeout,
-      allowFallbackOnTimeout: timeout <= const Duration(seconds: 6),
+      allowFallbackOnTimeout: false,
     );
-  });
-}
-
-Future<standard_http.Response> delete(Uri url, {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
-  return _withAutoRefresh(url, () async {
-    final reqHeaders = await _getHeaders(headers);
-    return _executeWithFallback(url, (target) => _sharedHttpClient.delete(target, headers: reqHeaders, body: body, encoding: encoding));
   });
 }
 

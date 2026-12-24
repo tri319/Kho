@@ -42,7 +42,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   final _keeperCtrl = TextEditingController();
   final _receiverCtrl = TextEditingController();
   final _accountantCtrl = TextEditingController();
-  final _managerCtrl = TextEditingController(text: 'Trần Ngọc Trí');
+  final _managerCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
 
   SupplierModel? _selectedSupplier;
@@ -50,7 +50,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   final List<VoucherItemDraft> _items = [];
   bool _isSubmitting = false;
   bool _isFillingAiDraft = false;
-  final ChatRepository _chatRepository = ChatRepository();
+  ChatRepository get _chatRepository => ref.read(chatRepositoryProvider);
 
   final _currencyFmt = NumberFormat('#,###', 'vi_VN');
 

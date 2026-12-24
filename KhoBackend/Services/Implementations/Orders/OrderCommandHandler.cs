@@ -113,9 +113,37 @@ namespace KhoBackend.Services.Implementations.Orders
                         });
                     }
 
-                    var initialPaid = Math.Clamp(effectiveInitialPaid, 0m, calculatedTotal);
-                    var createdBy = string.IsNullOrWhiteSpace(request.CreatedByName) ? actorName : request.CreatedByName.Trim();
                     var orderNow = DateTime.UtcNow;
+                    if (effectiveInitialPaid > calculatedTotal)
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult<OrderDto>.Fail(400,
+                            $"Số tiền thanh toán ban đầu ({effectiveInitialPaid:N0}đ) không được vượt quá tổng giá trị đơn hàng ({calculatedTotal:N0}đ).");
+                    }
+
+                    DateTime? resolvedHoldExpiresAt = null;
+                    if (normalizedStatus == "PENDING" && effectiveInitialPaid <= 0m)
+                    {
+                        if (request.HoldExpiresAtUtc.HasValue)
+                        {
+                            var minHold = orderNow.AddMinutes(5);
+                            var maxHold = orderNow.AddDays(30);
+                            if (request.HoldExpiresAtUtc.Value < minHold || request.HoldExpiresAtUtc.Value > maxHold)
+                            {
+                                await dbTransaction.RollbackAsync();
+                                return ServiceResult<OrderDto>.Fail(400,
+                                    "Thời hạn giữ tồn kho (HoldExpiresAtUtc) phải nằm trong khoảng từ 5 phút đến 30 ngày kể từ hiện tại.");
+                            }
+                            resolvedHoldExpiresAt = request.HoldExpiresAtUtc.Value;
+                        }
+                        else
+                        {
+                            resolvedHoldExpiresAt = orderNow.AddHours(_pendingHoldHours);
+                        }
+                    }
+
+                    var initialPaid = effectiveInitialPaid;
+                    var createdBy = string.IsNullOrWhiteSpace(request.CreatedByName) ? actorName : request.CreatedByName.Trim();
 
                     var order = new Order
                     {
@@ -124,9 +152,7 @@ namespace KhoBackend.Services.Implementations.Orders
                         Status = normalizedStatus,
                         TotalAmount = calculatedTotal,
                         PaidAmount = initialPaid,
-                        HoldExpiresAt = (normalizedStatus == "PENDING" && initialPaid <= 0m)
-                            ? (request.HoldExpiresAtUtc ?? orderNow.AddHours(_pendingHoldHours))
-                            : null,
+                        HoldExpiresAt = resolvedHoldExpiresAt,
                         ShippingAddress = request.ShippingAddress,
                         CreatedByName = createdBy,
                         OrderItems = orderItems
@@ -273,19 +299,38 @@ namespace KhoBackend.Services.Implementations.Orders
                             .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "IN" &&
                                 (t.ReferenceType == null || t.ReferenceType == "ORDER" || t.ReferenceType == "EXPIRED_HOLD"));
 
+                        var returnedByProduct = await LoadReturnedQuantitiesByProductAsync(order.Id);
+                        var cumulativeReturnedAmount = await LoadCumulativeReturnedAmountAsync(order.Id);
+
                         if ((hasExportTx || prevStatus != "PENDING") && !hasRestoreTx)
                         {
-                            await OrderVoucherHelper.CreateRestoreVoucherForOrderAsync(_context, order, customer?.Name, lockedProducts, actorName,
-                                $"Hoàn kho do hủy Đơn hàng #{order.Id}", "ORDER");
+                            await OrderVoucherHelper.CreateRestoreVoucherForOrderAsync(
+                                _context,
+                                order,
+                                customer?.Name,
+                                lockedProducts,
+                                actorName,
+                                $"Hoàn kho do hủy Đơn hàng #{order.Id}",
+                                "ORDER",
+                                returnedByProduct);
                         }
 
                         if (prevStatus != "PENDING" && customer != null)
-                            customer.TotalPurchased = Math.Max(0, customer.TotalPurchased - order.TotalAmount);
+                        {
+                            var remainingOrderAmount = Math.Max(0m, order.TotalAmount - cumulativeReturnedAmount);
+                            customer.TotalPurchased = Math.Max(0m, customer.TotalPurchased - remainingOrderAmount);
+                        }
                     }
 
                     order.Status = newStatus;
                     if (newStatus != "PENDING" || order.PaidAmount > 0m)
                         order.HoldExpiresAt = null;
+
+                    if (!string.IsNullOrWhiteSpace(request.DeliveryProofImageUrl) && !IsSafePodImageUrl(request.DeliveryProofImageUrl))
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult<OrderDto>.Fail(400, "Đường dẫn ảnh xác thực giao hàng (POD) không hợp lệ.");
+                    }
 
                     ApplyPodFields(order, request, newStatus, actorName);
 
@@ -330,6 +375,16 @@ namespace KhoBackend.Services.Implementations.Orders
                         return ServiceResult<ApiMessageDto>.Fail(404, "Đơn hàng không tồn tại.");
                     }
 
+                    var normalizedOrderStatus = OrderStateMachine.Normalize(order.Status);
+                    bool hasPayments = await _context.OrderPayments.AnyAsync(p => p.OrderId == order.Id);
+                    bool hasReturns = await _context.OrderReturns.AnyAsync(r => r.OrderId == order.Id);
+                    if (normalizedOrderStatus == "COMPLETED" || normalizedOrderStatus == "SHIPPED" || hasPayments || hasReturns)
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult<ApiMessageDto>.Fail(400,
+                            "Không thể xóa cứng đơn hàng đang giao, đã hoàn thành hoặc đã phát sinh thanh toán/hoàn trả. Vui lòng chuyển sang trạng thái Đã hủy để bảo toàn sổ cái.");
+                    }
+
                     var customer = await StockLockHelper.LockCustomerAsync(_context, order.CustomerId);
                     var lockedProducts = await StockLockHelper.LockProductsAsync(_context, order.OrderItems.Select(i => i.ProductId));
 
@@ -341,11 +396,24 @@ namespace KhoBackend.Services.Implementations.Orders
 
                     if (order.Status != "CANCELLED" && !hasRestoreTx && (hasExportTx || order.Status != "PENDING"))
                     {
-                        await OrderVoucherHelper.CreateRestoreVoucherForOrderAsync(_context, order, customer?.Name, lockedProducts, actorName,
-                            $"Hoàn kho do xóa Đơn hàng #{order.Id}");
+                        var returnedByProduct = await LoadReturnedQuantitiesByProductAsync(order.Id);
+                        var cumulativeReturnedAmount = await LoadCumulativeReturnedAmountAsync(order.Id);
+
+                        await OrderVoucherHelper.CreateRestoreVoucherForOrderAsync(
+                            _context,
+                            order,
+                            customer?.Name,
+                            lockedProducts,
+                            actorName,
+                            $"Hoàn kho do xóa Đơn hàng #{order.Id}",
+                            "ORDER",
+                            returnedByProduct);
 
                         if (order.Status != "PENDING" && customer != null)
-                            customer.TotalPurchased = Math.Max(0, customer.TotalPurchased - order.TotalAmount);
+                        {
+                            var remainingOrderAmount = Math.Max(0m, order.TotalAmount - cumulativeReturnedAmount);
+                            customer.TotalPurchased = Math.Max(0m, customer.TotalPurchased - remainingOrderAmount);
+                        }
                     }
 
                     _auditLogService.AddLog(actorEmail, actorName, "DELETE_ORDER", "Order", order.Id,
@@ -366,6 +434,35 @@ namespace KhoBackend.Services.Implementations.Orders
                     throw;
                 }
             });
+        }
+
+        private async Task<Dictionary<int, int>> LoadReturnedQuantitiesByProductAsync(int orderId)
+        {
+            var rows = await _context.OrderReturnItems
+                .Where(ri => ri.OrderReturn!.OrderId == orderId)
+                .GroupBy(ri => ri.ProductId)
+                .Select(g => new { ProductId = g.Key, Qty = g.Sum(x => x.Quantity) })
+                .ToListAsync();
+
+            return rows.ToDictionary(x => x.ProductId, x => x.Qty);
+        }
+
+        private async Task<decimal> LoadCumulativeReturnedAmountAsync(int orderId)
+        {
+            return await _context.OrderReturns
+                .Where(r => r.OrderId == orderId)
+                .SumAsync(r => (decimal?)r.TotalRefundAmount) ?? 0m;
+        }
+
+        private static bool IsSafePodImageUrl(string rawUrl)
+        {
+            var trimmed = rawUrl.Trim();
+            if (trimmed.StartsWith("/", StringComparison.Ordinal) && !trimmed.StartsWith("//", StringComparison.Ordinal))
+            {
+                return true;
+            }
+            return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+                   (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         }
 
         private static void ApplyPodFields(Order order, UpdateOrderPaymentDto request, string newStatus, string actorName)

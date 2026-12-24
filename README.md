@@ -193,7 +193,7 @@ flutter run
 
 ### 3. Ký số & Build Android Release APK
 1. Tạo keystore chuẩn bằng `keytool`, sau đó sao chép `android/key.properties.example` thành `android/key.properties` và điền thông tin keystore (hoặc cấu hình CI qua biến môi trường `KHO_KEYSTORE_PATH`, `KHO_KEYSTORE_PASSWORD`, `KHO_KEY_ALIAS`, `KHO_KEY_PASSWORD`).
-2. Biên dịch bản Release (sẽ tự fallback về `debug` nếu máy dev chưa có `key.properties`):
+2. Biên dịch bản Release (bắt buộc có `android/key.properties` hoặc các biến môi trường `KHO_KEYSTORE_*`; bản Release sẽ từ chối ký bằng debug keystore):
    ```bash
    flutter build apk --release
    ```

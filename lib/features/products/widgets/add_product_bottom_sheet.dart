@@ -40,7 +40,7 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
   bool _isAutoFilling = false;
   String? _aiHintText;
   final ImagePicker _imagePicker = ImagePicker();
-  final ChatRepository _chatRepository = ChatRepository();
+  ChatRepository get _chatRepository => ref.read(chatRepositoryProvider);
 
   @override
   void initState() {
@@ -192,9 +192,11 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
       }
 
       final isUpdating = widget.existingProduct != null;
-      final salePrice = double.parse(_priceController.text);
-      final parsedCost =
-          double.tryParse(_costPriceController.text) ?? (salePrice * 0.78).roundToDouble();
+      final salePrice = double.tryParse(_priceController.text.trim()) ?? 0.0;
+      final parsedCost = double.tryParse(_costPriceController.text.trim()) ?? 0.0;
+      final stockQty = isUpdating
+          ? widget.existingProduct!.stockQuantity
+          : (int.tryParse(_stockController.text.trim()) ?? 0);
 
       final product = ProductModel(
         id: widget.existingProduct?.id,
@@ -203,7 +205,7 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
         categoryId: _selectedCategoryId ?? widget.existingProduct?.categoryId ?? 1,
         price: salePrice,
         costPrice: parsedCost,
-        stockQuantity: int.parse(_stockController.text),
+        stockQuantity: stockQty,
         minStockLevel: int.parse(_minStockController.text),
         imageUrl: _imageUrl,
         expiryDate: _hasExpiry && _expiryDate != null ? _expiryDate!.toIso8601String() : null,
@@ -451,7 +453,10 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
                       Expanded(
                         child: TextFormField(
                           controller: _stockController,
-                          decoration: const InputDecoration(labelText: 'Tồn kho hiện tại'),
+                          readOnly: isUpdating,
+                          decoration: InputDecoration(
+                            labelText: isUpdating ? 'Tồn kho (Chỉ sửa qua Phiếu kho)' : 'Tồn kho hiện tại',
+                          ),
                           keyboardType: TextInputType.number,
                           validator: (value) => value!.isEmpty ? 'Nhập số lượng' : null,
                         ),

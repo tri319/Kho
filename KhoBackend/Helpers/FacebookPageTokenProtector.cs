@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 
 namespace KhoBackend.Helpers
 {
@@ -17,29 +18,33 @@ namespace KhoBackend.Helpers
     public sealed class FacebookPageTokenProtectorService : IFacebookPageTokenProtector
     {
         private readonly IDataProtectionProvider? _provider;
+        private readonly ILogger<FacebookPageTokenProtectorService>? _logger;
 
-        public FacebookPageTokenProtectorService(IDataProtectionProvider? provider = null)
+        public FacebookPageTokenProtectorService(
+            IDataProtectionProvider? provider = null,
+            ILogger<FacebookPageTokenProtectorService>? logger = null)
         {
             _provider = provider;
+            _logger = logger;
         }
 
         public string ProtectPageToken(string? rawToken)
             => FacebookPageTokenProtector.ProtectWithPurpose(_provider, rawToken, FacebookPageTokenProtector.Purpose);
 
         public string UnprotectPageToken(string? storedValue)
-            => FacebookPageTokenProtector.UnprotectWithPurpose(_provider, storedValue, FacebookPageTokenProtector.Purpose);
+            => FacebookPageTokenProtector.UnprotectWithPurpose(_provider, storedValue, FacebookPageTokenProtector.Purpose, _logger);
 
         public string ProtectWebhookVerifyToken(string? rawToken)
             => FacebookPageTokenProtector.ProtectWithPurpose(_provider, rawToken, FacebookPageTokenProtector.WebhookVerifyTokenPurpose);
 
         public string UnprotectWebhookVerifyToken(string? storedValue)
-            => FacebookPageTokenProtector.UnprotectWithPurpose(_provider, storedValue, FacebookPageTokenProtector.WebhookVerifyTokenPurpose);
+            => FacebookPageTokenProtector.UnprotectWithPurpose(_provider, storedValue, FacebookPageTokenProtector.WebhookVerifyTokenPurpose, _logger);
 
         public string ProtectAppSecret(string? rawSecret)
             => FacebookPageTokenProtector.ProtectWithPurpose(_provider, rawSecret, FacebookPageTokenProtector.AppSecretPurpose);
 
         public string UnprotectAppSecret(string? storedValue)
-            => FacebookPageTokenProtector.UnprotectWithPurpose(_provider, storedValue, FacebookPageTokenProtector.AppSecretPurpose);
+            => FacebookPageTokenProtector.UnprotectWithPurpose(_provider, storedValue, FacebookPageTokenProtector.AppSecretPurpose, _logger);
 
         public bool IsProtected(string? value)
             => FacebookPageTokenProtector.IsProtected(value);
@@ -86,7 +91,7 @@ namespace KhoBackend.Helpers
             return $"{EncryptedPrefix}{protector.Protect(trimmed)}";
         }
 
-        public static string UnprotectWithPurpose(IDataProtectionProvider? provider, string? storedValue, string purpose)
+        public static string UnprotectWithPurpose(IDataProtectionProvider? provider, string? storedValue, string purpose, ILogger? logger = null)
         {
             if (string.IsNullOrWhiteSpace(storedValue))
             {
@@ -115,8 +120,10 @@ namespace KhoBackend.Helpers
                 var protector = provider.CreateProtector(purpose);
                 return protector.Unprotect(cipherText).Trim();
             }
-            catch (CryptographicException)
+            catch (CryptographicException ex)
             {
+                logger?.LogCritical(ex, "CRITICAL: Failed to decrypt DataProtection secret for purpose {Purpose}. Key ring may be missing or corrupted.", purpose);
+                System.Diagnostics.Trace.TraceError($"[CRITICAL] Failed to decrypt secret ({purpose}): {ex.GetType().Name}");
                 return string.Empty;
             }
         }

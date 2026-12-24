@@ -82,7 +82,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(textController.dispose);
   }
 
   @override

@@ -79,15 +79,6 @@ class CustomerRepository {
     }
   }
 
-  Future<int> updatePurchasedAmount(int customerId, double amount) async {
-    final customer = await getCustomerById(customerId);
-    if (customer != null) {
-      final updatedCustomer = customer.copyWith(totalPurchased: customer.totalPurchased + amount);
-      return await update(updatedCustomer);
-    }
-    return 0;
-  }
-
   Future<int> delete(int id) async {
     final response = await http.delete(Uri.parse('$baseUrl/$id'));
     if (response.statusCode == 204) {

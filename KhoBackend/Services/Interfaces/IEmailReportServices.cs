@@ -36,7 +36,8 @@ namespace KhoBackend.Services.Interfaces
             SendEmailReportNowRequestDto? request,
             string actorEmail,
             string actorName,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            bool isAdmin = true);
 
         Task<bool> ProcessScheduledReportIfDueAsync(
             DateTime? utcNowOverride = null,

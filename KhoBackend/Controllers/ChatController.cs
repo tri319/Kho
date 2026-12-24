@@ -24,7 +24,9 @@ namespace KhoBackend.Controllers
         [HttpGet("Config")]
         public async Task<IActionResult> GetConfig()
         {
-            return Ok(await _aiChatService.GetConfigAsync(User.IsInRole("Admin")));
+            var isAdmin = User.IsInRole("Admin");
+            var canViewDetails = isAdmin || User.IsInRole("Manager");
+            return Ok(await _aiChatService.GetConfigAsync(isAdmin, canViewDetails));
         }
 
         [Authorize(Roles = "Admin")]
@@ -87,7 +89,8 @@ namespace KhoBackend.Controllers
         [HttpPost("suggest-restock-draft")]
         public async Task<IActionResult> SuggestRestockDraft([FromBody] RestockDraftRequestDto? request)
         {
-            return FromServiceResult(await _aiCopilotService.SuggestRestockDraftAsync(request));
+            bool isPrivileged = User.IsInRole("Admin") || User.IsInRole("Manager");
+            return FromServiceResult(await _aiCopilotService.SuggestRestockDraftAsync(request, isPrivileged));
         }
 
         [EnableRateLimiting("ai_quota")]

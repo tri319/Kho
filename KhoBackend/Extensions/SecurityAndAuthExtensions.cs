@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Claims;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.RateLimiting;
 using KhoBackend.Data;
@@ -24,8 +25,18 @@ namespace KhoBackend.Extensions
             IConfiguration configuration,
             IHostEnvironment environment)
         {
-            services.AddDataProtection()
+            var dataProtectionBuilder = services.AddDataProtection()
                 .SetApplicationName("KhoXR");
+
+            var certPath = configuration["DataProtection:CertificatePath"];
+            if (!string.IsNullOrWhiteSpace(certPath) && File.Exists(certPath))
+            {
+                var certPassword = configuration["DataProtection:CertificatePassword"];
+                var certificate = string.IsNullOrEmpty(certPassword)
+                    ? new X509Certificate2(certPath)
+                    : new X509Certificate2(certPath, certPassword);
+                dataProtectionBuilder.ProtectKeysWithCertificate(certificate);
+            }
 
             services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
             {
@@ -35,6 +46,14 @@ namespace KhoBackend.Extensions
                 var keysDir = config["DataProtection:KeysDirectory"]
                     ?? Path.Combine(env.ContentRootPath, "keys");
                 Directory.CreateDirectory(keysDir);
+
+                if (env.IsProduction() && string.IsNullOrWhiteSpace(config["DataProtection:CertificatePath"]))
+                {
+                    loggerFactory.CreateLogger("KhoBackend.DataProtection").LogWarning(
+                        "DataProtection key ring at '{KeysDir}' is stored without certificate encryption. Configure DataProtection:CertificatePath in Production.",
+                        keysDir);
+                }
+
                 return new ConfigureOptions<KeyManagementOptions>(opts =>
                 {
                     opts.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(keysDir), loggerFactory);
@@ -166,21 +185,20 @@ namespace KhoBackend.Extensions
                         }
 
                         var tokenRole = context.Principal?.FindFirstValue(ClaimTypes.Role);
-                        if (!string.IsNullOrWhiteSpace(tokenRole) &&
+                        if (string.IsNullOrWhiteSpace(tokenRole) ||
                             !string.Equals(tokenRole, authState.Role, StringComparison.OrdinalIgnoreCase))
                         {
-                            context.Fail("Quyền truy cập của tài khoản đã thay đổi. Vui lòng đăng nhập lại.");
+                            context.Fail("Quyền truy cập của tài khoản không hợp lệ hoặc đã thay đổi. Vui lòng đăng nhập lại.");
                             return;
                         }
 
                         var tokenVersionRaw = context.Principal?.FindFirstValue("tv");
-                        if (!string.IsNullOrWhiteSpace(tokenVersionRaw))
+                        if (string.IsNullOrWhiteSpace(tokenVersionRaw) ||
+                            !int.TryParse(tokenVersionRaw, out var tokenVersion) ||
+                            tokenVersion != authState.TokenVersion)
                         {
-                            if (!int.TryParse(tokenVersionRaw, out var tokenVersion) || tokenVersion != authState.TokenVersion)
-                            {
-                                context.Fail("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.");
-                                return;
-                            }
+                            context.Fail("Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi. Vui lòng đăng nhập lại.");
+                            return;
                         }
                     }
                 };
@@ -192,7 +210,8 @@ namespace KhoBackend.Extensions
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = jwtSettings["Issuer"],
                     ValidAudience = jwtSettings["Audience"],
-                    IssuerSigningKey = new SymmetricSecurityKey(key)
+                    IssuerSigningKey = new SymmetricSecurityKey(key),
+                    ClockSkew = TimeSpan.FromSeconds(30)
                 };
             });
 
@@ -208,9 +227,12 @@ namespace KhoBackend.Extensions
 
                     var rejectMessage = policyName?.ToLowerInvariant() switch
                     {
+                        "login" => "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 1 phút.",
                         "ai_quota" => "Bạn đã vượt quá giới hạn lượt sử dụng AI trong phút. Vui lòng thử lại sau ít phút.",
                         "upload_quota" => "Bạn đã vượt quá giới hạn tải ảnh lên (15 ảnh/phút). Vui lòng thử lại sau.",
-                        _ => "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 1 phút."
+                        "messenger_webhook" => "Quá nhiều yêu cầu webhook Messenger từ địa chỉ IP này. Vui lòng thử lại sau.",
+                        "refresh_quota" => "Bạn đã làm mới phiên quá nhiều lần. Vui lòng thử lại sau 1 phút.",
+                        _ => "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút."
                     };
 
                     await context.HttpContext.Response.WriteAsJsonAsync(new
@@ -268,6 +290,40 @@ namespace KhoBackend.Extensions
                         factory: _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = aiPermitLimit,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        });
+                });
+
+                options.AddPolicy("messenger_webhook", httpContext =>
+                {
+                    var webhookPermitLimit = Math.Clamp(
+                        configuration.GetValue<int?>("RateLimiting:MessengerWebhookRequestsPerMinute") ?? 120,
+                        10,
+                        2000);
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: $"messenger_webhook:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = webhookPermitLimit,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        });
+                });
+
+                options.AddPolicy("refresh_quota", httpContext =>
+                {
+                    var refreshPermitLimit = Math.Clamp(
+                        configuration.GetValue<int?>("RateLimiting:RefreshRequestsPerMinute") ?? 30,
+                        5,
+                        500);
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: $"refresh:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = refreshPermitLimit,
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         });

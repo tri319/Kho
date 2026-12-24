@@ -2,22 +2,22 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatDate, escapeHtml } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
-import { loadGeminiConfigPanel } from './chat.js?v=20261203_v27';
-import { loadEmailReportSection, initEmailReportEvents } from './reports.js?v=20261203_v27';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261225_v35';
+import { loadGeminiConfigPanel } from './chat.js?v=20261225_v35';
+import { loadEmailReportSection, initEmailReportEvents } from './reports.js?v=20261225_v35';
 import {
   loadFacebookConfigSection,
   initFacebookConfigEvents,
   saveFacebookConfig,
   registerMessengerConfigBridge
-} from './facebook_posts.js?v=20261211_v31';
+} from './facebook_posts.js?v=20261225_v33';
 import {
   initMessengerEvents,
   applyMessengerConfigToUi,
   buildMessengerConfigPayloadFromForm,
   loadMessengerConversationsSection,
   registerSaveCombinedFacebookHandler
-} from './messenger.js?v=20261211_v32';
+} from './messenger.js?v=20261225_v33';
 
 let securityCopilot = null;
 let activeHubTab = 'gemini';
@@ -99,6 +99,18 @@ export function switchAutomationHubTab(tabName = 'gemini') {
 }
 
 export async function loadUsers(force = false) {
+  const role = String(state.user?.role || '').toLowerCase();
+  const isAdmin = role === 'admin';
+  const isManager = role === 'manager';
+  const canAccessEmail = isAdmin || isManager;
+
+  const adminUsersSection = document.getElementById('admin-only-users-section');
+  if (adminUsersSection) adminUsersSection.style.display = isAdmin ? '' : 'none';
+
+  if (!canAccessEmail) {
+    return;
+  }
+
   initSecurityAuditCopilot();
   initEmailReportEvents();
   initFacebookConfigEvents();
@@ -108,11 +120,6 @@ export async function loadUsers(force = false) {
   });
   registerSaveCombinedFacebookHandler(saveFacebookConfig);
   initMessengerEvents();
-
-  const role = String(state.user?.role || '').toLowerCase();
-  const isAdmin = role === 'admin';
-  const isManager = role === 'manager';
-  const canAccessEmail = isAdmin || isManager;
 
   const requestedTab = state.pendingAutomationHubTab || activeHubTab;
   state.pendingAutomationHubTab = null;
@@ -136,14 +143,6 @@ export async function loadUsers(force = false) {
   ]);
 
   if (!isAdmin) {
-    const usersBody = document.getElementById('table-users-body');
-    if (usersBody) {
-      usersBody.innerHTML = `<tr><td colspan="6" class="text-center" style="padding: 20px; color: var(--text-muted);">Chỉ tài khoản Quản trị viên (Admin) mới xem được danh sách tài khoản.</td></tr>`;
-    }
-    const auditBody = document.getElementById('table-audit-logs-body');
-    if (auditBody) {
-      auditBody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding: 20px; color: var(--text-muted);">Chỉ tài khoản Quản trị viên (Admin) mới xem được nhật ký hệ thống.</td></tr>`;
-    }
     return;
   }
 
@@ -170,12 +169,27 @@ function renderUsersTable(users) {
   const activeAdminCount = users.filter(x => String(x.role || '').toLowerCase() === 'admin' && x.isActive !== false).length;
 
   tbody.innerHTML = users.map(u => {
-    const isAdmin = String(u.role || '').toLowerCase() === 'admin';
+    const roleRaw = String(u.role || 'Employee');
+    const roleLower = roleRaw.toLowerCase();
+    const isAdmin = roleLower === 'admin';
     const isActive = u.isActive !== false;
     const isLastActiveAdmin = isAdmin && isActive && activeAdminCount <= 1;
     const isSelf = u.id === currentUserId;
-    const nextRole = isAdmin ? 'Employee' : 'Admin';
     const disabledAttr = (isLastActiveAdmin || isSelf) ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : '';
+    const roleMeta = {
+      admin: { label: 'Admin', cls: 'badge-primary' },
+      manager: { label: 'Quản lý', cls: 'badge-info' },
+      warehousestaff: { label: 'Thủ kho', cls: 'badge-warning' },
+      salesstaff: { label: 'Bán hàng', cls: 'badge-success' },
+      employee: { label: 'Nhân viên', cls: 'badge-secondary' }
+    }[roleLower] || { label: roleRaw, cls: 'badge-secondary' };
+    const roleOptions = [
+      ['Employee', 'Nhân viên'],
+      ['SalesStaff', 'Bán hàng'],
+      ['WarehouseStaff', 'Thủ kho'],
+      ['Manager', 'Quản lý'],
+      ['Admin', 'Admin']
+    ].map(([val, lbl]) => `<option value="${val}"${val.toLowerCase() === roleLower ? ' selected' : ''}>${lbl}</option>`).join('');
 
     return `
       <tr>
@@ -183,20 +197,25 @@ function renderUsersTable(users) {
         <td style="font-weight: 600;">${escapeHtml(u.name)}</td>
         <td>${escapeHtml(u.email)}</td>
         <td>
-          <span class="badge ${isAdmin ? 'badge-primary' : 'badge-secondary'}">
-            <span class="status-dot-sm"></span> ${isAdmin ? 'Admin' : 'Nhân viên'}
+          <span class="badge ${roleMeta.cls}">
+            <span class="status-dot-sm"></span> ${escapeHtml(roleMeta.label)}
           </span>
         </td>
         <td style="font-size: 13px; color: var(--text-muted);">${formatDate(u.createdAt)}</td>
         <td>
-          <div style="display: flex; gap: 6px;">
-            <button type="button" class="btn btn-secondary btn-sm" ${disabledAttr}
-              onclick="toggleUserRole(${u.id}, '${nextRole}', '${escapeHtml(u.email)}')"
-              title="${isSelf ? 'Không thể tự đổi quyền mình' : (isLastActiveAdmin ? 'Không thể hạ quyền Quản trị viên cuối cùng' : `Đổi sang ${nextRole}`)}">
-              <i class="fa-solid fa-user-gear"></i> ${isAdmin ? 'Hạ Nhân viên' : 'Lên Admin'}
-            </button>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <select class="form-control" style="height: 30px; padding: 2px 8px; font-size: 12px; width: auto;" ${disabledAttr}
+              data-user-role-select="1"
+              data-user-id="${u.id}"
+              data-current-role="${escapeHtml(roleRaw)}"
+              data-user-email="${escapeHtml(u.email)}"
+              title="${isSelf ? 'Không thể tự đổi quyền mình' : (isLastActiveAdmin ? 'Không thể hạ quyền Quản trị viên cuối cùng' : 'Chọn vai trò mới')}">
+              ${roleOptions}
+            </select>
             <button type="button" class="icon-btn danger" ${disabledAttr}
-              onclick="deleteUserAccount(${u.id}, '${escapeHtml(u.email)}')"
+              data-user-action="delete-user"
+              data-user-id="${u.id}"
+              data-user-email="${escapeHtml(u.email)}"
               title="Xóa tài khoản">
               <i class="fa-solid fa-trash"></i>
             </button>
@@ -333,4 +352,31 @@ export function setupUserEvents() {
   document.getElementById('btn-refresh-audit-logs')?.addEventListener('click', () => loadAuditLogs());
   document.getElementById('audit-date-from')?.addEventListener('change', () => loadAuditLogs(1));
   document.getElementById('audit-date-to')?.addEventListener('change', () => loadAuditLogs(1));
+
+  const usersBody = document.getElementById('table-users-body');
+  if (usersBody && usersBody.dataset.delegatedBound !== '1') {
+    usersBody.dataset.delegatedBound = '1';
+    usersBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-user-action]');
+      if (!btn || btn.disabled) return;
+      const userId = Number(btn.dataset.userId);
+      const email = btn.dataset.userEmail || '';
+      if (btn.dataset.userAction === 'toggle-role') {
+        toggleUserRole(userId, btn.dataset.nextRole || 'Employee', email);
+      } else if (btn.dataset.userAction === 'delete-user') {
+        deleteUserAccount(userId, email);
+      }
+    });
+    usersBody.addEventListener('change', (e) => {
+      const sel = e.target.closest('select[data-user-role-select]');
+      if (!sel || sel.disabled) return;
+      const userId = Number(sel.dataset.userId);
+      const prevRole = sel.dataset.currentRole || 'Employee';
+      const nextRole = sel.value;
+      const email = sel.dataset.userEmail || '';
+      if (nextRole && nextRole !== prevRole) {
+        toggleUserRole(userId, nextRole, email).finally(() => loadUsers(true));
+      }
+    });
+  }
 }

@@ -48,11 +48,20 @@ class _ServerConnectionDialogState extends State<ServerConnectionDialog> {
       });
       return;
     }
-    if (kReleaseMode && trimmed.startsWith('http://')) {
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
       setState(() {
         _isTesting = false;
         _testSuccess = false;
-        _testResult = 'Bản phát hành không cho phép kết nối HTTP không mã hóa. Vui lòng dùng HTTPS.';
+        _testResult = 'Vui lòng nhập địa chỉ máy chủ hợp lệ (VD: https://api.example.com)!';
+      });
+      return;
+    }
+    if (kReleaseMode && parsed.scheme.toLowerCase() != 'https') {
+      setState(() {
+        _isTesting = false;
+        _testSuccess = false;
+        _testResult = 'Bản phát hành chỉ cho phép kết nối HTTPS an toàn.';
       });
       return;
     }
@@ -117,7 +126,16 @@ class _ServerConnectionDialogState extends State<ServerConnectionDialog> {
 
   Future<void> _saveAndApply(String hostUrl) async {
     final trimmed = hostUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    if (kReleaseMode && trimmed.startsWith('http://')) {
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Địa chỉ máy chủ không hợp lệ.'),
+        ),
+      );
+      return;
+    }
+    if (kReleaseMode && parsed.scheme.toLowerCase() != 'https') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Bản phát hành yêu cầu kết nối HTTPS an toàn.'),

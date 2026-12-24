@@ -1,4 +1,5 @@
 using System.Text;
+using System.Threading.Channels;
 
 namespace KhoBackend.Helpers
 {
@@ -18,9 +19,10 @@ namespace KhoBackend.Helpers
         private readonly string _directory;
         private readonly int _retentionDays;
         private readonly LogLevel _minLevel;
-        private readonly object _writeLock = new();
+        private readonly Channel<(DateTime TimestampUtc, string Line)> _queue;
+        private readonly Task _writerTask;
         private DateTime _lastCleanupDateUtc = DateTime.MinValue;
-        private bool _disposed;
+        private volatile bool _disposed;
 
         public RollingFileLoggerProvider(
             string directory,
@@ -35,6 +37,14 @@ namespace KhoBackend.Helpers
 
             Directory.CreateDirectory(_directory);
             CleanupExpiredFiles(DateTime.UtcNow.Date);
+
+            _queue = Channel.CreateBounded<(DateTime, string)>(new BoundedChannelOptions(4096)
+            {
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.DropOldest
+            });
+            _writerTask = Task.Run(DrainQueueAsync);
         }
 
         public ILogger CreateLogger(string categoryName)
@@ -48,7 +58,9 @@ namespace KhoBackend.Helpers
             if (_disposed) return;
 
             var nowUtc = DateTime.UtcNow;
-            var corrId = CorrelationContext.CorrelationId ?? "-";
+            var corrId = SanitizeSingleLine(CorrelationContext.CorrelationId ?? "-");
+            var safeCategory = SanitizeSingleLine(categoryName);
+            var safeMessage = SanitizeSingleLine(message);
             var levelTag = logLevel switch
             {
                 LogLevel.Trace => "TRC",
@@ -64,47 +76,98 @@ namespace KhoBackend.Helpers
             sb.Append(nowUtc.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'"))
               .Append(" [").Append(levelTag).Append(']')
               .Append(" [Corr:").Append(corrId).Append(']')
-              .Append(" [").Append(categoryName);
+              .Append(" [").Append(safeCategory);
             if (eventId.Id != 0)
             {
                 sb.Append(':').Append(eventId.Id);
             }
-            sb.Append("] ").Append(message);
+            sb.Append("] ").Append(safeMessage);
 
             if (exception != null)
             {
-                sb.AppendLine().Append(exception);
+                sb.Append(" | EX: ").Append(SanitizeSingleLine(exception.ToString()));
             }
 
-            var line = sb.ToString();
-            var filePath = Path.Combine(_directory, $"khoxr-{nowUtc:yyyyMMdd}.log");
+            _queue.Writer.TryWrite((nowUtc, sb.ToString()));
+        }
 
-            lock (_writeLock)
+        private async Task DrainQueueAsync()
+        {
+            string? currentPath = null;
+            StreamWriter? currentWriter = null;
+            try
             {
-                if (_disposed) return;
-                try
+                while (await _queue.Reader.WaitToReadAsync())
                 {
-                    if (!Directory.Exists(_directory))
+                    while (_queue.Reader.TryRead(out var entry))
                     {
-                        Directory.CreateDirectory(_directory);
+                        try
+                        {
+                            if (!Directory.Exists(_directory))
+                            {
+                                Directory.CreateDirectory(_directory);
+                            }
+
+                            var targetPath = Path.Combine(_directory, $"khoxr-{entry.TimestampUtc:yyyyMMdd}.log");
+                            if (!string.Equals(currentPath, targetPath, StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (currentWriter != null)
+                                {
+                                    await currentWriter.DisposeAsync();
+                                }
+                                var fs = new FileStream(targetPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                                currentWriter = new StreamWriter(fs, Encoding.UTF8) { AutoFlush = false };
+                                currentPath = targetPath;
+                            }
+
+                            await currentWriter!.WriteLineAsync(entry.Line);
+
+                            if (_lastCleanupDateUtc != entry.TimestampUtc.Date)
+                            {
+                                CleanupExpiredFiles(entry.TimestampUtc.Date);
+                                _lastCleanupDateUtc = entry.TimestampUtc.Date;
+                            }
+                        }
+                        catch
+                        {
+                            // Avoid crashing background writer on secondary file-logging errors
+                        }
                     }
 
-                    using var fs = new FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-                    using var sw = new StreamWriter(fs, Encoding.UTF8);
-                    sw.WriteLine(line);
-
-                    if (_lastCleanupDateUtc != nowUtc.Date)
+                    if (currentWriter != null)
                     {
-                        CleanupExpiredFiles(nowUtc.Date);
-                        _lastCleanupDateUtc = nowUtc.Date;
+                        try
+                        {
+                            await currentWriter.FlushAsync();
+                        }
+                        catch
+                        {
+                            // Ignore transient flush contention
+                        }
                     }
                 }
-                catch
+            }
+            finally
+            {
+                if (currentWriter != null)
                 {
-                    // Avoid crashing request pipeline on secondary file-logging errors
+                    try
+                    {
+                        await currentWriter.FlushAsync();
+                        await currentWriter.DisposeAsync();
+                    }
+                    catch
+                    {
+                        // Ignore dispose error
+                    }
                 }
             }
         }
+
+        private static string SanitizeSingleLine(string value)
+            => string.IsNullOrEmpty(value)
+                ? string.Empty
+                : value.Replace('\r', ' ').Replace('\n', ' ');
 
         private void CleanupExpiredFiles(DateTime todayUtc)
         {
@@ -128,9 +191,16 @@ namespace KhoBackend.Helpers
 
         public void Dispose()
         {
-            lock (_writeLock)
+            if (_disposed) return;
+            _disposed = true;
+            _queue.Writer.TryComplete();
+            try
             {
-                _disposed = true;
+                _writerTask.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch
+            {
+                // Best-effort drain on shutdown
             }
         }
 

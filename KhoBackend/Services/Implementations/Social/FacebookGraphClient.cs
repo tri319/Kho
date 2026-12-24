@@ -54,13 +54,14 @@ namespace KhoBackend.Services.Implementations.Social
             }
 
             var endpoint =
-                $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(cleanPageId)}" +
-                $"?fields=id,name&access_token={Uri.EscapeDataString(cleanToken)}";
+                $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(cleanPageId)}?fields=id,name";
 
             try
             {
                 var client = _httpClientFactory.CreateClient("FacebookGraph");
-                using var response = await client.GetAsync(endpoint, cancellationToken);
+                using var req = new HttpRequestMessage(HttpMethod.Get, endpoint);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cleanToken);
+                using var response = await client.SendAsync(req, cancellationToken);
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
                 if (!response.IsSuccessStatusCode)
@@ -82,10 +83,11 @@ namespace KhoBackend.Services.Implementations.Social
                 // For a Page Access Token, /me returns id == PageId; for a User Access Token, /me returns the User ID.
                 string? exchangedPageToken = null;
                 var meEndpoint =
-                    $"https://graph.facebook.com/{version}/me" +
-                    $"?fields=id,name&access_token={Uri.EscapeDataString(cleanToken)}";
+                    $"https://graph.facebook.com/{version}/me?fields=id,name";
 
-                using var meResp = await client.GetAsync(meEndpoint, cancellationToken);
+                using var meReq = new HttpRequestMessage(HttpMethod.Get, meEndpoint);
+                meReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cleanToken);
+                using var meResp = await client.SendAsync(meReq, cancellationToken);
                 if (meResp.IsSuccessStatusCode)
                 {
                     var meBody = await meResp.Content.ReadAsStringAsync(cancellationToken);
@@ -611,12 +613,13 @@ namespace KhoBackend.Services.Implementations.Social
             CancellationToken cancellationToken)
         {
             var directUrl =
-                $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(targetPageId)}" +
-                $"?fields=id,name,access_token&access_token={Uri.EscapeDataString(userAccessToken)}";
+                $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(targetPageId)}?fields=id,name,access_token";
 
             try
             {
-                using var directResp = await client.GetAsync(directUrl, cancellationToken);
+                using var directReq = new HttpRequestMessage(HttpMethod.Get, directUrl);
+                directReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", userAccessToken);
+                using var directResp = await client.SendAsync(directReq, cancellationToken);
                 if (directResp.IsSuccessStatusCode)
                 {
                     var directBody = await directResp.Content.ReadAsStringAsync(cancellationToken);
@@ -634,10 +637,11 @@ namespace KhoBackend.Services.Implementations.Social
                 }
 
                 var accountsUrl =
-                    $"https://graph.facebook.com/{version}/me/accounts" +
-                    $"?fields=id,name,access_token,tasks&limit=100&access_token={Uri.EscapeDataString(userAccessToken)}";
+                    $"https://graph.facebook.com/{version}/me/accounts?fields=id,name,access_token,tasks&limit=100";
 
-                using var accResp = await client.GetAsync(accountsUrl, cancellationToken);
+                using var accReq = new HttpRequestMessage(HttpMethod.Get, accountsUrl);
+                accReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", userAccessToken);
+                using var accResp = await client.SendAsync(accReq, cancellationToken);
                 if (accResp.IsSuccessStatusCode)
                 {
                     var accBody = await accResp.Content.ReadAsStringAsync(cancellationToken);

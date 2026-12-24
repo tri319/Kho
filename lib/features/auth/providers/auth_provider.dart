@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,17 @@ import '../../../core/providers/repository_providers.dart';
 import '../../../core/services/biometric_service.dart';
 import '../../../core/services/secure_token_storage.dart';
 import '../../../data/repositories/auth_repository.dart';
+import '../../chat/providers/chat_provider.dart';
+import '../../customers/providers/customer_provider.dart';
+import '../../dashboard/providers/dashboard_provider.dart';
+import '../../inventory/providers/inventory_provider.dart';
+import '../../orders/providers/order_provider.dart';
+import '../../products/providers/category_provider.dart';
+import '../../products/providers/product_provider.dart';
+import '../../reports/providers/report_provider.dart';
+import '../../social/providers/facebook_provider.dart';
+import '../../suppliers/providers/supplier_provider.dart';
+import 'user_management_provider.dart';
 
 class AuthState {
   final bool isAuthenticated;
@@ -89,6 +101,27 @@ class AuthNotifier extends Notifier<AuthState> {
 
   void clearError() {
     state = state.copyWith(clearError: true);
+  }
+
+  void _invalidateUserDataProviders() {
+    ref.invalidate(dashboardSummaryProvider);
+    ref.invalidate(productListProvider);
+    ref.invalidate(pagedProductListProvider);
+    ref.invalidate(categoryListProvider);
+    ref.invalidate(inventoryListProvider);
+    ref.invalidate(voucherListProvider);
+    ref.invalidate(pagedVoucherListProvider);
+    ref.invalidate(orderListProvider);
+    ref.invalidate(pagedOrderListProvider);
+    ref.invalidate(customerListProvider);
+    ref.invalidate(pagedCustomerListProvider);
+    ref.invalidate(supplierListProvider);
+    ref.invalidate(pagedSupplierListProvider);
+    ref.invalidate(reportProvider);
+    ref.invalidate(emailReportProvider);
+    ref.invalidate(facebookConfigProvider);
+    ref.invalidate(chatProvider);
+    ref.invalidate(userManagementProvider);
   }
 
   Future<void> _saveBiometricSnapshot(
@@ -204,6 +237,11 @@ class AuthNotifier extends Notifier<AuthState> {
         await _saveBiometricSnapshot(prefs, token, user);
       }
 
+      final previousUserId = state.user?['id'];
+      if (previousUserId != null && previousUserId != user['id']) {
+        _invalidateUserDataProviders();
+      }
+
       state = state.copyWith(
         isAuthenticated: true,
         token: token,
@@ -301,6 +339,11 @@ class AuthNotifier extends Notifier<AuthState> {
         await _saveBiometricSnapshot(prefs, token, user);
       }
 
+      final previousUserId = state.user?['id'];
+      if (previousUserId != null && previousUserId != user['id']) {
+        _invalidateUserDataProviders();
+      }
+
       state = state.copyWith(
         isAuthenticated: true,
         token: token,
@@ -313,11 +356,36 @@ class AuthNotifier extends Notifier<AuthState> {
         hasSavedBiometricAccount: bioEnabled,
         savedBiometricUser: user,
       );
+    } on PlatformException catch (e) {
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+      final details = '${e.code} ${e.message ?? ''}'.toLowerCase();
+      if (details.contains('sign_in_canceled')) {
+        state = state.copyWith(isLoading: false, clearError: true);
+        return;
+      }
+      final String friendlyMsg;
+      if (details.contains('apiexception: 10') || details.contains('developer_error')) {
+        friendlyMsg =
+            'Lỗi cấu hình Google Sign-In (ApiException: 10). Kiểm tra OAuth 2.0 Android Client trên Google Cloud Console: package "vn.tri319.kho" và mã SHA-1 của keystore đang build phải khớp cùng project với Web Client ID.';
+      } else if (details.contains('apiexception: 7') || details.contains('network_error')) {
+        friendlyMsg = 'Lỗi kết nối mạng khi đăng nhập Google. Vui lòng thử lại.';
+      } else {
+        final msg = e.message?.trim() ?? '';
+        friendlyMsg = msg.isNotEmpty
+            ? 'Đăng nhập Google thất bại (${e.code}): $msg'
+            : 'Đăng nhập Google thất bại (${e.code}).';
+      }
+      state = state.copyWith(isLoading: false, error: friendlyMsg);
     } catch (e) {
-      await _googleSignIn.signOut();
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+      final raw = e.toString();
       state = state.copyWith(
         isLoading: false,
-        error: e.toString().replaceFirst('Exception: ', ''),
+        error: raw.startsWith('Exception: ') ? raw.substring('Exception: '.length) : raw,
       );
     }
   }
@@ -338,18 +406,41 @@ class AuthNotifier extends Notifier<AuthState> {
     final savedUserStr = prefs.getString(_biometricSavedUserKey);
 
     if (savedToken != null && savedUserStr != null) {
-      final userMap = jsonDecode(savedUserStr) as Map<String, dynamic>;
-      await SecureTokenStorage.saveToken(savedToken);
-      await prefs.setString(_userKey, savedUserStr);
-      state = state.copyWith(
-        isAuthenticated: true,
-        token: savedToken,
-        user: userMap,
-        isBiometricLocked: false,
-        clearError: true,
-      );
-      _verifyTokenAsync(savedToken);
-      return const BiometricAuthResult(success: true);
+      try {
+        final verifiedUser = await ref.read(authRepositoryProvider).getCurrentUser(savedToken);
+        if (verifiedUser == null) {
+          await SecureTokenStorage.deleteBiometricToken();
+          return const BiometricAuthResult(
+            success: false,
+            errorMessage: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại bằng mật khẩu.',
+          );
+        }
+
+        await SecureTokenStorage.saveToken(savedToken);
+        await prefs.setString(_userKey, jsonEncode(verifiedUser));
+        await _saveBiometricSnapshot(prefs, savedToken, verifiedUser);
+
+        state = state.copyWith(
+          isAuthenticated: true,
+          token: savedToken,
+          user: verifiedUser,
+          savedBiometricUser: verifiedUser,
+          isBiometricLocked: false,
+          clearError: true,
+        );
+        return const BiometricAuthResult(success: true);
+      } on UnauthorizedException {
+        await SecureTokenStorage.deleteBiometricToken();
+        return const BiometricAuthResult(
+          success: false,
+          errorMessage: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại bằng mật khẩu.',
+        );
+      } catch (_) {
+        return const BiometricAuthResult(
+          success: false,
+          errorMessage: 'Cần kết nối mạng để xác thực lại phiên trước khi mở khóa. Vui lòng thử lại.',
+        );
+      }
     }
 
     return const BiometricAuthResult(
@@ -470,17 +561,20 @@ class AuthNotifier extends Notifier<AuthState> {
 
     final prefs = await SharedPreferences.getInstance();
     await SecureTokenStorage.clearTokens();
+    // Luôn xóa access token sinh trắc học khi đăng xuất để không giữ token sống chưa thu hồi trên thiết bị
+    await SecureTokenStorage.deleteBiometricToken();
     await prefs.remove(_userKey);
 
     if (forgetBiometric) {
       await prefs.setBool(_biometricEnabledKey, false);
-      await SecureTokenStorage.deleteBiometricToken();
       await prefs.remove(_biometricSavedUserKey);
     }
 
+    // Xóa toàn bộ cache Riverpod của phiên cũ để tránh rò rỉ dữ liệu giữa các tài khoản trên cùng thiết bị
+    _invalidateUserDataProviders();
+
     final bioSupported = await BiometricService.isAvailable();
     final bioEnabled = prefs.getBool(_biometricEnabledKey) ?? false;
-    final savedToken = await SecureTokenStorage.getBiometricToken();
     final savedUserStr = prefs.getString(_biometricSavedUserKey);
     Map<String, dynamic>? savedUser;
     if (savedUserStr != null) {
@@ -494,8 +588,7 @@ class AuthNotifier extends Notifier<AuthState> {
       isBiometricLocked: false,
       isBiometricSupported: bioSupported,
       isBiometricEnabled: bioEnabled,
-      hasSavedBiometricAccount:
-          !forgetBiometric && bioEnabled && bioSupported && savedToken != null && savedUser != null,
+      hasSavedBiometricAccount: false,
       savedBiometricUser: forgetBiometric ? null : savedUser,
     );
   }

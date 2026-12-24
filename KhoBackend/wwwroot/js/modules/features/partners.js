@@ -2,7 +2,7 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, debounce } from '../core/utils.js';
 import { showToast, openModal, closeModal, renderPaginationBar } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261225_v35';
 
 let currentFilteredCustomers = [];
 let currentFilteredSuppliers = [];

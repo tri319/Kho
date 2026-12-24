@@ -117,7 +117,7 @@ class OverviewReportModel {
 
   factory OverviewReportModel.fromMap(Map<String, dynamic> map) {
     final rev = (map['totalRevenue'] as num?)?.toDouble() ?? 0.0;
-    final cogs = (map['totalCostOfGoodsSold'] as num?)?.toDouble() ?? (rev * 0.78);
+    final cogs = (map['totalCostOfGoodsSold'] as num?)?.toDouble() ?? 0.0;
     final profit = (map['grossProfit'] as num?)?.toDouble() ?? (rev - cogs);
     final margin = (map['profitMargin'] as num?)?.toDouble() ?? (rev > 0 ? (profit / rev) * 100 : 0.0);
     final invVal = (map['totalInventoryValue'] as num?)?.toDouble() ?? 0.0;
@@ -127,14 +127,14 @@ class OverviewReportModel {
       totalCostOfGoodsSold: cogs,
       grossProfit: profit,
       profitMargin: margin,
-      totalOrders: map['totalOrders'] as int? ?? 0,
-      completedOrders: map['completedOrders'] as int? ?? 0,
-      pendingOrders: map['pendingOrders'] as int? ?? 0,
-      totalProducts: map['totalProducts'] as int? ?? 0,
-      totalCustomers: map['totalCustomers'] as int? ?? 0,
-      totalStockQuantity: map['totalStockQuantity'] as int? ?? 0,
+      totalOrders: (map['totalOrders'] as num?)?.toInt() ?? 0,
+      completedOrders: (map['completedOrders'] as num?)?.toInt() ?? 0,
+      pendingOrders: (map['pendingOrders'] as num?)?.toInt() ?? 0,
+      totalProducts: (map['totalProducts'] as num?)?.toInt() ?? 0,
+      totalCustomers: (map['totalCustomers'] as num?)?.toInt() ?? 0,
+      totalStockQuantity: (map['totalStockQuantity'] as num?)?.toInt() ?? 0,
       totalInventoryValue: invVal,
-      totalInventoryCostValue: (map['totalInventoryCostValue'] as num?)?.toDouble() ?? (invVal * 0.78),
+      totalInventoryCostValue: (map['totalInventoryCostValue'] as num?)?.toDouble() ?? 0.0,
       totalCustomerDebt: (map['totalCustomerDebt'] as num?)?.toDouble() ?? 0.0,
       debtOrdersCount: map['debtOrdersCount'] as int? ?? 0,
       lowStockProducts: (map['lowStockProducts'] as List<dynamic>?)

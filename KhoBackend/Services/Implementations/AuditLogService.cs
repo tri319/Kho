@@ -1,5 +1,6 @@
 using KhoBackend.Data;
 using KhoBackend.DTOs.Common;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -47,12 +48,12 @@ namespace KhoBackend.Services.Implementations
             var query = _context.AuditLogs.AsNoTracking().AsQueryable();
             if (fromDate.HasValue)
             {
-                var fromUtc = fromDate.Value.Date;
+                var fromUtc = VnTimeHelper.ToUtcStartOfDay(fromDate.Value);
                 query = query.Where(l => l.CreatedAt >= fromUtc);
             }
             if (toDate.HasValue)
             {
-                var toUtc = toDate.Value.Date.AddDays(1);
+                var toUtc = VnTimeHelper.ToUtcExclusiveEndOfDay(toDate.Value);
                 query = query.Where(l => l.CreatedAt < toUtc);
             }
             return await query
@@ -82,13 +83,13 @@ namespace KhoBackend.Services.Implementations
 
             if (query.FromDate.HasValue)
             {
-                var fromUtc = query.FromDate.Value.Date;
+                var fromUtc = VnTimeHelper.ToUtcStartOfDay(query.FromDate.Value);
                 baseQuery = baseQuery.Where(l => l.CreatedAt >= fromUtc);
             }
 
             if (query.ToDate.HasValue)
             {
-                var toUtc = query.ToDate.Value.Date.AddDays(1);
+                var toUtc = VnTimeHelper.ToUtcExclusiveEndOfDay(query.ToDate.Value);
                 baseQuery = baseQuery.Where(l => l.CreatedAt < toUtc);
             }
 

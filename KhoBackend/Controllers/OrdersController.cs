@@ -39,6 +39,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin,Manager,SalesStaff")]
         [IdempotentEndpoint]
         public async Task<IActionResult> PostOrder(CreateOrderDto request)
         {
@@ -47,6 +48,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPut("{id}/Payment")]
+        [Authorize(Roles = "Admin,Manager,SalesStaff")]
         public async Task<IActionResult> UpdateOrderPayment(int id, [FromBody] UpdateOrderPaymentDto request)
         {
             var result = await _orderService.UpdateOrderPaymentAsync(id, request, GetActorEmail(), GetActorName(), GetActorRole());
@@ -60,6 +62,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost("{id}/payments")]
+        [Authorize(Roles = "Admin,Manager,SalesStaff")]
         [IdempotentEndpoint]
         public async Task<IActionResult> AddOrderPayment(int id, [FromBody] CreateOrderPaymentDto request)
         {
@@ -81,6 +84,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost("{id}/returns")]
+        [Authorize(Roles = "Admin,Manager,SalesStaff")]
         [IdempotentEndpoint]
         public async Task<IActionResult> CreateOrderReturn(int id, [FromBody] CreateOrderReturnDto request)
         {

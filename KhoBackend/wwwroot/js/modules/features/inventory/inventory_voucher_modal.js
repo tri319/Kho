@@ -2,8 +2,8 @@ import { state } from '../../core/state.js';
 import { api, createIdempotencyKey } from '../../core/api.js';
 import { formatCurrency, escapeHtml } from '../../core/utils.js';
 import { showToast, openModal, closeModal } from '../../core/ui.js';
-import { loadProducts } from '../products.js?v=20261203_v27';
-import { loadDashboard } from '../dashboard.js?v=20261203_v27';
+import { loadProducts } from '../products.js?v=20261225_v33';
+import { loadDashboard } from '../dashboard.js?v=20261225_v33';
 import { normalizeAndValidateVoucherPayload } from './inventory_helpers.js';
 import { loadTransactions, viewVoucherDetail } from './inventory_list.js';
 
@@ -12,16 +12,28 @@ let voucherDropdownSuppliers = [];
 let voucherDropdownCustomers = [];
 let voucherDropdownProducts = [];
 
+async function fetchAllPagedOptions(baseEndpoint, maxPages = 10) {
+  const collected = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const sep = baseEndpoint.includes('?') ? '&' : '?';
+    const res = await api(`${baseEndpoint}${sep}page=${page}&pageSize=100`);
+    const items = Array.isArray(res?.items) ? res.items : [];
+    collected.push(...items);
+    if (!res?.hasNextPage || items.length === 0) break;
+  }
+  return collected;
+}
+
 async function ensureInventoryModalOptions() {
   try {
-    const [supRes, custRes, prodRes] = await Promise.all([
-      api('/api/Suppliers/paged?page=1&pageSize=100'),
-      api('/api/Customers/paged?page=1&pageSize=100'),
-      api('/api/Products/paged?page=1&pageSize=100')
+    const [suppliers, customers, products] = await Promise.all([
+      fetchAllPagedOptions('/api/Suppliers/paged'),
+      fetchAllPagedOptions('/api/Customers/paged'),
+      fetchAllPagedOptions('/api/Products/paged')
     ]);
-    voucherDropdownSuppliers = Array.isArray(supRes?.items) ? supRes.items : (state.suppliers || []);
-    voucherDropdownCustomers = Array.isArray(custRes?.items) ? custRes.items : (state.customers || []);
-    voucherDropdownProducts = Array.isArray(prodRes?.items) ? prodRes.items : (state.products || []);
+    voucherDropdownSuppliers = suppliers.length ? suppliers : (state.suppliers || []);
+    voucherDropdownCustomers = customers.length ? customers : (state.customers || []);
+    voucherDropdownProducts = products.length ? products : (state.products || []);
   } catch {
     voucherDropdownSuppliers = state.suppliers || [];
     voucherDropdownCustomers = state.customers || [];
@@ -33,7 +45,7 @@ export async function openCreateTransactionModal() {
   document.getElementById('form-transaction').reset();
   document.getElementById('tx-warehouse').value = 'Kho chính';
   document.getElementById('tx-keeper').value = state.user?.name || 'Nguyễn Văn Kho';
-  document.getElementById('tx-manager').value = 'Trần Ngọc Trí';
+  document.getElementById('tx-manager').value = '';
 
   await ensureInventoryModalOptions();
 

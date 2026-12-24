@@ -124,7 +124,13 @@ class GlassNavDrawer extends ConsumerWidget {
                               ),
                               const Spacer(),
                               GlassStatusPill(
-                                label: isAdmin ? 'Admin' : 'Nhân viên',
+                                label: switch ((user?['role'] ?? 'Employee').toString().toLowerCase()) {
+                                  'admin' => 'Admin',
+                                  'manager' => 'Quản lý',
+                                  'warehousestaff' => 'Thủ kho',
+                                  'salesstaff' => 'Bán hàng',
+                                  _ => 'Nhân viên',
+                                },
                                 tone: isAdmin
                                     ? GlassPillTone.gold
                                     : GlassPillTone.frosted,

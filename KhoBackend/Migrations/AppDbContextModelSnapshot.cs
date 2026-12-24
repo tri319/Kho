@@ -17,7 +17,7 @@ namespace KhoBackend.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.10")
+                .HasAnnotation("ProductVersion", "8.0.34")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -530,9 +530,9 @@ namespace KhoBackend.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "IdempotencyKey", "RequestPath")
+                    b.HasIndex("UserId", "RequestMethod", "IdempotencyKey", "RequestPath")
                         .IsUnique()
-                        .HasDatabaseName("IX_IdempotencyRecords_UserId_Key_Path");
+                        .HasDatabaseName("IX_IdempotencyRecords_UserId_Method_Key_Path");
 
                     b.ToTable("IdempotencyRecords");
                 });
@@ -621,6 +621,9 @@ namespace KhoBackend.Migrations
 
                     b.HasIndex("TransactionDate", "Type")
                         .HasDatabaseName("IX_InventoryTransactions_TransactionDate_Type");
+
+                    b.HasIndex("ReferenceId", "Type", "ReferenceType")
+                        .HasDatabaseName("IX_InventoryTransactions_ReferenceId_Type_ReferenceType");
 
                     b.ToTable("InventoryTransactions", t =>
                         {
@@ -804,6 +807,76 @@ namespace KhoBackend.Migrations
                     b.ToTable("MessengerMessageLogs");
                 });
 
+            modelBuilder.Entity("KhoBackend.Models.MessengerWebhookEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EchoAppId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("FacebookMid")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("IsEcho")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTime?>("LockedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MaxAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
+
+                    b.Property<string>("MessageText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SenderPsid")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Pending");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderPsid", "Status")
+                        .HasDatabaseName("IX_MessengerWebhookEvents_SenderPsid_Status");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc", "Id")
+                        .HasDatabaseName("IX_MessengerWebhookEvents_Status_NextAttempt_Id");
+
+                    b.ToTable("MessengerWebhookEvents");
+                });
+
             modelBuilder.Entity("KhoBackend.Models.Order", b =>
                 {
                     b.Property<int>("Id")
@@ -862,6 +935,10 @@ namespace KhoBackend.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("HoldExpiresAt")
+                        .HasDatabaseName("IX_Orders_PendingUnpaid_HoldExpiresAt")
+                        .HasFilter("[Status] = N'PENDING' AND [PaidAmount] = 0 AND [HoldExpiresAt] IS NOT NULL");
 
                     b.HasIndex("OrderDate", "Status")
                         .HasDatabaseName("IX_Orders_OrderDate_Status");
@@ -1109,6 +1186,7 @@ namespace KhoBackend.Migrations
                         .HasDatabaseName("IX_Products_Name");
 
                     b.HasIndex("Sku")
+                        .IsUnique()
                         .HasDatabaseName("IX_Products_Sku");
 
                     b.HasIndex("CategoryId", "StockQuantity")
@@ -1275,7 +1353,8 @@ namespace KhoBackend.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
 
                     b.Property<int>("FailedLoginCount")
                         .ValueGeneratedOnAdd()
@@ -1308,6 +1387,10 @@ namespace KhoBackend.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Users_Email");
 
                     b.ToTable("Users");
                 });
@@ -1396,7 +1479,7 @@ namespace KhoBackend.Migrations
                     b.HasOne("KhoBackend.Models.Order", "Order")
                         .WithMany("Payments")
                         .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Order");
@@ -1407,7 +1490,7 @@ namespace KhoBackend.Migrations
                     b.HasOne("KhoBackend.Models.Order", "Order")
                         .WithMany("Returns")
                         .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Order");

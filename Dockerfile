@@ -12,7 +12,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
 WORKDIR /app
 
 # Create persistent directories for uploads, rolling logs, and DataProtection key ring
-RUN mkdir -p /app/wwwroot/uploads /app/logs /app/keys
+RUN mkdir -p /app/wwwroot/uploads /app/logs /app/keys \
+    && chown -R app:app /app/wwwroot/uploads /app/logs /app/keys \
+    && chmod 700 /app/keys
 
 COPY --from=build /app/publish .
 # Explicitly ensure wwwroot and SeedData JSON files exist in runtime image
@@ -23,6 +25,8 @@ ENV ASPNETCORE_URLS=http://0.0.0.0:5187 \
     DOTNET_RUNNING_IN_CONTAINER=true \
     DataProtection__KeysDirectory=/app/keys \
     Logging__RollingFile__Directory=/app/logs
+
+USER app
 
 EXPOSE 5187
 

@@ -45,6 +45,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost("GoogleLogin")]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequestDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();
@@ -58,6 +59,7 @@ namespace KhoBackend.Controllers
 
         [HttpPost("refresh")]
         [AllowAnonymous]
+        [EnableRateLimiting("refresh_quota")]
         public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestDto? request = null)
         {
             var rawRefresh = !string.IsNullOrWhiteSpace(request?.RefreshToken)
@@ -157,7 +159,12 @@ namespace KhoBackend.Controllers
             {
                 return Unauthorized(new ApiMessageDto { Message = "Không xác định được tài khoản." });
             }
-            return FromServiceResult(await _authService.UpdateProfileAsync(userId.Value, request));
+            var result = await _authService.UpdateProfileAsync(userId.Value, request);
+            if (result.Success && result.Data != null)
+            {
+                AppendSessionCookies(result.Data);
+            }
+            return FromServiceResult(result);
         }
 
         [HttpPut("Password")]

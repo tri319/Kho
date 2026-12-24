@@ -117,6 +117,7 @@ namespace KhoBackend.Services.Implementations.Copilot.Modules
             DateTime todayUtc,
             DateTime? fromUtc,
             DateTime? toUtc,
+            bool isPrivilegedFinancial,
             CultureInfo vi)
         {
             var since30Utc = nowUtc.AddDays(-30);
@@ -159,7 +160,9 @@ namespace KhoBackend.Services.Implementations.Copilot.Modules
             int urgentRestock = supplyList.Count(x => x.StockQuantity <= x.MinStockLevel || x.daysSupply <= 14m);
             int expiringCount = allProducts.Count(p => p.ExpiryDate.HasValue && p.ExpiryDate.Value.Date <= todayUtc.AddDays(30));
 
-            var summary = $"{vouchers.Count} phiếu kho | Nhập: {CopilotFallbackAnalyzer.FormatVnd(totalIn, vi)} | Xuất: {CopilotFallbackAnalyzer.FormatVnd(totalOut, vi)} | Điều chỉnh: {adjustCount} | Cần nhập gấp: {urgentRestock} SP | Cận hạn: {expiringCount} SP";
+            var summary = isPrivilegedFinancial
+                ? $"{vouchers.Count} phiếu kho | Nhập: {CopilotFallbackAnalyzer.FormatVnd(totalIn, vi)} | Xuất: {CopilotFallbackAnalyzer.FormatVnd(totalOut, vi)} | Điều chỉnh: {adjustCount} | Cần nhập gấp: {urgentRestock} SP | Cận hạn: {expiringCount} SP"
+                : $"{vouchers.Count} phiếu kho | Điều chỉnh: {adjustCount} | Cần nhập gấp: {urgentRestock} SP | Cận hạn: {expiringCount} SP";
             var sb = new StringBuilder();
             var bullets = new List<string>();
             sb.AppendLine("Top mặt hàng theo tốc độ tiêu thụ 30 ngày & Days of Supply:");
@@ -172,7 +175,8 @@ namespace KhoBackend.Services.Implementations.Copilot.Modules
             sb.AppendLine("Phiếu kho trong kỳ:");
             foreach (var v in vouchers.Take(12))
             {
-                var vLine = $"Phiếu {v.VoucherNumber} ({v.Type}) | {v.VoucherDate.AddHours(7):dd/MM} | Đối tác: {v.PartnerName ?? "--"} | SL: {v.TotalQuantity} | {v.TotalAmount.ToString("N0", vi)}đ";
+                var amountPart = isPrivilegedFinancial ? $" | {v.TotalAmount.ToString("N0", vi)}đ" : string.Empty;
+                var vLine = $"Phiếu {v.VoucherNumber} ({v.Type}) | {v.VoucherDate.AddHours(7):dd/MM} | Đối tác: {v.PartnerName ?? "--"} | SL: {v.TotalQuantity}{amountPart}";
                 sb.AppendLine("- " + vLine);
             }
             var actions = new List<CopilotQuickActionDto>

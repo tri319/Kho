@@ -36,7 +36,9 @@ class UserManagementNotifier extends AsyncNotifier<List<UserModel>> {
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = AsyncData(await ref.read(userRepositoryProvider).getUsers());
+    state = await AsyncValue.guard(
+      () => ref.read(userRepositoryProvider).getUsers(),
+    );
   }
 }
 

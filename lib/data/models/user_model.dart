@@ -21,13 +21,13 @@ class UserModel {
 
   factory UserModel.fromMap(Map<String, dynamic> map) {
     return UserModel(
-      id: map['id'] as int,
+      id: (map['id'] as num?)?.toInt() ?? 0,
       email: map['email'] as String? ?? '',
       name: map['name'] as String? ?? '',
       role: map['role'] as String? ?? 'Employee',
       pictureUrl: map['pictureUrl'] as String?,
       isActive: map['isActive'] as bool? ?? true,
-      createdAt: map['createdAt'] != null ? DateTime.tryParse(map['createdAt']) : null,
+      createdAt: map['createdAt'] != null ? DateTime.tryParse(map['createdAt'].toString()) : null,
     );
   }
 

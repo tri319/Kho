@@ -36,6 +36,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin,Manager,SalesStaff")]
         public async Task<IActionResult> PostCustomer(CreateCustomerDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();
@@ -44,6 +45,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = "Admin,Manager,SalesStaff")]
         public async Task<IActionResult> PutCustomer(int id, UpdateCustomerDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();

@@ -29,11 +29,44 @@ void main() async {
   );
 }
 
-class MyApp extends ConsumerWidget {
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> {
+  static const Duration _autoLockGrace = Duration(seconds: 30);
+  late final AppLifecycleListener _lifecycleListener;
+  DateTime? _backgroundedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onPause: () {
+        _backgroundedAt = DateTime.now();
+      },
+      onResume: () {
+        final pausedAt = _backgroundedAt;
+        _backgroundedAt = null;
+        if (pausedAt != null &&
+            DateTime.now().difference(pausedAt) >= _autoLockGrace) {
+          ref.read(authProvider.notifier).lockAppNow();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
 
     return MaterialApp(

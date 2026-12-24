@@ -45,21 +45,21 @@ class ProductModel {
   }
 
   factory ProductModel.fromMap(Map<String, dynamic> map) {
-    final priceVal = (map['price'] as num).toDouble();
+    final priceVal = (map['price'] as num?)?.toDouble() ?? 0.0;
     final rawCost = (map['costPrice'] as num?)?.toDouble() ?? 0.0;
     return ProductModel(
-      id: map['id'] as int?,
-      sku: map['sku'] as String,
-      name: map['name'] as String,
-      categoryId: map['categoryId'] as int,
+      id: (map['id'] as num?)?.toInt(),
+      sku: map['sku'] as String? ?? '',
+      name: map['name'] as String? ?? '',
+      categoryId: (map['categoryId'] as num?)?.toInt() ?? 0,
       price: priceVal,
-      costPrice: rawCost > 0 ? rawCost : (priceVal * 0.78).roundToDouble(),
+      costPrice: rawCost,
       imageUrl: map['imageUrl'] as String?,
-      stockQuantity: map['stockQuantity'] as int,
-      minStockLevel: map['minStockLevel'] as int,
+      stockQuantity: (map['stockQuantity'] as num?)?.toInt() ?? 0,
+      minStockLevel: (map['minStockLevel'] as num?)?.toInt() ?? 0,
       expiryDate: map['expiryDate'] as String?,
       manufacturingDate: map['manufacturingDate'] as String?,
-      createdAt: map['createdAt'] as String,
+      createdAt: map['createdAt'] as String? ?? '',
     );
   }
 
@@ -103,12 +103,19 @@ class ProductModel {
 
   int? get remainingExpiryDays {
     if (expiryDateTime == null) return null;
-    return expiryDateTime!.difference(DateTime.now()).inDays;
+    final exp = expiryDateTime!;
+    final now = DateTime.now();
+    final expDate = DateTime(exp.year, exp.month, exp.day);
+    final today = DateTime(now.year, now.month, now.day);
+    return expDate.difference(today).inDays;
   }
 
   int get daysInStock {
     final start = createdAtDateTime ?? DateTime.now();
-    return DateTime.now().difference(start).inDays;
+    final now = DateTime.now();
+    final startDate = DateTime(start.year, start.month, start.day);
+    final today = DateTime(now.year, now.month, now.day);
+    return today.difference(startDate).inDays;
   }
 
   bool get isExpired => remainingExpiryDays != null && remainingExpiryDays! < 0;

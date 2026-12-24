@@ -1,6 +1,4 @@
-export const API_BASE = window.location.origin.includes('5187')
-  ? window.location.origin
-  : 'http://localhost:5187';
+export const API_BASE = window.location.origin;
 
 export const state = {
   token: '',

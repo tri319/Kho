@@ -233,8 +233,10 @@ class _AiAndAutomationHubSheetState
     final holdMinutes = holdParsed.clamp(5, 10080);
 
     final payload = <String, dynamic>{
-      'isAutoPostEnabled': false,
-      'timeZoneId': 'Asia/Ho_Chi_Minh',
+      'isAutoPostEnabled': cfg?.isAutoPostEnabled ?? false,
+      'timeZoneId': (cfg?.timeZoneId.isNotEmpty ?? false)
+          ? cfg!.timeZoneId
+          : 'Asia/Ho_Chi_Minh',
       'defaultCallToAction': _fbCtaController.text.trim(),
       'isMessengerBotEnabled': _msgBotEnabled,
       'messengerOrderHoldMinutes': holdMinutes,
@@ -1041,9 +1043,11 @@ class _AiAndAutomationHubSheetState
     };
 
     if (canEditSmtp) {
-      payload['smtpHost'] = 'smtp.gmail.com';
-      payload['smtpPort'] = 587;
-      payload['useSsl'] = true;
+      payload['smtpHost'] = (cfg?.smtpHost.isNotEmpty ?? false)
+          ? cfg!.smtpHost
+          : 'smtp.gmail.com';
+      payload['smtpPort'] = (cfg?.smtpPort ?? 0) > 0 ? cfg!.smtpPort : 587;
+      payload['useSsl'] = cfg?.useSsl ?? true;
       payload['senderEmail'] = _senderEmailController.text.trim();
       payload['senderName'] = _senderNameController.text.trim().isEmpty
           ? 'KhoXR Báo Cáo Tự Động'
@@ -1112,7 +1116,7 @@ class _AiAndAutomationHubSheetState
 
     final isAdmin = authState.isAdmin;
     final canAccessAutomationTabs =
-        authState.user == null || authState.canManageEmailReports;
+        authState.user != null && authState.canManageEmailReports;
     final effectiveTab = canAccessAutomationTabs ? _activeTabIndex : 0;
 
     if (chatState.config != null && !_geminiHydrated) {

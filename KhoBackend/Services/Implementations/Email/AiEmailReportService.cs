@@ -86,9 +86,9 @@ namespace KhoBackend.Services.Implementations.Email
             }
 
             var nextHost = request.SmtpHost != null ? request.SmtpHost.Trim() : cfg.SmtpHost;
-            if (string.IsNullOrWhiteSpace(nextHost) || nextHost.Length > 128)
+            if (string.IsNullOrWhiteSpace(nextHost) || nextHost.Length > 128 || !SmtpEmailSenderService.IsSafeExternalSmtpHost(nextHost))
             {
-                return ServiceResult<EmailReportConfigDto>.Fail(400, "Máy chủ SMTP Host không hợp lệ.");
+                return ServiceResult<EmailReportConfigDto>.Fail(400, "Máy chủ SMTP Host không hợp lệ hoặc trỏ tới địa chỉ nội bộ.");
             }
 
             var nextPort = request.SmtpPort ?? cfg.SmtpPort;
@@ -98,6 +98,10 @@ namespace KhoBackend.Services.Implementations.Email
             }
 
             var nextUseSsl = request.UseSsl ?? cfg.UseSsl;
+            if (!nextUseSsl)
+            {
+                return ServiceResult<EmailReportConfigDto>.Fail(400, "Bắt buộc bật mã hóa TLS/SSL cho kết nối SMTP.");
+            }
             var nextSenderName = request.SenderName != null
                 ? (string.IsNullOrWhiteSpace(request.SenderName) ? "KhoXR Báo Cáo Tự Động" : request.SenderName.Trim())
                 : cfg.SenderName;
@@ -217,11 +221,20 @@ namespace KhoBackend.Services.Implementations.Email
             SendEmailReportNowRequestDto? request,
             string actorEmail,
             string actorName,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool isAdmin = true)
         {
             var cfg = await GetOrCreateTrackedConfigAsync(cancellationToken);
 
-            var rawRecipients = !string.IsNullOrWhiteSpace(request?.OverrideRecipientEmails)
+            var hasOverride = !string.IsNullOrWhiteSpace(request?.OverrideRecipientEmails);
+            if (!isAdmin && hasOverride)
+            {
+                return ServiceResult<SendEmailReportNowResponseDto>.Fail(
+                    403,
+                    "Chỉ Quản trị viên (Admin) mới được ghi đè danh sách email nhận ngoài cấu hình đã lưu.");
+            }
+
+            var rawRecipients = hasOverride
                 ? request!.OverrideRecipientEmails!
                 : cfg.RecipientEmails;
 
@@ -549,9 +562,11 @@ namespace KhoBackend.Services.Implementations.Email
                 DateTime.SpecifyKind(localEndDate.AddDays(1), DateTimeKind.Unspecified),
                 tz);
 
-            var periodOrdersAgg = await _context.Orders
+            var periodOrdersQuery = _context.Orders
                 .AsNoTracking()
-                .Where(o => o.OrderDate >= periodStartUtc && o.OrderDate < periodEndUtc)
+                .Where(o => o.OrderDate >= periodStartUtc && o.OrderDate < periodEndUtc);
+
+            var periodOrdersAgg = await periodOrdersQuery
                 .GroupBy(_ => 1)
                 .Select(g => new
                 {
@@ -564,15 +579,24 @@ namespace KhoBackend.Services.Implementations.Email
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
+            var periodReturnedTotal = await (
+                from r in _context.OrderReturns.AsNoTracking()
+                join o in periodOrdersQuery on r.OrderId equals o.Id
+                where o.Status != "CANCELLED"
+                select (decimal?)r.TotalRefundAmount)
+                .SumAsync(cancellationToken) ?? 0m;
+
             var ledgerCollectedInPeriod = await _context.OrderPayments
                 .AsNoTracking()
                 .Where(p => p.CreatedAt >= periodStartUtc && p.CreatedAt < periodEndUtc)
                 .SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m;
 
-            var orderPaidInPeriod = periodOrdersAgg?.OrderPaidAmount ?? 0m;
-            var collectedRevenue = ledgerCollectedInPeriod > orderPaidInPeriod
-                ? ledgerCollectedInPeriod
-                : orderPaidInPeriod;
+            // Include legacy orders with no OrderPayments rows yet, without masking negative refund entries on ledger-backed orders.
+            var legacyUnledgeredPaidInPeriod = await periodOrdersQuery
+                .Where(o => o.Status != "CANCELLED" && !o.Payments.Any())
+                .SumAsync(o => (decimal?)o.PaidAmount, cancellationToken) ?? 0m;
+
+            var collectedRevenue = Math.Max(0m, ledgerCollectedInPeriod + legacyUnledgeredPaidInPeriod);
 
             var debtAgg = await _context.Orders
                 .AsNoTracking()
@@ -584,6 +608,49 @@ namespace KhoBackend.Services.Implementations.Email
                     DebtCount = g.Count()
                 })
                 .FirstOrDefaultAsync(cancellationToken);
+
+            var activeReturnedDebtDelta = await (
+                from r in _context.OrderReturns.AsNoTracking()
+                join o in _context.Orders.AsNoTracking() on r.OrderId equals o.Id
+                where o.Status != "CANCELLED"
+                group r by new { r.OrderId, o.TotalAmount, o.PaidAmount } into g
+                select new
+                {
+                    g.Key.TotalAmount,
+                    g.Key.PaidAmount,
+                    ReturnedAmount = g.Sum(x => x.TotalRefundAmount)
+                })
+                .ToListAsync(cancellationToken);
+
+            var adjustedTotalDebt = debtAgg?.TotalDebt ?? 0m;
+            var adjustedDebtCount = debtAgg?.DebtCount ?? 0;
+            foreach (var row in activeReturnedDebtDelta)
+            {
+                var netTotal = Math.Max(0m, row.TotalAmount - row.ReturnedAmount);
+                var grossDebt = Math.Max(0m, row.TotalAmount - row.PaidAmount);
+                var netDebt = Math.Max(0m, netTotal - row.PaidAmount);
+                adjustedTotalDebt -= Math.Max(0m, grossDebt - netDebt);
+                if ((row.TotalAmount - row.PaidAmount) > 0.01m && (netTotal - row.PaidAmount) <= 0.01m)
+                {
+                    adjustedDebtCount--;
+                }
+            }
+            adjustedTotalDebt = Math.Max(0m, adjustedTotalDebt);
+            adjustedDebtCount = Math.Max(0, adjustedDebtCount);
+
+            if (periodOrdersAgg != null)
+            {
+                periodOrdersAgg = new
+                {
+                    periodOrdersAgg.TotalOrders,
+                    periodOrdersAgg.CompletedOrders,
+                    periodOrdersAgg.PendingOrders,
+                    periodOrdersAgg.CancelledOrders,
+                    OrderRevenue = Math.Max(0m, periodOrdersAgg.OrderRevenue - periodReturnedTotal),
+                    periodOrdersAgg.OrderPaidAmount
+                };
+            }
+            debtAgg = new { TotalDebt = adjustedTotalDebt, DebtCount = adjustedDebtCount };
 
             var productAgg = await _context.Products
                 .AsNoTracking()
@@ -632,8 +699,8 @@ namespace KhoBackend.Services.Implementations.Email
                 })
                 .ToListAsync(cancellationToken);
 
-            var todayUtcDate = utcNow.Date;
-            var expiryUpperExclusive = todayUtcDate.AddDays(31);
+            var todayLocalDate = localNow.Date;
+            var expiryUpperExclusive = todayLocalDate.AddDays(31);
 
             var rawExpiringBatches = await (
                 from b in _context.ProductBatches.AsNoTracking()
@@ -661,7 +728,7 @@ namespace KhoBackend.Services.Implementations.Email
                     BatchNumber = b.BatchNumber,
                     Quantity = b.Quantity,
                     ExpiryDate = b.ExpiryDate,
-                    DaysRemaining = (int)(b.ExpiryDate.Date - todayUtcDate).TotalDays
+                    DaysRemaining = (int)(b.ExpiryDate.Date - todayLocalDate).TotalDays
                 })
                 .ToList();
 
@@ -698,7 +765,7 @@ namespace KhoBackend.Services.Implementations.Email
                         BatchNumber = string.Empty,
                         Quantity = prod.StockQuantity,
                         ExpiryDate = prod.ExpiryDate,
-                        DaysRemaining = (int)(prod.ExpiryDate.Date - todayUtcDate).TotalDays
+                        DaysRemaining = (int)(prod.ExpiryDate.Date - todayLocalDate).TotalDays
                     });
                 }
             }

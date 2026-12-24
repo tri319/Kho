@@ -12,7 +12,7 @@ namespace KhoBackend.Services.Implementations.Copilot
     {
         Task<ServiceResult<ModuleCopilotResponseDto>> AnalyzeModuleAsync(ModuleCopilotRequestDto request, ClaimsPrincipal user);
         Task<ServiceResult<ProductAutoFillResponseDto>> AutoFillProductAsync(ProductAutoFillRequestDto request);
-        Task<ServiceResult<RestockDraftSuggestionResponseDto>> SuggestRestockDraftAsync(RestockDraftRequestDto? request);
+        Task<ServiceResult<RestockDraftSuggestionResponseDto>> SuggestRestockDraftAsync(RestockDraftRequestDto? request, bool isPrivilegedFinancial = true);
         Task<ServiceResult<OrderUpsellResponseDto>> SuggestOrderUpsellAsync(OrderUpsellRequestDto request);
     }
 
@@ -108,12 +108,16 @@ namespace KhoBackend.Services.Implementations.Copilot
                 });
             }
 
+            var sanitizedFallbackPrompt = string.IsNullOrWhiteSpace(safeCustomPrompt)
+                ? null
+                : safeCustomPrompt.Replace("#", "", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ').Trim();
+
             var fallbackMarkdown = CopilotFallbackAnalyzer.BuildFallbackMarkdown(
                 module,
                 taskType,
                 ctx.MetricsSummary,
                 ctx.Bullets,
-                request?.CustomPrompt);
+                sanitizedFallbackPrompt);
 
             return ServiceResult<ModuleCopilotResponseDto>.Ok(new ModuleCopilotResponseDto
             {
@@ -130,8 +134,8 @@ namespace KhoBackend.Services.Implementations.Copilot
         public Task<ServiceResult<ProductAutoFillResponseDto>> AutoFillProductAsync(ProductAutoFillRequestDto request)
             => ProductAutoFillHelper.AutoFillProductAsync(_context, _llmGateway, request);
 
-        public Task<ServiceResult<RestockDraftSuggestionResponseDto>> SuggestRestockDraftAsync(RestockDraftRequestDto? request)
-            => RestockAndUpsellHelper.SuggestRestockDraftAsync(_context, _llmGateway, request);
+        public Task<ServiceResult<RestockDraftSuggestionResponseDto>> SuggestRestockDraftAsync(RestockDraftRequestDto? request, bool isPrivilegedFinancial = true)
+            => RestockAndUpsellHelper.SuggestRestockDraftAsync(_context, _llmGateway, request, isPrivilegedFinancial);
 
         public Task<ServiceResult<OrderUpsellResponseDto>> SuggestOrderUpsellAsync(OrderUpsellRequestDto request)
             => RestockAndUpsellHelper.SuggestOrderUpsellAsync(_context, request);
@@ -165,7 +169,7 @@ namespace KhoBackend.Services.Implementations.Copilot
             {
                 "products" => CatalogAndInventoryCopilotModule.BuildProductsAsync(_context, ids, todayUtc, isPrivilegedFinancial, vi),
                 "categories" => CatalogAndInventoryCopilotModule.BuildCategoriesAsync(_context, nowUtc, isPrivilegedFinancial, vi),
-                "inventory" => CatalogAndInventoryCopilotModule.BuildInventoryAsync(_context, ids, nowUtc, todayUtc, fromUtc, toUtc, vi),
+                "inventory" => CatalogAndInventoryCopilotModule.BuildInventoryAsync(_context, ids, nowUtc, todayUtc, fromUtc, toUtc, isPrivilegedFinancial, vi),
                 "orders" => OrderAndPartnerCopilotModule.BuildOrdersAsync(_context, ids, fromUtc, toUtc, anonymizePii, vi),
                 "customers" => OrderAndPartnerCopilotModule.BuildCustomersAsync(_context, ids, taskType, nowUtc, todayUtc, fromUtc, toUtc, anonymizePii, vi),
                 "suppliers" => OrderAndPartnerCopilotModule.BuildSuppliersAsync(_context, ids, nowUtc, fromUtc, toUtc, isPrivilegedFinancial, anonymizePii, vi),

@@ -31,6 +31,7 @@ namespace KhoBackend.Data
         public DbSet<FacebookPostLog> FacebookPostLogs { get; set; }
         public DbSet<MessengerConversation> MessengerConversations { get; set; }
         public DbSet<MessengerMessageLog> MessengerMessageLogs { get; set; }
+        public DbSet<MessengerWebhookEvent> MessengerWebhookEvents { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -44,7 +45,7 @@ namespace KhoBackend.Data
                 e.Property(p => p.CostPrice).HasColumnType("decimal(18,2)");
                 e.Property(p => p.RowVersion).IsRowVersion();
                 e.ToTable(t => t.HasCheckConstraint("CK_Products_Stock_NonNegative", "[StockQuantity] >= 0"));
-                e.HasIndex(p => p.Sku).HasDatabaseName("IX_Products_Sku");
+                e.HasIndex(p => p.Sku).IsUnique().HasDatabaseName("IX_Products_Sku");
                 e.HasIndex(p => p.Name).HasDatabaseName("IX_Products_Name");
                 e.HasIndex(p => p.CreatedAt).HasDatabaseName("IX_Products_CreatedAt");
                 e.HasIndex(p => new { p.StockQuantity, p.MinStockLevel })
@@ -74,6 +75,9 @@ namespace KhoBackend.Data
                 e.HasIndex(o => new { o.Status, o.OrderDate })
                     .HasDatabaseName("IX_Orders_Status_OrderDate")
                     .IncludeProperties(o => new { o.TotalAmount, o.PaidAmount });
+                e.HasIndex(o => o.HoldExpiresAt)
+                    .HasFilter("[Status] = N'PENDING' AND [PaidAmount] = 0 AND [HoldExpiresAt] IS NOT NULL")
+                    .HasDatabaseName("IX_Orders_PendingUnpaid_HoldExpiresAt");
             });
 
             modelBuilder.Entity<OrderItem>(e =>
@@ -93,6 +97,10 @@ namespace KhoBackend.Data
                 e.ToTable(t => t.HasCheckConstraint("CK_OrderPayments_Amount_NonZero", "[Amount] <> 0"));
                 e.HasIndex(p => new { p.OrderId, p.CreatedAt })
                     .HasDatabaseName("IX_OrderPayments_OrderId_CreatedAt");
+                e.HasOne(p => p.Order)
+                    .WithMany(o => o.Payments)
+                    .HasForeignKey(p => p.OrderId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<InventoryTransaction>(e =>
@@ -104,6 +112,8 @@ namespace KhoBackend.Data
                 e.ToTable(t => t.HasCheckConstraint("CK_InventoryTransactions_Quantity_Valid", "([Type] = N'ADJUST' AND [Quantity] <> 0) OR ([Type] <> N'ADJUST' AND [Quantity] > 0)"));
                 e.HasIndex(t => new { t.TransactionDate, t.Type })
                     .HasDatabaseName("IX_InventoryTransactions_TransactionDate_Type");
+                e.HasIndex(t => new { t.ReferenceId, t.Type, t.ReferenceType })
+                    .HasDatabaseName("IX_InventoryTransactions_ReferenceId_Type_ReferenceType");
             });
 
             modelBuilder.Entity<InventoryVoucher>(e =>
@@ -124,6 +134,10 @@ namespace KhoBackend.Data
 
             modelBuilder.Entity<User>(e =>
             {
+                e.Property(u => u.Email).HasMaxLength(256);
+                e.HasIndex(u => u.Email)
+                    .IsUnique()
+                    .HasDatabaseName("IX_Users_Email");
                 e.Property(u => u.FailedLoginCount).HasDefaultValue(0);
                 e.Property(u => u.TokenVersion).HasDefaultValue(1);
             });
@@ -155,9 +169,9 @@ namespace KhoBackend.Data
                 e.Property(ir => ir.RequestMethod).HasMaxLength(16);
                 e.Property(ir => ir.RequestPath).HasMaxLength(256);
                 e.Property(ir => ir.RequestPayloadHash).HasMaxLength(128);
-                e.HasIndex(ir => new { ir.UserId, ir.IdempotencyKey, ir.RequestPath })
+                e.HasIndex(ir => new { ir.UserId, ir.RequestMethod, ir.IdempotencyKey, ir.RequestPath })
                     .IsUnique()
-                    .HasDatabaseName("IX_IdempotencyRecords_UserId_Key_Path");
+                    .HasDatabaseName("IX_IdempotencyRecords_UserId_Method_Key_Path");
             });
 
             modelBuilder.Entity<OrderReturn>(e =>
@@ -175,7 +189,7 @@ namespace KhoBackend.Data
                 e.HasOne(r => r.Order)
                     .WithMany(o => o.Returns)
                     .HasForeignKey(r => r.OrderId)
-                    .OnDelete(DeleteBehavior.Cascade);
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<OrderReturnItem>(e =>
@@ -316,6 +330,21 @@ namespace KhoBackend.Data
                     .WithMany(c => c.Messages)
                     .HasForeignKey(m => m.ConversationId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<MessengerWebhookEvent>(e =>
+            {
+                e.Property(w => w.SenderPsid).HasMaxLength(64);
+                e.Property(w => w.FacebookMid).HasMaxLength(128);
+                e.Property(w => w.MessageText).HasColumnType("nvarchar(max)");
+                e.Property(w => w.EchoAppId).HasMaxLength(64);
+                e.Property(w => w.Status).HasMaxLength(16).HasDefaultValue("Pending");
+                e.Property(w => w.MaxAttempts).HasDefaultValue(5);
+                e.Property(w => w.LastError).HasMaxLength(512);
+                e.HasIndex(w => new { w.Status, w.NextAttemptAtUtc, w.Id })
+                    .HasDatabaseName("IX_MessengerWebhookEvents_Status_NextAttempt_Id");
+                e.HasIndex(w => new { w.SenderPsid, w.Status })
+                    .HasDatabaseName("IX_MessengerWebhookEvents_SenderPsid_Status");
             });
         }
     }

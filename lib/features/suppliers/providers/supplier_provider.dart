@@ -45,6 +45,7 @@ class SupplierListNotifier extends AsyncNotifier<List<SupplierModel>> {
       state = AsyncValue.data(suppliers);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
   
@@ -57,6 +58,7 @@ class SupplierListNotifier extends AsyncNotifier<List<SupplierModel>> {
       state = AsyncValue.data(suppliers);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 
@@ -69,6 +71,7 @@ class SupplierListNotifier extends AsyncNotifier<List<SupplierModel>> {
       state = AsyncValue.data(suppliers);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
   

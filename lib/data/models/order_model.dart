@@ -108,16 +108,16 @@ class OrderModel {
           .toList();
     }
 
-    final total = (map['totalAmount'] as num).toDouble();
-    final statusStr = map['status'] as String;
+    final total = (map['totalAmount'] as num?)?.toDouble() ?? 0.0;
+    final statusStr = map['status'] as String? ?? 'PENDING';
     final rawPaid = (map['paidAmount'] as num?)?.toDouble();
 
     return OrderModel(
-      id: map['id'] as int?,
-      customerId: map['customerId'] as int,
+      id: (map['id'] as num?)?.toInt(),
+      customerId: (map['customerId'] as num?)?.toInt() ?? 0,
       customerName: cName,
       customerPhone: cPhone,
-      orderDate: map['orderDate'] as String,
+      orderDate: map['orderDate'] as String? ?? '',
       status: statusStr,
       totalAmount: total,
       paidAmount: rawPaid ?? (statusStr == 'CANCELLED' ? 0.0 : total),
@@ -232,19 +232,19 @@ class OrderItemModel {
       pCost = (map['product']['costPrice'] as num?)?.toDouble() ?? 0.0;
     }
 
-    final itemPrice = (map['price'] as num).toDouble();
+    final itemPrice = (map['price'] as num?)?.toDouble() ?? 0.0;
     final rawCost = (map['costPrice'] as num?)?.toDouble() ?? 0.0;
 
     return OrderItemModel(
-      id: map['id'] as int?,
-      orderId: map['orderId'] as int,
-      productId: map['productId'] as int,
+      id: (map['id'] as num?)?.toInt(),
+      orderId: (map['orderId'] as num?)?.toInt() ?? 0,
+      productId: (map['productId'] as num?)?.toInt() ?? 0,
       productName: pName,
       productSku: pSku,
       unit: pUnit,
-      quantity: map['quantity'] as int,
+      quantity: (map['quantity'] as num?)?.toInt() ?? 0,
       price: itemPrice,
-      costPrice: rawCost > 0 ? rawCost : (pCost > 0 ? pCost : (itemPrice * 0.78)),
+      costPrice: rawCost > 0 ? rawCost : pCost,
     );
   }
 }

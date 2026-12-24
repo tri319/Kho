@@ -14,19 +14,38 @@ namespace KhoBackend.Helpers
     public static class StockLockHelper
     {
         private const int SqlParamBatchSize = 1000;
+        public const int MaxAggregatedAbsoluteQuantity = 1_000_000;
 
         /// <summary>
-        /// Cộng dồn tổng số lượng biến động theo từng ProductId để kiểm tra chính xác
-        /// trường hợp client gửi nhiều dòng trùng mã hàng trong cùng 1 đơn hoặc 1 phiếu kho.
+        /// Cộng dồn tổng số lượng biến động theo từng ProductId bằng số nguyên 64-bit có kiểm soát tràn số
+        /// và giới hạn nghiệp vụ nhằm ngăn lỗi integer overflow khi client gửi nhiều dòng trùng mã hàng.
         /// </summary>
         public static SortedDictionary<int, int> AggregateQuantitiesByProduct(IEnumerable<(int ProductId, int Quantity)> lines)
         {
-            var aggregated = new SortedDictionary<int, int>();
+            var totals = new SortedDictionary<int, long>();
             foreach (var (productId, quantity) in lines)
             {
-                aggregated[productId] = aggregated.TryGetValue(productId, out var current)
-                    ? current + quantity
+                if (quantity == int.MinValue)
+                {
+                    throw new AppException(400, $"Số lượng của sản phẩm ID {productId} vượt quá giới hạn cho phép.");
+                }
+
+                long next = totals.TryGetValue(productId, out var current)
+                    ? checked(current + quantity)
                     : quantity;
+
+                if (next > MaxAggregatedAbsoluteQuantity || next < -MaxAggregatedAbsoluteQuantity)
+                {
+                    throw new AppException(400, $"Tổng số lượng của sản phẩm ID {productId} vượt quá giới hạn cho phép (±{MaxAggregatedAbsoluteQuantity:N0}).");
+                }
+
+                totals[productId] = next;
+            }
+
+            var aggregated = new SortedDictionary<int, int>();
+            foreach (var (productId, total) in totals)
+            {
+                aggregated[productId] = (int)total;
             }
             return aggregated;
         }

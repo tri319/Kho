@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class ApiConstants {
   static const String defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
@@ -74,9 +76,16 @@ class ApiConstants {
   /// Chuẩn hóa đường dẫn hình ảnh (local uploads hoặc URL ngoài)
   static String resolveImageUrl(String? url) {
     if (url == null || url.isEmpty) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    final trimmed = url.trim();
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null && parsed.hasScheme) {
+      final scheme = parsed.scheme.toLowerCase();
+      if (scheme == 'http' && kReleaseMode) return '';
+      if (scheme == 'http' || scheme == 'https') return trimmed;
+      return '';
+    }
     final currentHost = activeHost;
-    if (url.startsWith('/')) return '$currentHost$url';
-    return '$currentHost/$url';
+    if (trimmed.startsWith('/')) return '$currentHost$trimmed';
+    return '$currentHost/$trimmed';
   }
 }

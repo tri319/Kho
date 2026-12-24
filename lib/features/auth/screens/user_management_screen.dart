@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ai_copilot_sheet.dart';
 import '../../../core/widgets/common_error_widget.dart';
@@ -19,7 +20,7 @@ class UserManagementScreen extends ConsumerWidget {
 
     return GlassSubPageScaffold(
       title: 'Quản lý nhân viên',
-      subtitle: 'Phân quyền Quản trị viên (Admin) & Nhân viên kho',
+      subtitle: 'Phân quyền 5 vai trò RBAC (Admin, Quản lý, Thủ kho, Bán hàng, NV)',
       actions: [
         GlassCircleButton(
           size: 38,
@@ -83,14 +84,28 @@ class UserManagementScreen extends ConsumerWidget {
                 final isAdmin = user.isAdmin;
                 final isLastActiveAdmin = isAdmin && user.isActive && activeAdminCount <= 1;
 
+                final resolvedAvatar = ApiConstants.resolveImageUrl(user.pictureUrl);
+                final roleLabel = switch (user.role.toLowerCase()) {
+                  'admin' => 'Admin',
+                  'manager' => 'Quản lý',
+                  'warehousestaff' => 'Thủ kho',
+                  'salesstaff' => 'Bán hàng',
+                  _ => 'Nhân viên',
+                };
+                final roleTone = switch (user.role.toLowerCase()) {
+                  'admin' => GlassPillTone.gold,
+                  'manager' => GlassPillTone.mint,
+                  _ => GlassPillTone.obsidian,
+                };
+
                 return GlassCard(
                   padding: const EdgeInsets.all(15),
                   child: Row(
                     children: [
-                      if (user.pictureUrl != null && user.pictureUrl!.isNotEmpty)
+                      if (resolvedAvatar.isNotEmpty)
                         CircleAvatar(
                           radius: 23,
-                          backgroundImage: NetworkImage(user.pictureUrl!),
+                          backgroundImage: NetworkImage(resolvedAvatar),
                         )
                       else
                         Container(
@@ -134,8 +149,8 @@ class UserManagementScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(width: 8),
                                 GlassStatusPill(
-                                  label: isAdmin ? 'Admin' : 'Nhân viên',
-                                  tone: isAdmin ? GlassPillTone.gold : GlassPillTone.obsidian,
+                                  label: roleLabel,
+                                  tone: roleTone,
                                 ),
                               ],
                             ),
@@ -181,8 +196,12 @@ class UserManagementScreen extends ConsumerWidget {
                           tooltip: 'Tùy chọn',
                           icon: const Icon(Icons.more_vert_rounded, color: AppTheme.obsidian),
                           onSelected: (value) async {
-                            if (value == 'toggle_role') {
-                              final newRole = isAdmin ? 'Employee' : 'Admin';
+                            if (value == 'delete') {
+                              _showDeleteDialog(context, ref, user);
+                              return;
+                            }
+                            if (value.startsWith('role:')) {
+                              final newRole = value.substring(5);
                               final success = await ref
                                   .read(userManagementProvider.notifier)
                                   .updateUserRole(user.id, newRole);
@@ -198,26 +217,27 @@ class UserManagementScreen extends ConsumerWidget {
                                   ),
                                 );
                               }
-                            } else if (value == 'delete') {
-                              _showDeleteDialog(context, ref, user);
                             }
                           },
                           itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'toggle_role',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    isAdmin ? Icons.person_outline : Icons.shield_outlined,
-                                    size: 19,
+                            for (final entry in const [
+                              ('Admin', 'Admin', Icons.shield_outlined),
+                              ('Manager', 'Quản lý', Icons.manage_accounts_outlined),
+                              ('WarehouseStaff', 'Thủ kho', Icons.warehouse_outlined),
+                              ('SalesStaff', 'Bán hàng', Icons.point_of_sale_outlined),
+                              ('Employee', 'Nhân viên', Icons.person_outline),
+                            ])
+                              if (entry.$1.toLowerCase() != user.role.toLowerCase())
+                                PopupMenuItem(
+                                  value: 'role:${entry.$1}',
+                                  child: Row(
+                                    children: [
+                                      Icon(entry.$3, size: 19),
+                                      const SizedBox(width: 8),
+                                      Text('Đổi sang ${entry.$2}'),
+                                    ],
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    isAdmin ? 'Chuyển thành Nhân viên' : 'Nâng cấp làm Admin',
-                                  ),
-                                ],
-                              ),
-                            ),
+                                ),
                             const PopupMenuItem(
                               value: 'delete',
                               child: Row(

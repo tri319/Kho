@@ -1,6 +1,6 @@
 import { debounce } from '../core/utils.js';
-import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261203_v27';
-import { openFacebookPostModal, initFacebookConfigEvents } from './facebook_posts.js?v=20261211_v31';
+import { runInlineProductAiAdvisor, setAdvisorTaskType } from './chat.js?v=20261225_v35';
+import { openFacebookPostModal, initFacebookConfigEvents } from './facebook_posts.js?v=20261225_v33';
 import {
   getCurrentFilteredProducts,
   getCurrentFilterSummary,
@@ -23,6 +23,7 @@ import {
 } from './products/products_modal_autofill.js';
 import {
   loadCategories,
+  filterCategoriesTable,
   openAddCategoryModal,
   openEditCategoryModal,
   deleteCategory,
@@ -83,6 +84,7 @@ export function setupProductAndCategoryEvents() {
   }
 
   document.getElementById('search-product')?.addEventListener('input', debounce(applyProductFilters, 300));
+  document.getElementById('search-category')?.addEventListener('input', debounce(filterCategoriesTable, 200));
   document.getElementById('filter-product-cat')?.addEventListener('change', applyProductFilters);
   document.getElementById('filter-product-shelf')?.addEventListener('change', () => {
     renderDynamicDayChips();

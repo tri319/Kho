@@ -1,8 +1,8 @@
 import { api } from './api.js';
-import { chatState } from './state.js';
+import { state, chatState } from './state.js';
 import { escapeHtml } from './utils.js';
 import { showToast } from './ui.js';
-import { openAiConfigModal, openChatbotPanel } from '../features/chat.js?v=20261203_v27';
+import { openAiConfigModal, openChatbotPanel } from '../features/chat.js?v=20261225_v35';
 
 function renderSafeMarkdown(text) {
   const safe = escapeHtml(text || '');
@@ -128,6 +128,10 @@ export function mountCopilotBar(containerId, config = {}) {
   const badgeEl = root.querySelector('[data-cp-badge]');
   const inputEl = root.querySelector('[data-cp-input]');
   const apiBtn = root.querySelector('[data-cp-api]');
+  const role = String(state.user?.role || '').toLowerCase();
+  if (apiBtn) {
+    apiBtn.style.display = (role === 'admin' || role === 'manager') ? '' : 'none';
+  }
   const runBtn = root.querySelector('[data-cp-run]');
   const resultBox = root.querySelector('[data-cp-result]');
   const noticeEl = root.querySelector('[data-cp-notice]');

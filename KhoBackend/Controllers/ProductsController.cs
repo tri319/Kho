@@ -42,12 +42,14 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
         public async Task<IActionResult> PutProduct(int id, UpdateProductDto request)
         {
             return FromServiceResult(await _productService.UpdateAsync(id, request, GetActorEmail(), GetActorName("Nhân viên")));
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
         public async Task<IActionResult> PostProduct(CreateProductDto request)
         {
             var result = await _productService.CreateAsync(request, GetActorEmail(), GetActorName("Nhân viên"));

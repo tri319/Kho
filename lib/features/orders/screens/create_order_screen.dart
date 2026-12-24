@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/repository_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/barcode_scanner_screen.dart';
 import '../../../core/widgets/glass_widgets.dart';
@@ -36,7 +37,7 @@ class _CreateOrderScreenState extends ConsumerState<CreateOrderScreen> {
   final TextEditingController _paidAmountController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final _currencyFormat = NumberFormat('#,###', 'vi_VN');
-  final ChatRepository _chatRepository = ChatRepository();
+  ChatRepository get _chatRepository => ref.read(chatRepositoryProvider);
   List<OrderUpsellItemModel> _upsellItems = [];
   bool _loadingUpsell = false;
 

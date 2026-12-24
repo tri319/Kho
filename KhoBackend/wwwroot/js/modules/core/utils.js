@@ -43,14 +43,25 @@ export function debounce(fn, delay = 250) {
 
 export function getProductImageUrl(url) {
   if (!url) return '/uploads/products/p1.jpg';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  if (url.startsWith('/')) return url;
-  return '/' + url;
+  const trimmed = String(url).trim();
+  if (!trimmed || trimmed.startsWith('//')) return '/uploads/products/p1.jpg';
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
+  if (trimmed.startsWith('/')) return trimmed;
+  return '/' + trimmed.replace(/^\/+/, '');
+}
+
+function sanitizeCsvCell(cell) {
+  if (typeof cell === 'number') return String(cell);
+  let text = String(cell ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
+  return text.replace(/"/g, '""');
 }
 
 export function downloadCsvFile(filename, rows) {
   const csvContent = '\uFEFF' + rows.map(row =>
-    row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')
+    row.map(cell => `"${sanitizeCsvCell(cell)}"`).join(',')
   ).join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');

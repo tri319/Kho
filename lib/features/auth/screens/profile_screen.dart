@@ -249,7 +249,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   alignment: WrapAlignment.center,
                   children: [
                     GlassStatusPill(
-                      label: authState.isAdmin ? 'Admin' : 'Nhân viên',
+                      label: switch ((authState.user?['role'] ?? 'Employee').toString().toLowerCase()) {
+                        'admin' => 'Admin',
+                        'manager' => 'Quản lý',
+                        'warehousestaff' => 'Thủ kho',
+                        'salesstaff' => 'Bán hàng',
+                        _ => 'Nhân viên',
+                      },
                       tone: authState.isAdmin ? GlassPillTone.gold : GlassPillTone.frosted,
                       icon: authState.isAdmin ? Icons.shield_rounded : Icons.badge_outlined,
                     ),

@@ -757,7 +757,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   _buildReturnsSection(),
                   const SizedBox(height: 18),
                   OrderActionBottomBar(
-                    isAdmin: ref.read(authProvider).isAdmin,
+                    isAdmin: ref.watch(authProvider).isAdmin,
                     isCancelled: _currentOrder.status == 'CANCELLED' || _currentOrder.status == 'COMPLETED',
                     onSharePdf: _sharePdfInvoice,
                     onPrint: _openPrintPreview,

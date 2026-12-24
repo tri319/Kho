@@ -97,15 +97,15 @@ class InventoryTransactionModel {
     final lTotal = (map['lineTotal'] as num?)?.toDouble() ?? (qty.abs() * uPrice);
 
     return InventoryTransactionModel(
-      id: map['id'] as int?,
-      productId: (map['productId'] as num).toInt(),
+      id: (map['id'] as num?)?.toInt(),
+      productId: (map['productId'] as num?)?.toInt() ?? 0,
       productName: pName,
       productSku: pSku,
-      type: map['type'] as String,
+      type: map['type'] as String? ?? '',
       quantity: qty,
-      transactionDate: map['transactionDate'] as String,
-      referenceId: map['referenceId'] as int?,
-      supplierId: map['supplierId'] as int?,
+      transactionDate: map['transactionDate'] as String? ?? '',
+      referenceId: (map['referenceId'] as num?)?.toInt(),
+      supplierId: (map['supplierId'] as num?)?.toInt(),
       supplierName: sName,
       note: map['note'] as String?,
       createdByName: map['createdByName'] as String?,

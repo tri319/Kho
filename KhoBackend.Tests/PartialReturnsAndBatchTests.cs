@@ -417,5 +417,168 @@ namespace KhoBackend.Tests
                 await CleanupAsync(connStr, tempRoot);
             }
         }
+
+        [Fact]
+        public async Task CancelAndDelete_AfterPartialOrFullReturn_ShouldNotDoubleRestock_OrDoubleSubtractCustomerTotal()
+        {
+            var dbName = $"KhoDb_Test_RetP0_{Guid.NewGuid():N}"[..24];
+            var tempRoot = Path.Combine(Path.GetTempPath(), $"KhoRetP0_{Guid.NewGuid():N}");
+            string? connStr = null;
+
+            try
+            {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, tempRoot, out connStr);
+                var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+                var login = await LoginAdminAsync(client);
+
+                int customerId, prodAId, prodBId;
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var cat = new Category { Name = "RetP0Cat", Description = "Test" };
+                    var cust = new Customer { Name = "Khách Test P0-01", Phone = "0905554443", Address = "HCM" };
+                    db.Categories.Add(cat);
+                    db.Customers.Add(cust);
+                    await db.SaveChangesAsync();
+
+                    var prodA = new Product { Sku = "P0-A", Name = "Sản phẩm A", CategoryId = cat.Id, Price = 100000m, CostPrice = 60000m, StockQuantity = 12, MinStockLevel = 1 };
+                    var prodB = new Product { Sku = "P0-B", Name = "Sản phẩm B", CategoryId = cat.Id, Price = 50000m, CostPrice = 30000m, StockQuantity = 10, MinStockLevel = 1 };
+                    db.Products.AddRange(prodA, prodB);
+                    await db.SaveChangesAsync();
+
+                    customerId = cust.Id;
+                    prodAId = prodA.Id;
+                    prodBId = prodB.Id;
+                }
+
+                // Baseline COMPLETED order: 2x A = 200k -> A: 10, B: 10, TotalPurchased: 200k
+                var baseResp = await client.SendAsync(AuthedJson(HttpMethod.Post, "/api/Orders", login.Token, new
+                {
+                    customerId,
+                    status = "COMPLETED",
+                    paidAmount = 200000,
+                    orderItems = new[] { new { productId = prodAId, quantity = 2, price = 100000 } }
+                }));
+                Assert.Equal(HttpStatusCode.Created, baseResp.StatusCode);
+
+                // Scenario 1: SHIPPED order 3x A + 1x B = 350k -> A: 7, B: 9, TotalPurchased: 550k
+                var ord1Resp = await client.SendAsync(AuthedJson(HttpMethod.Post, "/api/Orders", login.Token, new
+                {
+                    customerId,
+                    status = "SHIPPED",
+                    paidAmount = 0,
+                    orderItems = new[]
+                    {
+                        new { productId = prodAId, quantity = 3, price = 100000 },
+                        new { productId = prodBId, quantity = 1, price = 50000 }
+                    }
+                }));
+                Assert.Equal(HttpStatusCode.Created, ord1Resp.StatusCode);
+                var ord1 = JsonSerializer.Deserialize<OrderDto>(await ord1Resp.Content.ReadAsStringAsync(), JsonOpts)!;
+
+                // Return 1x A (good, restock=true) + 1x B (damaged, restock=false) = 150k -> A: 8, B: 9, TotalPurchased: 400k
+                var ret1Resp = await client.SendAsync(AuthedJson(HttpMethod.Post, $"/api/Orders/{ord1.Id}/returns", login.Token, new
+                {
+                    reason = "Trả 1 A lành, 1 B vỡ",
+                    items = new[]
+                    {
+                        new { productId = prodAId, quantity = 1, restockToInventory = true },
+                        new { productId = prodBId, quantity = 1, restockToInventory = false }
+                    }
+                }));
+                Assert.Equal(HttpStatusCode.Created, ret1Resp.StatusCode);
+
+                // Cancel ord1 -> MUST restore only 2x A (NOT 3x A, NOT damaged 1x B) and subtract only 200k
+                var cancelResp = await client.SendAsync(AuthedJson(HttpMethod.Put, $"/api/Orders/{ord1.Id}/Payment", login.Token, new
+                {
+                    status = "CANCELLED"
+                }));
+                Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
+
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    Assert.Equal(10, (await db.Products.AsNoTracking().FirstAsync(p => p.Id == prodAId)).StockQuantity);
+                    Assert.Equal(9, (await db.Products.AsNoTracking().FirstAsync(p => p.Id == prodBId)).StockQuantity);
+                    Assert.Equal(200000m, (await db.Customers.AsNoTracking().FirstAsync(c => c.Id == customerId)).TotalPurchased);
+                }
+
+                // Scenario 2: DELETE SHIPPED order after partial return -> 2x A (200k), return 1x A (100k), then delete
+                var ord2Resp = await client.SendAsync(AuthedJson(HttpMethod.Post, "/api/Orders", login.Token, new
+                {
+                    customerId,
+                    status = "SHIPPED",
+                    paidAmount = 0,
+                    orderItems = new[] { new { productId = prodAId, quantity = 2, price = 100000 } }
+                }));
+                Assert.Equal(HttpStatusCode.Created, ord2Resp.StatusCode);
+                var ord2 = JsonSerializer.Deserialize<OrderDto>(await ord2Resp.Content.ReadAsStringAsync(), JsonOpts)!;
+
+                var ret2Resp = await client.SendAsync(AuthedJson(HttpMethod.Post, $"/api/Orders/{ord2.Id}/returns", login.Token, new
+                {
+                    reason = "Trả 1 A",
+                    items = new[] { new { productId = prodAId, quantity = 1, restockToInventory = true } }
+                }));
+                Assert.Equal(HttpStatusCode.Created, ret2Resp.StatusCode);
+
+                // [P2-11]: Hard-deleting a SHIPPED order that already has returns must be blocked (400) to preserve ledger integrity.
+                var delResp = await client.SendAsync(AuthedJson(HttpMethod.Delete, $"/api/Orders/{ord2.Id}", login.Token));
+                Assert.Equal(HttpStatusCode.BadRequest, delResp.StatusCode);
+
+                // Cancel ord2 cleanly via state machine -> restores only remaining 1x A and subtracts remaining 100k
+                var cancel2Resp = await client.SendAsync(AuthedJson(HttpMethod.Put, $"/api/Orders/{ord2.Id}/Payment", login.Token, new
+                {
+                    status = "CANCELLED"
+                }));
+                Assert.Equal(HttpStatusCode.OK, cancel2Resp.StatusCode);
+
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    Assert.Equal(10, (await db.Products.AsNoTracking().FirstAsync(p => p.Id == prodAId)).StockQuantity);
+                    Assert.Equal(200000m, (await db.Customers.AsNoTracking().FirstAsync(c => c.Id == customerId)).TotalPurchased);
+                }
+
+                // Scenario 3: Cancel after FULL return -> zero restore voucher & zero extra subtraction
+                var ord3Resp = await client.SendAsync(AuthedJson(HttpMethod.Post, "/api/Orders", login.Token, new
+                {
+                    customerId,
+                    status = "SHIPPED",
+                    paidAmount = 0,
+                    orderItems = new[] { new { productId = prodAId, quantity = 1, price = 100000 } }
+                }));
+                Assert.Equal(HttpStatusCode.Created, ord3Resp.StatusCode);
+                var ord3 = JsonSerializer.Deserialize<OrderDto>(await ord3Resp.Content.ReadAsStringAsync(), JsonOpts)!;
+
+                var ret3Resp = await client.SendAsync(AuthedJson(HttpMethod.Post, $"/api/Orders/{ord3.Id}/returns", login.Token, new
+                {
+                    reason = "Trả toàn bộ",
+                    items = new[] { new { productId = prodAId, quantity = 1, restockToInventory = true } }
+                }));
+                Assert.Equal(HttpStatusCode.Created, ret3Resp.StatusCode);
+
+                var cancel3Resp = await client.SendAsync(AuthedJson(HttpMethod.Put, $"/api/Orders/{ord3.Id}/Payment", login.Token, new
+                {
+                    status = "CANCELLED"
+                }));
+                Assert.Equal(HttpStatusCode.OK, cancel3Resp.StatusCode);
+
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    Assert.Equal(10, (await db.Products.AsNoTracking().FirstAsync(p => p.Id == prodAId)).StockQuantity);
+                    Assert.Equal(200000m, (await db.Customers.AsNoTracking().FirstAsync(c => c.Id == customerId)).TotalPurchased);
+                    var cancelRestoreTx = await db.InventoryTransactions.AsNoTracking()
+                        .Where(t => t.ReferenceId == ord3.Id && t.Type == "IN" && t.ReferenceType == "ORDER")
+                        .ToListAsync();
+                    Assert.Empty(cancelRestoreTx);
+                }
+            }
+            finally
+            {
+                await CleanupAsync(connStr, tempRoot);
+            }
+        }
     }
 }

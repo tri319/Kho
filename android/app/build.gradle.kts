@@ -74,10 +74,22 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            val isReleaseBuildRequested = gradle.startParameter.taskNames.any {
+                it.contains("release", ignoreCase = true)
+            }
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
+            } else if (isReleaseBuildRequested) {
+                throw GradleException(
+                    "Release signing is required. Provide android/key.properties or KHO_KEYSTORE_* environment variables."
+                )
             } else {
-                // Tự động fallback về debug signing ở môi trường dev nếu chưa có key.properties
                 signingConfigs.getByName("debug")
             }
         }

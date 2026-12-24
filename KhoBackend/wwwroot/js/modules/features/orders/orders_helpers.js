@@ -41,12 +41,11 @@ export function getAllowedOrderTransitions(currentStatus, actorRole) {
   return [from];
 }
 
-export function computeOrderDebtMetrics(order, returns = []) {
+export function computeOrderDebtMetrics(order, returns = null) {
   const totalAmount = Number(order?.totalAmount || 0);
-  const returnedSum = (Array.isArray(returns) ? returns : []).reduce(
-    (sum, r) => sum + Number(r?.totalRefundAmount || 0),
-    0
-  );
+  const returnedSum = Array.isArray(returns) && returns.length > 0
+    ? returns.reduce((sum, r) => sum + Number(r?.totalRefundAmount || 0), 0)
+    : Number(order?.returnedAmount || 0);
   const netTotal = Math.max(0, totalAmount - returnedSum);
   const status = normalizeOrderStatus(order?.status);
   const paid = order?.paidAmount != null

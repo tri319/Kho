@@ -44,6 +44,7 @@ class CustomerListNotifier extends AsyncNotifier<List<CustomerModel>> {
       state = AsyncValue.data(customers);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
   
@@ -56,6 +57,7 @@ class CustomerListNotifier extends AsyncNotifier<List<CustomerModel>> {
       state = AsyncValue.data(customers);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 
@@ -68,6 +70,7 @@ class CustomerListNotifier extends AsyncNotifier<List<CustomerModel>> {
       state = AsyncValue.data(customers);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
   

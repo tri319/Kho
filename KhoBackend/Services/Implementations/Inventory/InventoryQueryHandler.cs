@@ -1,6 +1,7 @@
 using KhoBackend.Data;
 using KhoBackend.DTOs.Common;
 using KhoBackend.DTOs.Inventory;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,12 +50,12 @@ namespace KhoBackend.Services.Implementations.Inventory
                 baseQuery = baseQuery.Where(x => x.SupplierId == query.SupplierId.Value);
             if (query.FromDate.HasValue)
             {
-                var fromUtc = query.FromDate.Value.Date;
+                var fromUtc = VnTimeHelper.ToUtcStartOfDay(query.FromDate.Value);
                 baseQuery = baseQuery.Where(x => x.TransactionDate >= fromUtc);
             }
             if (query.ToDate.HasValue)
             {
-                var toUtc = query.ToDate.Value.Date.AddDays(1);
+                var toUtc = VnTimeHelper.ToUtcExclusiveEndOfDay(query.ToDate.Value);
                 baseQuery = baseQuery.Where(x => x.TransactionDate < toUtc);
             }
             if (!string.IsNullOrWhiteSpace(query.Search))
@@ -165,12 +166,12 @@ namespace KhoBackend.Services.Implementations.Inventory
                 baseQuery = baseQuery.Where(v => v.Items.Any(i => i.ProductId == query.ProductId.Value));
             if (query.FromDate.HasValue)
             {
-                var fromUtc = query.FromDate.Value.Date;
+                var fromUtc = VnTimeHelper.ToUtcStartOfDay(query.FromDate.Value);
                 baseQuery = baseQuery.Where(v => v.VoucherDate >= fromUtc);
             }
             if (query.ToDate.HasValue)
             {
-                var toUtc = query.ToDate.Value.Date.AddDays(1);
+                var toUtc = VnTimeHelper.ToUtcExclusiveEndOfDay(query.ToDate.Value);
                 baseQuery = baseQuery.Where(v => v.VoucherDate < toUtc);
             }
             if (!string.IsNullOrWhiteSpace(query.Search))

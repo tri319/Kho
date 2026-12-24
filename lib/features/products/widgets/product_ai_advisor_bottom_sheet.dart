@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/repository_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/glass_widgets.dart';
 import '../../../data/models/product_model.dart';
 import '../../../data/repositories/chat_repository.dart';
 
-class ProductAiAdvisorBottomSheet extends StatefulWidget {
+class ProductAiAdvisorBottomSheet extends ConsumerStatefulWidget {
   final List<ProductModel> filteredProducts;
   final String filterSummary;
 
@@ -17,14 +19,14 @@ class ProductAiAdvisorBottomSheet extends StatefulWidget {
   });
 
   @override
-  State<ProductAiAdvisorBottomSheet> createState() =>
+  ConsumerState<ProductAiAdvisorBottomSheet> createState() =>
       _ProductAiAdvisorBottomSheetState();
 }
 
 class _ProductAiAdvisorBottomSheetState
-    extends State<ProductAiAdvisorBottomSheet> {
+    extends ConsumerState<ProductAiAdvisorBottomSheet> {
   final TextEditingController _customPromptController = TextEditingController();
-  final ChatRepository _chatRepository = ChatRepository();
+  ChatRepository get _chatRepository => ref.read(chatRepositoryProvider);
 
   String _selectedTask = 'business_clearance';
   bool _isLoading = false;

@@ -28,12 +28,12 @@ class CustomerModel {
 
   factory CustomerModel.fromMap(Map<String, dynamic> map) {
     return CustomerModel(
-      id: map['id'] as int?,
-      name: map['name'] as String,
-      phone: map['phone'] as String,
+      id: (map['id'] as num?)?.toInt(),
+      name: map['name'] as String? ?? '',
+      phone: map['phone'] as String? ?? '',
       address: map['address'] as String?,
       email: map['email'] as String?,
-      totalPurchased: (map['totalPurchased'] as num).toDouble(),
+      totalPurchased: (map['totalPurchased'] as num?)?.toDouble() ?? 0.0,
     );
   }
 

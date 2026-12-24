@@ -1,5 +1,6 @@
 using KhoBackend.Data;
 using KhoBackend.Helpers;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace KhoBackend.Extensions
 {
@@ -14,13 +15,14 @@ namespace KhoBackend.Extensions
             try
             {
                 var context = services.GetRequiredService<AppDbContext>();
+                var dpProvider = services.GetService<IDataProtectionProvider>();
                 var connStr = app.Configuration.GetConnectionString("DefaultConnection");
                 bool forceSeed = args.Contains("--reseed") || args.Contains("--seed");
 
                 await MigrationLockHelper.ExecuteWithMigrationLockAsync(
                     connStr,
                     logger,
-                    () => DbInitializer.InitializeAsync(context, app.Environment, app.Configuration, forceSeed));
+                    () => DbInitializer.InitializeAsync(context, app.Environment, app.Configuration, forceSeed, dpProvider));
 
                 if (args.Contains("--seed-only"))
                 {

@@ -30,7 +30,7 @@ namespace KhoBackend.Controllers
         }
 
         [AllowAnonymous]
-        [DisableRateLimiting]
+        [EnableRateLimiting("messenger_webhook")]
         [HttpGet("webhook")]
         public async Task<IActionResult> VerifyWebhook(
             [FromQuery(Name = "hub.mode")] string? mode,
@@ -48,7 +48,7 @@ namespace KhoBackend.Controllers
         }
 
         [AllowAnonymous]
-        [DisableRateLimiting]
+        [EnableRateLimiting("messenger_webhook")]
         [RequestSizeLimit(1_048_576)]
         [HttpPost("webhook")]
         public async Task<IActionResult> ReceiveWebhook(CancellationToken cancellationToken)
@@ -88,6 +88,7 @@ namespace KhoBackend.Controllers
                     return Ok("EVENT_RECEIVED");
                 }
 
+                var workItems = new List<MessengerWebhookWorkItem>();
                 foreach (var entry in entriesEl.EnumerateArray())
                 {
                     if (!entry.TryGetProperty("messaging", out var messagingEl) || messagingEl.ValueKind != JsonValueKind.Array)
@@ -100,9 +101,14 @@ namespace KhoBackend.Controllers
                         var workItem = ExtractWebhookWorkItem(evt);
                         if (workItem != null)
                         {
-                            await _webhookQueue.EnqueueAsync(workItem, cancellationToken);
+                            workItems.Add(workItem);
                         }
                     }
+                }
+
+                if (workItems.Count > 0)
+                {
+                    await _webhookQueue.EnqueueBatchAsync(workItems, cancellationToken);
                 }
             }
             catch (JsonException)

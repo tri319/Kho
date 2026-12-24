@@ -1,8 +1,7 @@
-import { API_BASE, state } from '../../core/state.js';
-import { api } from '../../core/api.js';
+import { api, apiUpload } from '../../core/api.js';
 import { formatCurrency, getProductImageUrl, escapeHtml } from '../../core/utils.js';
 import { showToast, openModal, closeModal } from '../../core/ui.js';
-import { loadDashboard } from '../dashboard.js?v=20261203_v27';
+import { loadDashboard } from '../dashboard.js?v=20261225_v33';
 import { generateBarcodeSvg } from './products_helpers.js';
 import { loadProducts, resolveProductById } from './products_grid.js';
 import { loadAndRenderProductBatches } from './products_batches.js';
@@ -36,24 +35,7 @@ export async function handleProductImageUpload(event) {
     const formData = new FormData();
     formData.append('file', file);
 
-    const headers = {};
-    if (state.token) {
-      headers['Authorization'] = `Bearer ${state.token}`;
-    }
-
-    const res = await fetch(`${API_BASE}/api/Upload`, {
-      method: 'POST',
-      headers,
-      credentials: 'same-origin',
-      body: formData
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Lỗi khi tải ảnh lên máy chủ');
-    }
-
-    const data = await res.json();
+    const data = await apiUpload('/api/Upload', formData);
     hiddenInput.value = data.url;
     previewImg.src = data.url;
     previewBox.style.display = 'block';
@@ -176,7 +158,7 @@ export async function handleProductFormSubmit(e) {
   const mfgDate = hasExpiry ? document.getElementById('prod-mfg-date').value : null;
   const salePrice = parseFloat(document.getElementById('prod-price').value) || 0;
   const rawCost = document.getElementById('prod-cost-price').value;
-  const costPrice = rawCost !== '' ? (parseFloat(rawCost) || 0) : Math.round(salePrice * 0.78);
+  const costPrice = rawCost !== '' ? (parseFloat(rawCost) || 0) : 0;
 
   const data = {
     sku: document.getElementById('prod-sku').value.trim(),

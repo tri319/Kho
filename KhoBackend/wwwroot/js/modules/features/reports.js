@@ -2,8 +2,8 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escapeHtml, formatDate } from '../core/utils.js';
 import { showToast, switchView } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
-import { renderDashboardMetrics } from './dashboard.js?v=20261203_v27';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261225_v35';
+import { renderDashboardMetrics } from './dashboard.js?v=20261225_v33';
 
 let reportsBound = false;
 let emailReportBound = false;
@@ -356,6 +356,7 @@ function initReportsToolbarAndCopilot() {
 }
 
 export async function loadReports(force = false) {
+  if (!canManageEmailReports()) return;
   initReportsToolbarAndCopilot();
   try {
     const df = document.getElementById('rep-date-from')?.value || '';

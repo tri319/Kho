@@ -55,7 +55,8 @@ namespace KhoBackend.Controllers
                 request,
                 actorLabel,
                 GetActorName("Admin"),
-                cancellationToken);
+                cancellationToken,
+                User.IsInRole("Admin"));
 
             return FromServiceResult(result);
         }

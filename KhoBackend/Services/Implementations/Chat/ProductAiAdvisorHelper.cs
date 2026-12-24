@@ -90,7 +90,10 @@ namespace KhoBackend.Services.Implementations.Chat
             else if (taskType == "inventory_capital")
             {
                 sb.AppendLine("### 💰 Kế hoạch Tối ưu Vốn Lưu động & Nhập hàng");
-                foreach (var it in items.OrderByDescending(x => x.CostPrice * x.StockQuantity).Take(6))
+                var orderedForCap = includeFinancialSensitive
+                    ? items.OrderByDescending(x => x.CostPrice * x.StockQuantity)
+                    : items.OrderByDescending(x => x.Price * x.StockQuantity);
+                foreach (var it in orderedForCap.Take(6))
                 {
                     var locked = it.CostPrice * it.StockQuantity;
                     var action = it.StockQuantity > it.MinStockLevel * 2

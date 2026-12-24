@@ -37,13 +37,13 @@ echo "[KhoXR Backup] Đang tạo thư mục sao lưu trong container '$CONTAINER
 docker exec "$CONTAINER_NAME" mkdir -p "$CONTAINER_BACKUP_DIR"
 
 echo "[KhoXR Backup] Đang chạy BACKUP DATABASE [$DATABASE_NAME] -> $CONTAINER_BAK..."
-docker exec -e SA_PASSWORD="$SA_PASSWORD" "$CONTAINER_NAME" \
-  "$SQLCMD_BIN" -S localhost -U sa -P "$SA_PASSWORD" -C -b \
+docker exec -e SQLCMDPASSWORD="$SA_PASSWORD" "$CONTAINER_NAME" \
+  "$SQLCMD_BIN" -S localhost -U sa -C -b \
   -Q "BACKUP DATABASE [$DATABASE_NAME] TO DISK = N'$CONTAINER_BAK' WITH INIT, CHECKSUM;"
 
 echo "[KhoXR Backup] Đang xác minh RESTORE VERIFYONLY..."
-docker exec -e SA_PASSWORD="$SA_PASSWORD" "$CONTAINER_NAME" \
-  "$SQLCMD_BIN" -S localhost -U sa -P "$SA_PASSWORD" -C -b \
+docker exec -e SQLCMDPASSWORD="$SA_PASSWORD" "$CONTAINER_NAME" \
+  "$SQLCMD_BIN" -S localhost -U sa -C -b \
   -Q "RESTORE VERIFYONLY FROM DISK = N'$CONTAINER_BAK' WITH CHECKSUM;"
 
 echo "[KhoXR Backup] Đang sao chép file backup ra host: $HOST_BAK..."

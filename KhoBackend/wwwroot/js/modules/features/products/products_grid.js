@@ -220,8 +220,14 @@ export function renderProductsList(products) {
 
 export async function exportProductsCsvWeb() {
   try {
-    const allProducts = await api('/api/Products');
-    if (!allProducts || !allProducts.length) {
+    const allProducts = [];
+    for (let page = 1; page <= 100; page++) {
+      const res = await api(`/api/Products/paged?page=${page}&pageSize=100`);
+      const items = Array.isArray(res?.items) ? res.items : [];
+      allProducts.push(...items);
+      if (!res?.hasNextPage || items.length === 0) break;
+    }
+    if (!allProducts.length) {
       showToast('Không có dữ liệu sản phẩm để xuất CSV!', 'warning');
       return;
     }

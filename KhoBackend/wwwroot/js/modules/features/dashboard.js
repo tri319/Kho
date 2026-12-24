@@ -2,8 +2,8 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { formatCurrency, formatCompactVnd, escapeHtml } from '../core/utils.js';
 import { showToast, syncDrawerBadges, switchView } from '../core/ui.js';
-import { mountCopilotBar } from '../core/ai_copilot.js?v=20261203_v27';
-import { applyProductFilters } from './products.js?v=20261203_v27';
+import { mountCopilotBar } from '../core/ai_copilot.js?v=20261225_v35';
+import { applyProductFilters } from './products.js?v=20261225_v33';
 
 let dashboardCopilotMounted = false;
 let dashboardDateBound = false;
@@ -577,15 +577,10 @@ function renderRevenueTrendChart(dailyData, canvasId = 'revenueTrendChart', fall
   }
 
   let labels = (dailyData || []).map(d => d.label || d.dayOfWeek || d.date);
-  let revenues = (dailyData || []).map(d => d.revenue || 0);
-
-  const allZero = revenues.length === 0 || revenues.every(v => !v || v === 0);
-  if (allZero && fallbackTotalRev > 0) {
-    const weights = [0.11, 0.15, 0.09, 0.17, 0.14, 0.22, 0.12];
-    if (labels.length !== 7) {
-      labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    }
-    revenues = weights.map(w => Math.round(fallbackTotalRev * w));
+  let revenues = (dailyData || []).map(d => Number(d.revenue) || 0);
+  if (labels.length === 0) {
+    labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    revenues = [0, 0, 0, 0, 0, 0, 0];
   }
 
   const canvasCtx2d = ctx.getContext('2d');

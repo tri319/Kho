@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 
 namespace KhoBackend.Helpers
 {
@@ -36,7 +37,7 @@ namespace KhoBackend.Helpers
             return $"{EncryptedPrefix}{protector.Protect(trimmed)}";
         }
 
-        public static string Unprotect(IDataProtectionProvider? provider, string? storedValue)
+        public static string Unprotect(IDataProtectionProvider? provider, string? storedValue, ILogger? logger = null)
         {
             if (string.IsNullOrWhiteSpace(storedValue))
             {
@@ -66,8 +67,10 @@ namespace KhoBackend.Helpers
                 var protector = provider.CreateProtector(Purpose);
                 return protector.Unprotect(cipherText).Trim();
             }
-            catch (CryptographicException)
+            catch (CryptographicException ex)
             {
+                logger?.LogCritical(ex, "CRITICAL: Failed to decrypt DataProtection secret for purpose {Purpose}. Key ring may be missing or corrupted.", Purpose);
+                System.Diagnostics.Trace.TraceError($"[CRITICAL] Failed to decrypt secret ({Purpose}): {ex.GetType().Name}");
                 return string.Empty;
             }
         }

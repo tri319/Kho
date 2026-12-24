@@ -8,15 +8,13 @@ global:
 scrape_configs:
   - job_name: "khoxr-backend"
     metrics_path: "/metrics"
-    scheme: "https"
+    scheme: "http"
     static_configs:
-      - targets: ["khobackend:8080"]
-    # Thiet lap header X-Metrics-Key trung voi Metrics:ScrapeApiKey trong appsettings/env
+      - targets: ["khobackend:5187"]
+    # Gui key bang Bearer token (hoac header X-Metrics-Key qua proxy) khop voi Metrics:ScrapeApiKey
     authorization:
-      type: "ApiKey"
+      type: "Bearer"
       credentials: "<CHANGE_ME_METRICS_SCRAPE_KEY>"
-    # Hoac dung Prometheus relabeling / proxy header:
-    # X-Metrics-Key: <CHANGE_ME_METRICS_SCRAPE_KEY>
 
 # Goi y Alertmanager Rules (alerts.yml):
 # - alert: KhoXROversellOrLockStorm

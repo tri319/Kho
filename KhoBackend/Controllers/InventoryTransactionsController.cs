@@ -1,4 +1,5 @@
 using KhoBackend.DTOs.Inventory;
+using KhoBackend.Filters;
 using KhoBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,6 +37,8 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
+        [IdempotentEndpoint]
         public async Task<IActionResult> PostInventoryTransaction(CreateInventoryTransactionDto request)
         {
             var result = await _inventoryService.CreateTransactionAsync(request, GetActorName());

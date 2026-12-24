@@ -183,9 +183,9 @@ namespace KhoBackend.Services.Implementations.Social
             if (!string.IsNullOrWhiteSpace(request.WebhookVerifyToken))
             {
                 var cleanVerify = request.WebhookVerifyToken.Trim();
-                if (cleanVerify.Length < 4)
+                if (cleanVerify.Length < 16)
                 {
-                    return ServiceResult<FacebookPageConfigDto>.Fail(400, "Webhook Verify Token phải có ít nhất 4 ký tự.");
+                    return ServiceResult<FacebookPageConfigDto>.Fail(400, "Webhook Verify Token phải có ít nhất 16 ký tự.");
                 }
                 nextEncryptedVerifyToken = FacebookPageTokenProtector.ProtectWithPurpose(
                     _dataProtectionProvider,
@@ -304,36 +304,10 @@ namespace KhoBackend.Services.Implementations.Social
                         : verifyRes.ErrorSummary);
             }
 
-            var tokenAutoUpgraded = false;
-            var hasChanges = false;
-            if (!string.IsNullOrWhiteSpace(verifyRes.ExchangedPageAccessToken) &&
-                (isAdmin || (cfg.Id > 0 && string.Equals(cfg.PageId, verifyRes.PageId, StringComparison.Ordinal))))
-            {
-                cfg.PageId = verifyRes.PageId;
-                cfg.GraphApiVersion = version;
-                cfg.EncryptedPageAccessToken = FacebookPageTokenProtector.Protect(
-                    _dataProtectionProvider,
-                    verifyRes.ExchangedPageAccessToken);
-                tokenAutoUpgraded = true;
-                hasChanges = true;
-            }
-
-            // Persist discovered official PageName if verifying saved Page or upgrading Page config
-            if (!string.IsNullOrWhiteSpace(verifyRes.PageName) &&
-                (tokenAutoUpgraded || (cfg.Id > 0 && string.Equals(cfg.PageId, pageId, StringComparison.Ordinal))))
-            {
-                cfg.PageName = Truncate(verifyRes.PageName, 128);
-                hasChanges = true;
-            }
-
-            if (hasChanges)
-            {
-                cfg.UpdatedAtUtc = DateTime.UtcNow;
-                await _context.SaveChangesAsync(cancellationToken);
-            }
-
+            // [P2-19]: VerifyConnectionAsync is strictly read-only and never overwrites stored PageId/Token credentials.
+            var tokenAutoUpgraded = !string.IsNullOrWhiteSpace(verifyRes.ExchangedPageAccessToken);
             var successMessage = tokenAutoUpgraded
-                ? $"Phát hiện bạn nhập Mã Người Dùng — hệ thống đã tự quy đổi & lưu Page Access Token cho Fanpage \"{verifyRes.PageName}\" (ID: {verifyRes.PageId})!"
+                ? $"Phát hiện bạn nhập Mã Người Dùng — đã xác thực được Fanpage \"{verifyRes.PageName}\" (ID: {verifyRes.PageId}). Vui lòng dùng nút Lưu Cấu Hình nếu muốn cập nhật Token mới."
                 : (string.IsNullOrWhiteSpace(verifyRes.PageName)
                     ? $"Kết nối thành công tới Fanpage ID {verifyRes.PageId}."
                     : $"Đã kết nối Fanpage \"{verifyRes.PageName}\" (ID: {verifyRes.PageId}).");

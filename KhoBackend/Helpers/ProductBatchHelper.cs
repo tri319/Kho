@@ -210,6 +210,11 @@ namespace KhoBackend.Helpers
                 // Tất cả lô có hạn dùng đã bán hết, chỉ còn lô không hạn dùng
                 product.ExpiryDate = null;
             }
+            else if (!hasActiveBatches && everHadDatedBatches)
+            {
+                // Toàn bộ lô đã xuất hết (tồn = 0), xóa nhãn hạn dùng cũ để tránh báo hết hạn giả
+                product.ExpiryDate = null;
+            }
         }
     }
 }

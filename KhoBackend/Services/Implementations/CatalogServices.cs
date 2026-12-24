@@ -151,11 +151,12 @@ namespace KhoBackend.Services.Implementations
             List<ProductDto> items;
             bool? hasNextOverride = null;
 
+            var sortNorm = (query.SortBy ?? "default").Trim().ToLowerInvariant();
             if (totalCount == 0)
             {
                 items = new List<ProductDto>();
             }
-            else if (query.AfterId.HasValue && query.AfterId.Value > 0)
+            else if (query.AfterId.HasValue && query.AfterId.Value > 0 && (sortNorm is "" or "default" or "newest"))
             {
                 var afterId = query.AfterId.Value;
                 var cursorDate = query.CursorDate ?? await _context.Products
@@ -337,7 +338,9 @@ namespace KhoBackend.Services.Implementations
 
         public async Task<ServiceResult<ProductDto>> GetByIdAsync(int id)
         {
-            var product = await _context.Products.FindAsync(id);
+            var product = await _context.Products
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == id);
             if (product == null)
             {
                 return ServiceResult<ProductDto>.Fail(404, "Sản phẩm không tồn tại.");
@@ -385,34 +388,110 @@ namespace KhoBackend.Services.Implementations
             {
                 return ServiceResult<ProductDto>.Fail(400, $"Mã SKU '{sku}' đã tồn tại trong hệ thống.");
             }
-
-            var product = new Product
+            if (!await _context.Categories.AsNoTracking().AnyAsync(c => c.Id == request.CategoryId))
             {
-                Sku = sku,
-                Name = name,
-                CategoryId = request.CategoryId,
-                Price = request.Price,
-                CostPrice = request.CostPrice,
-                ImageUrl = request.ImageUrl,
-                StockQuantity = request.StockQuantity,
-                MinStockLevel = request.MinStockLevel,
-                ExpiryDate = request.ExpiryDate,
-                ManufacturingDate = request.ManufacturingDate,
-                CreatedAt = DateTime.UtcNow
-            };
+                return ServiceResult<ProductDto>.Fail(400, $"Danh mục ID {request.CategoryId} không tồn tại.");
+            }
 
-            _context.Products.Add(product);
-            await _context.SaveChangesAsync();
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                _context.ChangeTracker.Clear();
+                await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+                try
+                {
+                    var nowUtc = DateTime.UtcNow;
+                    var product = new Product
+                    {
+                        Sku = sku,
+                        Name = name,
+                        CategoryId = request.CategoryId,
+                        Price = request.Price,
+                        CostPrice = request.CostPrice,
+                        ImageUrl = request.ImageUrl,
+                        StockQuantity = request.StockQuantity,
+                        MinStockLevel = request.MinStockLevel,
+                        ExpiryDate = request.ExpiryDate,
+                        ManufacturingDate = request.ManufacturingDate,
+                        CreatedAt = nowUtc
+                    };
 
-            await _auditLogService.AddLogAsync(
-                actorEmail,
-                actorName,
-                "CREATE_PRODUCT",
-                "Product",
-                product.Id,
-                $"Thêm mới [{product.Sku}] {product.Name} | Bán: {product.Price:N0}đ | Tồn: {product.StockQuantity}");
+                    _context.Products.Add(product);
+                    await _context.SaveChangesAsync();
 
-            return ServiceResult<ProductDto>.Created(DtoMapper.ToProductDto(product));
+                    if (product.StockQuantity > 0)
+                    {
+                        var openingUnitCost = product.CostPrice > 0m ? product.CostPrice : product.Price;
+                        var openingNote = $"Tồn kho đầu kỳ khi tạo sản phẩm [{product.Sku}]";
+
+                        var openingVoucher = new InventoryVoucher
+                        {
+                            Type = "IN",
+                            VoucherDate = nowUtc,
+                            WarehouseName = "Kho chính",
+                            WarehouseKeeperName = actorName,
+                            CreatedByName = actorName,
+                            Note = openingNote,
+                            TotalQuantity = product.StockQuantity,
+                            TotalAmount = openingUnitCost * product.StockQuantity
+                        };
+                        _context.InventoryVouchers.Add(openingVoucher);
+                        await _context.SaveChangesAsync();
+                        openingVoucher.VoucherNumber = openingVoucher.Id.ToString("D7");
+
+                        _context.InventoryTransactions.Add(new InventoryTransaction
+                        {
+                            ProductId = product.Id,
+                            Type = "IN",
+                            Quantity = product.StockQuantity,
+                            TransactionDate = nowUtc,
+                            ReferenceId = product.Id,
+                            ReferenceType = "OPENING_STOCK",
+                            VoucherId = openingVoucher.Id,
+                            VoucherNumber = openingVoucher.VoucherNumber,
+                            Unit = "Cái",
+                            UnitPrice = openingUnitCost,
+                            LineTotal = openingUnitCost * product.StockQuantity,
+                            WarehouseName = openingVoucher.WarehouseName,
+                            WarehouseKeeperName = actorName,
+                            CreatedByName = actorName,
+                            Note = openingNote
+                        });
+
+                        await ProductBatchHelper.ImportToBatchAsync(
+                            _context,
+                            product,
+                            product.StockQuantity,
+                            openingUnitCost,
+                            batchNumber: null,
+                            product.ManufacturingDate,
+                            product.ExpiryDate,
+                            nowUtc);
+                    }
+
+                    _auditLogService.AddLog(
+                        actorEmail,
+                        actorName,
+                        "CREATE_PRODUCT",
+                        "Product",
+                        product.Id,
+                        $"Thêm mới [{product.Sku}] {product.Name} | Bán: {product.Price:N0}đ | Tồn: {product.StockQuantity}");
+
+                    await _context.SaveChangesAsync();
+                    await dbTransaction.CommitAsync();
+                    return ServiceResult<ProductDto>.Created(DtoMapper.ToProductDto(product));
+                }
+                catch (DbUpdateException)
+                {
+                    await dbTransaction.RollbackAsync();
+                    return ServiceResult<ProductDto>.Fail(400, "Không thể tạo sản phẩm do mã SKU trùng hoặc danh mục không hợp lệ.");
+                }
+                catch (Exception)
+                {
+                    await dbTransaction.RollbackAsync();
+                    throw;
+                }
+            });
         }
 
         public async Task<ServiceResult> UpdateAsync(int id, UpdateProductDto request, string actorEmail, string actorName)
@@ -438,6 +517,10 @@ namespace KhoBackend.Services.Implementations
             {
                 return ServiceResult.Fail(400, $"Mã SKU '{sku}' đã được sử dụng cho sản phẩm khác.");
             }
+            if (!await _context.Categories.AsNoTracking().AnyAsync(c => c.Id == request.CategoryId))
+            {
+                return ServiceResult.Fail(400, $"Danh mục ID {request.CategoryId} không tồn tại.");
+            }
 
             var strategy = _context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>
@@ -453,13 +536,19 @@ namespace KhoBackend.Services.Implementations
                         return ServiceResult.Fail(404, "Sản phẩm không tồn tại.");
                     }
 
+                    if (request.StockQuantity != product.StockQuantity)
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult.Fail(400,
+                            "Không được phép chỉnh sửa trực tiếp số lượng tồn kho trên thông tin sản phẩm. Vui lòng lập phiếu kiểm kê/nhập/xuất kho (ADJUST/IN/OUT) để đồng bộ sổ kho và lô hàng.");
+                    }
+
                     product.Sku = sku;
                     product.Name = name;
                     product.CategoryId = request.CategoryId;
                     product.Price = request.Price;
                     product.CostPrice = request.CostPrice;
                     product.ImageUrl = request.ImageUrl;
-                    product.StockQuantity = request.StockQuantity;
                     product.MinStockLevel = request.MinStockLevel;
                     product.ExpiryDate = request.ExpiryDate;
                     product.ManufacturingDate = request.ManufacturingDate;

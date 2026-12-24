@@ -332,9 +332,16 @@ class ReportPdfBuilder {
   }
 
   static String _escapeCsv(String value) {
-    if (value.contains(',') || value.contains('"') || value.contains('\n')) {
-      return '"${value.replaceAll('"', '""')}"';
+    var sanitized = value;
+    if (sanitized.isNotEmpty && RegExp(r'^[=+\-@\t\r]').hasMatch(sanitized)) {
+      sanitized = "'$sanitized";
     }
-    return value;
+    if (sanitized.contains(',') ||
+        sanitized.contains('"') ||
+        sanitized.contains('\n') ||
+        sanitized.contains('\r')) {
+      return '"${sanitized.replaceAll('"', '""')}"';
+    }
+    return sanitized;
   }
 }

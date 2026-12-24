@@ -205,6 +205,11 @@ export function toggleChatbotPanel() {
   }
 }
 
+function canManageAiConfig() {
+  const role = String(state.user?.role || '').toLowerCase();
+  return role === 'admin' || role === 'manager';
+}
+
 export async function loadAiConfigSummary() {
   if (!state.token && !state.user) return null;
   try {
@@ -213,9 +218,13 @@ export async function loadAiConfigSummary() {
     const sub = document.getElementById('chatbot-model-subtitle');
     if (sub) {
       if (!cfg.isEnabled) {
-        sub.textContent = 'Chatbot đang tắt • Bấm cài đặt để bật';
+        sub.textContent = canManageAiConfig()
+          ? 'Chatbot đang tắt • Bấm cài đặt để bật'
+          : 'Chatbot đang tạm tắt';
       } else if (!cfg.hasApiKey) {
-        sub.textContent = 'Chưa có API Key • Cần cấu hình';
+        sub.textContent = canManageAiConfig()
+          ? 'Chưa có API Key • Cần cấu hình'
+          : 'Trợ lý AI chưa sẵn sàng';
       } else {
         sub.textContent = `${cfg.modelName || 'gemini-3.5-flash'} • Dữ liệu máy chủ trực tiếp`;
       }
@@ -293,6 +302,7 @@ export async function loadGeminiConfigPanel() {
 }
 
 export async function openAiConfigModal(targetTab = 'gemini') {
+  if (!canManageAiConfig()) return;
   closeChatbotPanel();
   state.pendingAutomationHubTab = targetTab === 'email' ? 'email' : 'gemini';
   state.scrollToAutomationHub = true;

@@ -2,7 +2,7 @@ import { state } from '../../core/state.js';
 import { api } from '../../core/api.js';
 import { formatCurrency, escapeHtml } from '../../core/utils.js';
 import { showToast, openModal, closeModal, switchView } from '../../core/ui.js';
-import { mountCopilotBar } from '../../core/ai_copilot.js?v=20261203_v27';
+import { mountCopilotBar } from '../../core/ai_copilot.js?v=20261225_v35';
 
 let categoriesCopilotMounted = false;
 
@@ -77,6 +77,17 @@ export async function loadCategories(force = false) {
   }
 }
 
+export function filterCategoriesTable() {
+  const q = (document.getElementById('search-category')?.value || '').trim().toLowerCase();
+  const list = Array.isArray(state.categories) ? state.categories : [];
+  const filtered = q
+    ? list.filter(c =>
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.description || '').toLowerCase().includes(q))
+    : list;
+  renderCategoriesTable(filtered);
+}
+
 function renderCategoriesTable(categories) {
   const tbody = document.getElementById('table-categories-body');
   if (!tbody) return;
@@ -85,12 +96,21 @@ function renderCategoriesTable(categories) {
     return;
   }
 
-  tbody.innerHTML = categories.map(c => `
+  const countMap = {};
+  (state.overview?.categoryStockDistribution || []).forEach(x => {
+    if (x && x.categoryId != null) countMap[x.categoryId] = x.productCount ?? 0;
+  });
+
+  tbody.innerHTML = categories.map(c => {
+    const productCount = Object.prototype.hasOwnProperty.call(countMap, c.id)
+      ? countMap[c.id]
+      : (state.products || []).filter(p => p.categoryId === c.id).length;
+    return `
     <tr>
       <td><span class="mono-tag">#${c.id}</span></td>
       <td style="font-weight: 600; color: var(--primary);">${escapeHtml(c.name)}</td>
       <td style="font-size: 13px; color: var(--text-muted);">${escapeHtml(c.description || '--')}</td>
-      <td><span class="badge badge-secondary">${(state.products.filter(p => p.categoryId === c.id)).length} SP</span></td>
+      <td><span class="badge badge-secondary">${productCount} SP</span></td>
       <td>
         <div style="display: flex; gap: 6px;">
           <button type="button" class="icon-btn" onclick="openEditCategoryModal(${c.id})" title="Sửa"><i class="fa-solid fa-pen"></i></button>
@@ -98,7 +118,8 @@ function renderCategoriesTable(categories) {
         </div>
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 }
 
 export function openAddCategoryModal() {

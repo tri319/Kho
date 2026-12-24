@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ai_and_automation_hub_sheet.dart';
 import '../../../core/widgets/glass_widgets.dart';
+import '../../../features/auth/providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
 import '../widgets/chat_input_bar.dart';
 import '../widgets/chat_message_bubble.dart';
@@ -33,7 +34,9 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     super.initState();
     Future.microtask(() async {
       await ref.read(chatProvider.notifier).loadConfigSummary();
-      if (widget.openConfigOnStart && mounted) {
+      if (widget.openConfigOnStart &&
+          mounted &&
+          ref.read(authProvider).canManageEmailReports) {
         _openConfig();
       }
     });
@@ -74,6 +77,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
   @override
   Widget build(BuildContext context) {
     final chatState = ref.watch(chatProvider);
+    final canManageAiConfig = ref.watch(authProvider).canManageEmailReports;
 
     return GlassSpatialBackground(
       child: Scaffold(
@@ -105,17 +109,19 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
               ),
             ],
           ),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: GlassCircleButton(
-                size: 36,
-                icon: Icons.tune_rounded,
-                tooltip: 'Quản lý API Gemini',
-                onTap: _openConfig,
-              ),
-            ),
-          ],
+          actions: canManageAiConfig
+              ? [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: GlassCircleButton(
+                      size: 36,
+                      icon: Icons.tune_rounded,
+                      tooltip: 'Quản lý API Gemini',
+                      onTap: _openConfig,
+                    ),
+                  ),
+                ]
+              : const [],
         ),
         body: Column(
           children: [

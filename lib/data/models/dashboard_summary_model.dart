@@ -85,6 +85,7 @@ class DashboardRecentOrderModel {
   final String status;
   final double totalAmount;
   final double paidAmount;
+  final double returnedAmount;
 
   const DashboardRecentOrderModel({
     required this.id,
@@ -95,6 +96,7 @@ class DashboardRecentOrderModel {
     required this.status,
     required this.totalAmount,
     required this.paidAmount,
+    this.returnedAmount = 0.0,
   });
 
   factory DashboardRecentOrderModel.fromMap(Map<String, dynamic> map) {
@@ -107,6 +109,7 @@ class DashboardRecentOrderModel {
       status: map['status']?.toString() ?? 'COMPLETED',
       totalAmount: (map['totalAmount'] as num?)?.toDouble() ?? 0.0,
       paidAmount: (map['paidAmount'] as num?)?.toDouble() ?? 0.0,
+      returnedAmount: (map['returnedAmount'] as num?)?.toDouble() ?? 0.0,
     );
   }
 
@@ -120,6 +123,7 @@ class DashboardRecentOrderModel {
       status: status,
       totalAmount: totalAmount,
       paidAmount: paidAmount,
+      returnedAmount: returnedAmount,
     );
   }
 }

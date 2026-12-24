@@ -19,7 +19,7 @@ namespace KhoBackend.Services.Interfaces
 
     public interface IAiChatService
     {
-        Task<AiConfigResponseDto> GetConfigAsync(bool isAdmin);
+        Task<AiConfigResponseDto> GetConfigAsync(bool isAdmin, bool canViewDetails = false);
         Task<UpdateAiConfigResponseDto> UpdateConfigAsync(UpdateAiConfigRequestDto request, string actorEmail, string actorName);
         Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(TestAiConnectionRequestDto? request);
         Task<ServiceResult<ChatAskResponseDto>> AskAsync(ChatAskRequestDto request, string actorLabel, bool isAdmin);

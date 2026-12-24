@@ -36,6 +36,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
         public async Task<IActionResult> PutSupplier(int id, UpdateSupplierDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();
@@ -43,6 +44,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
         public async Task<IActionResult> PostSupplier(CreateSupplierDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();

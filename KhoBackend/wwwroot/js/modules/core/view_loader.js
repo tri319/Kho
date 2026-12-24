@@ -2,6 +2,8 @@
  * Parallel HTML view-partial loader for KhoXR Native ES Modules UI.
  */
 
+import { escapeHtml } from './utils.js';
+
 function showLoaderOverlay() {
   let overlay = document.getElementById('view-loader-overlay');
   if (!overlay) {
@@ -28,7 +30,7 @@ function showLoaderError(overlay, errorMessage, retryFn) {
   overlay.innerHTML = `
     <div style="max-width:420px;padding:22px 26px;border-radius:18px;background:#FFF;border:1px solid #FCA5A5;box-shadow:0 12px 32px rgba(0,0,0,0.1);text-align:center;">
       <div style="font-size:16px;font-weight:800;color:#B91C1C;margin-bottom:8px;">Không thể tải giao diện ứng dụng</div>
-      <div style="font-size:13px;color:#57534E;margin-bottom:14px;">${errorMessage || 'Kết nối mạng bị gián đoạn khi nạp thành phần HTML.'}</div>
+      <div style="font-size:13px;color:#57534E;margin-bottom:14px;">${escapeHtml(errorMessage || 'Kết nối mạng bị gián đoạn khi nạp thành phần HTML.')}</div>
       <button type="button" id="btn-retry-view-load" class="btn btn-primary" style="padding:8px 18px;cursor:pointer;">Thử tải lại</button>
     </div>`;
   document.getElementById('btn-retry-view-load')?.addEventListener('click', retryFn);

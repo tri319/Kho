@@ -294,5 +294,124 @@ namespace KhoBackend.Tests
                 }
             }
         }
+
+        [Fact]
+        public async Task OrderReturns_AreDeductedConsistently_InOrderPaged_Dashboard_AndReport()
+        {
+            var dbName = $"KhoDb_RetRpt_{Guid.NewGuid():N}"[..23];
+            string? connStr = null;
+
+            try
+            {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                connStr = SqlServerTestDb.BuildTestConnectionString(dbName);
+                var opts = new DbContextOptionsBuilder<KhoBackend.Data.AppDbContext>()
+                    .UseSqlServer(connStr)
+                    .Options;
+
+                await using var db = new KhoBackend.Data.AppDbContext(opts);
+                await db.Database.MigrateAsync();
+
+                var cat = new Category { Name = "CatRet" };
+                var cust = new Customer { Name = "Khách Return", Phone = "0908889991" };
+                db.Categories.Add(cat);
+                db.Customers.Add(cust);
+                await db.SaveChangesAsync();
+
+                var prodA = new Product { Sku = "RR-A", Name = "SP A", CategoryId = cat.Id, Price = 100000m, CostPrice = 60000m, StockQuantity = 10, MinStockLevel = 1 };
+                var prodB = new Product { Sku = "RR-B", Name = "SP B", CategoryId = cat.Id, Price = 50000m, CostPrice = 30000m, StockQuantity = 10, MinStockLevel = 1 };
+                db.Products.AddRange(prodA, prodB);
+                await db.SaveChangesAsync();
+
+                // Order: 2x A (200k, cost 120k) + 1x B (50k, cost 30k) = 250k gross, paid 100k
+                var now = DateTime.UtcNow;
+                var order = new Order
+                {
+                    CustomerId = cust.Id,
+                    OrderDate = now,
+                    Status = "COMPLETED",
+                    TotalAmount = 250000m,
+                    PaidAmount = 100000m,
+                    OrderItems = new List<OrderItem>
+                    {
+                        new() { ProductId = prodA.Id, Quantity = 2, Price = 100000m, CostPrice = 60000m },
+                        new() { ProductId = prodB.Id, Quantity = 1, Price = 50000m, CostPrice = 30000m }
+                    }
+                };
+                db.Orders.Add(order);
+                await db.SaveChangesAsync();
+
+                // Return 1x A (restock=true, 100k) + 1x B (restock=false damaged, 50k) = 150k returned
+                // Expected Net Revenue = 250k - 150k = 100k
+                // Expected Debt = 100k - 100k = 0 (NOT a DEBT order!)
+                // Expected COGS = (120k + 30k) - 60k (restocked A only; damaged B stays in COGS) = 90k
+                // Expected Gross Profit = 100k - 90k = 10k
+                // Expected TopSelling = ONLY A with TotalSold = 1, TotalRevenue = 100k (B net sold = 0)
+                db.OrderReturns.Add(new OrderReturn
+                {
+                    ReturnCode = "RET-TEST-01",
+                    OrderId = order.Id,
+                    Reason = "A lành, B hỏng",
+                    TotalRefundAmount = 150000m,
+                    RefundedCashAmount = 0m,
+                    ProcessedByUsername = "admin",
+                    CreatedAt = now,
+                    Items = new List<OrderReturnItem>
+                    {
+                        new() { ProductId = prodA.Id, Quantity = 1, UnitPrice = 100000m, RestockToInventory = true },
+                        new() { ProductId = prodB.Id, Quantity = 1, UnitPrice = 50000m, RestockToInventory = false }
+                    }
+                });
+                await db.SaveChangesAsync();
+
+                var dash = await new DashboardService(db).GetSummaryAsync();
+                Assert.Equal(100000m, dash.TotalRevenue);
+                Assert.Equal(100000m, dash.CompletedRevenue);
+                Assert.Equal(0m, dash.TotalCustomerDebt);
+                Assert.Equal(0, dash.DebtOrdersCount);
+                Assert.Equal(90000m, dash.TotalCostOfGoodsSold);
+                Assert.Equal(10000m, dash.GrossProfit);
+                Assert.Single(dash.TopSellingProducts);
+                Assert.Equal(prodA.Id, dash.TopSellingProducts[0].ProductId);
+                Assert.Equal(1, dash.TopSellingProducts[0].TotalSold);
+                Assert.Equal(100000m, dash.TopSellingProducts[0].TotalRevenue);
+                Assert.Equal(100000m, dash.RevenueChartPoints.Sum(p => p.Revenue));
+
+                var report = await new ReportService(db).GetOverviewReportAsync();
+                Assert.Equal(100000m, report.TotalRevenue);
+                Assert.Equal(0m, report.TotalCustomerDebt);
+                Assert.Equal(0, report.DebtOrdersCount);
+                Assert.Equal(90000m, report.TotalCostOfGoodsSold);
+                Assert.Equal(10000m, report.GrossProfit);
+                Assert.Single(report.TopSellingProducts);
+                Assert.Equal(1, report.TopSellingProducts[0].TotalSold);
+                Assert.Equal(100000m, report.DailyRevenueLast7Days.Sum(p => p.Revenue));
+
+                var orderSvc = new OrderService(db, new AuditLogService(db));
+                var debtPaged = await orderSvc.GetOrdersPagedAsync(new KhoBackend.DTOs.Orders.OrderPagedQueryDto
+                {
+                    Status = "DEBT",
+                    Page = 1,
+                    PageSize = 20
+                });
+                Assert.Equal(0, debtPaged.TotalCount);
+
+                var allPaged = await orderSvc.GetOrdersPagedAsync(new KhoBackend.DTOs.Orders.OrderPagedQueryDto
+                {
+                    Status = "ALL",
+                    Page = 1,
+                    PageSize = 20
+                });
+                Assert.Equal(100000m, allPaged.Summary!.TotalRevenue);
+                Assert.Equal(0m, allPaged.Summary.TotalDebtAmount);
+            }
+            finally
+            {
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await CleanupDbAsync(connStr);
+                }
+            }
+        }
     }
 }

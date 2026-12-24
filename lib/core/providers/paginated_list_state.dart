@@ -42,6 +42,7 @@ abstract class PaginatedNotifierBase<T, F> extends AsyncNotifier<PaginatedListSt
 
   late F _filter;
   bool _isFetchingMore = false;
+  int _requestSeq = 0;
 
   F get currentFilter => _filter;
   F createInitialFilter();
@@ -50,31 +51,41 @@ abstract class PaginatedNotifierBase<T, F> extends AsyncNotifier<PaginatedListSt
 
   @override
   Future<PaginatedListState<T>> build() async {
+    final seq = ++_requestSeq;
     _filter = createInitialFilter();
     _isFetchingMore = false;
     final first = await fetchPage(_filter, 1, defaultPageSize);
+    if (seq != _requestSeq) {
+      return state.value ?? PaginatedListState<T>(result: first);
+    }
     return PaginatedListState<T>(result: first);
   }
 
   Future<void> applyFilter(F nextFilter) async {
+    final seq = ++_requestSeq;
     _filter = nextFilter;
     _isFetchingMore = false;
     state = const AsyncValue.loading();
     try {
       final first = await fetchPage(_filter, 1, defaultPageSize);
+      if (seq != _requestSeq) return;
       state = AsyncValue.data(PaginatedListState<T>(result: first));
     } catch (e, st) {
+      if (seq != _requestSeq) return;
       state = AsyncValue.error(e, st);
     }
   }
 
   Future<void> refreshList() async {
+    final seq = ++_requestSeq;
     final prev = state;
     _isFetchingMore = false;
     try {
       final first = await fetchPage(_filter, 1, defaultPageSize);
+      if (seq != _requestSeq) return;
       state = AsyncValue.data(PaginatedListState<T>(result: first));
     } catch (e, st) {
+      if (seq != _requestSeq) return;
       if (prev.hasValue) {
         state = AsyncValue.data(
           prev.requireValue.copyWith(
@@ -94,6 +105,7 @@ abstract class PaginatedNotifierBase<T, F> extends AsyncNotifier<PaginatedListSt
       return;
     }
 
+    final seq = _requestSeq;
     _isFetchingMore = true;
     state = AsyncValue.data(
       current.copyWith(isLoadingMore: true, clearLoadMoreError: true),
@@ -101,11 +113,13 @@ abstract class PaginatedNotifierBase<T, F> extends AsyncNotifier<PaginatedListSt
 
     try {
       final next = await fetchPage(_filter, current.page + 1, current.pageSize);
+      if (seq != _requestSeq) return;
       final merged = current.result.appendPage(next, idOf);
       state = AsyncValue.data(
         PaginatedListState<T>(result: merged, isLoadingMore: false),
       );
     } catch (e) {
+      if (seq != _requestSeq) return;
       state = AsyncValue.data(
         current.copyWith(
           isLoadingMore: false,
@@ -113,7 +127,9 @@ abstract class PaginatedNotifierBase<T, F> extends AsyncNotifier<PaginatedListSt
         ),
       );
     } finally {
-      _isFetchingMore = false;
+      if (seq == _requestSeq) {
+        _isFetchingMore = false;
+      }
     }
   }
 }

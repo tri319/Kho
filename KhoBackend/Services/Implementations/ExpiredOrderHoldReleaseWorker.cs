@@ -84,108 +84,119 @@ namespace KhoBackend.Services.Implementations
 
             foreach (var orderId in expiredOrderIds)
             {
-                var strategy = db.Database.CreateExecutionStrategy();
-                var released = await strategy.ExecuteAsync(async () =>
+                try
                 {
-                    db.ChangeTracker.Clear();
-                    await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-                    try
+                    var strategy = db.Database.CreateExecutionStrategy();
+                    var released = await strategy.ExecuteAsync(async () =>
                     {
-                        var order = await StockLockHelper.LockOrderWithItemsAsync(db, orderId, cancellationToken);
-                        if (order == null ||
-                            !string.Equals(order.Status, "PENDING", StringComparison.OrdinalIgnoreCase) ||
-                            order.PaidAmount > 0m ||
-                            !order.HoldExpiresAt.HasValue ||
-                            order.HoldExpiresAt.Value > DateTime.UtcNow)
+                        db.ChangeTracker.Clear();
+                        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+                        try
+                        {
+                            var order = await StockLockHelper.LockOrderWithItemsAsync(db, orderId, cancellationToken);
+                            if (order == null ||
+                                !string.Equals(order.Status, "PENDING", StringComparison.OrdinalIgnoreCase) ||
+                                order.PaidAmount > 0m ||
+                                !order.HoldExpiresAt.HasValue ||
+                                order.HoldExpiresAt.Value > DateTime.UtcNow)
+                            {
+                                await tx.RollbackAsync(cancellationToken);
+                                return false;
+                            }
+
+                            var customer = await StockLockHelper.LockCustomerAsync(db, order.CustomerId, cancellationToken);
+                            var productIds = order.OrderItems.Select(i => i.ProductId).ToList();
+                            var lockedProducts = await StockLockHelper.LockProductsAsync(db, productIds, cancellationToken);
+
+                            bool hasExportTx = await db.InventoryTransactions
+                                .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "OUT" &&
+                                               (t.ReferenceType == null || t.ReferenceType == "ORDER"), cancellationToken);
+                            bool hasRestoreTx = await db.InventoryTransactions
+                                .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "IN" &&
+                                               (t.ReferenceType == null || t.ReferenceType == "ORDER" || t.ReferenceType == "EXPIRED_HOLD"), cancellationToken);
+
+                            if (hasExportTx && !hasRestoreTx && order.OrderItems.Count > 0)
+                            {
+                                var restoreVoucher = new InventoryVoucher
+                                {
+                                    Type = "IN",
+                                    VoucherDate = DateTime.UtcNow,
+                                    WarehouseName = "Kho chính",
+                                    PartnerName = customer?.Name,
+                                    DelivererName = customer?.Name ?? "Khách hàng",
+                                    WarehouseKeeperName = "Hệ thống tự động",
+                                    CreatedByName = "Hệ thống tự động",
+                                    Note = $"Tự động nhả giữ tồn do đơn hàng #{order.Id} quá hạn xử lý",
+                                    TotalQuantity = order.OrderItems.Sum(i => i.Quantity),
+                                    TotalAmount = order.OrderItems.Sum(i => i.Price * i.Quantity)
+                                };
+                                db.InventoryVouchers.Add(restoreVoucher);
+                                await db.SaveChangesAsync(cancellationToken);
+                                restoreVoucher.VoucherNumber = restoreVoucher.Id.ToString("D7");
+
+                                foreach (var item in order.OrderItems)
+                                {
+                                    if (lockedProducts.TryGetValue(item.ProductId, out var prod))
+                                    {
+                                        prod.StockQuantity += item.Quantity;
+                                        await ProductBatchHelper.RestockToBatchesAsync(db, prod, item.Quantity, restoreVoucher.VoucherDate, cancellationToken);
+                                    }
+
+                                    db.InventoryTransactions.Add(new InventoryTransaction
+                                    {
+                                        ProductId = item.ProductId,
+                                        Type = "IN",
+                                        Quantity = item.Quantity,
+                                        TransactionDate = restoreVoucher.VoucherDate,
+                                        ReferenceId = order.Id,
+                                        ReferenceType = "EXPIRED_HOLD",
+                                        VoucherId = restoreVoucher.Id,
+                                        VoucherNumber = restoreVoucher.VoucherNumber,
+                                        Unit = "Cái",
+                                        UnitPrice = item.Price,
+                                        LineTotal = item.Price * item.Quantity,
+                                        WarehouseName = restoreVoucher.WarehouseName,
+                                        PartnerName = restoreVoucher.PartnerName,
+                                        CreatedByName = "Hệ thống tự động",
+                                        Note = restoreVoucher.Note
+                                    });
+                                }
+                            }
+
+                            order.Status = "CANCELLED";
+                            order.HoldExpiresAt = null;
+
+                            auditLogService.AddLog(
+                                "system@khoxr.local",
+                                "Hệ thống tự động",
+                                "EXPIRE_ORDER_HOLD",
+                                "Order",
+                                order.Id,
+                                $"Tự động hủy đơn PENDING #{order.Id} quá hạn giữ tồn và hoàn trả tồn kho (ReferenceType=EXPIRED_HOLD).");
+
+                            await db.SaveChangesAsync(cancellationToken);
+                            await tx.CommitAsync(cancellationToken);
+                            return true;
+                        }
+                        catch
                         {
                             await tx.RollbackAsync(cancellationToken);
-                            return false;
+                            throw;
                         }
+                    });
 
-                        var customer = await StockLockHelper.LockCustomerAsync(db, order.CustomerId, cancellationToken);
-                        var productIds = order.OrderItems.Select(i => i.ProductId).ToList();
-                        var lockedProducts = await StockLockHelper.LockProductsAsync(db, productIds, cancellationToken);
-
-                        bool hasExportTx = await db.InventoryTransactions
-                            .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "OUT" &&
-                                           (t.ReferenceType == null || t.ReferenceType == "ORDER"), cancellationToken);
-                        bool hasRestoreTx = await db.InventoryTransactions
-                            .AnyAsync(t => t.ReferenceId == order.Id && t.Type == "IN" &&
-                                           (t.ReferenceType == null || t.ReferenceType == "ORDER" || t.ReferenceType == "EXPIRED_HOLD"), cancellationToken);
-
-                        if (hasExportTx && !hasRestoreTx && order.OrderItems.Count > 0)
-                        {
-                            var restoreVoucher = new InventoryVoucher
-                            {
-                                Type = "IN",
-                                VoucherDate = DateTime.UtcNow,
-                                WarehouseName = "Kho chính",
-                                PartnerName = customer?.Name,
-                                DelivererName = customer?.Name ?? "Khách hàng",
-                                WarehouseKeeperName = "Hệ thống tự động",
-                                CreatedByName = "Hệ thống tự động",
-                                Note = $"Tự động nhả giữ tồn do đơn hàng #{order.Id} quá hạn xử lý",
-                                TotalQuantity = order.OrderItems.Sum(i => i.Quantity),
-                                TotalAmount = order.OrderItems.Sum(i => i.Price * i.Quantity)
-                            };
-                            db.InventoryVouchers.Add(restoreVoucher);
-                            await db.SaveChangesAsync(cancellationToken);
-                            restoreVoucher.VoucherNumber = restoreVoucher.Id.ToString("D7");
-
-                            foreach (var item in order.OrderItems)
-                            {
-                                if (lockedProducts.TryGetValue(item.ProductId, out var prod))
-                                {
-                                    prod.StockQuantity += item.Quantity;
-                                    await ProductBatchHelper.RestockToBatchesAsync(db, prod, item.Quantity, restoreVoucher.VoucherDate, cancellationToken);
-                                }
-
-                                db.InventoryTransactions.Add(new InventoryTransaction
-                                {
-                                    ProductId = item.ProductId,
-                                    Type = "IN",
-                                    Quantity = item.Quantity,
-                                    TransactionDate = restoreVoucher.VoucherDate,
-                                    ReferenceId = order.Id,
-                                    ReferenceType = "EXPIRED_HOLD",
-                                    VoucherId = restoreVoucher.Id,
-                                    VoucherNumber = restoreVoucher.VoucherNumber,
-                                    Unit = "Cái",
-                                    UnitPrice = item.Price,
-                                    LineTotal = item.Price * item.Quantity,
-                                    WarehouseName = restoreVoucher.WarehouseName,
-                                    PartnerName = restoreVoucher.PartnerName,
-                                    CreatedByName = "Hệ thống tự động",
-                                    Note = restoreVoucher.Note
-                                });
-                            }
-                        }
-
-                        order.Status = "CANCELLED";
-                        order.HoldExpiresAt = null;
-
-                        auditLogService.AddLog(
-                            "system@khoxr.local",
-                            "Hệ thống tự động",
-                            "EXPIRE_ORDER_HOLD",
-                            "Order",
-                            order.Id,
-                            $"Tự động hủy đơn PENDING #{order.Id} quá hạn giữ tồn và hoàn trả tồn kho (ReferenceType=EXPIRED_HOLD).");
-
-                        await db.SaveChangesAsync(cancellationToken);
-                        await tx.CommitAsync(cancellationToken);
-                        return true;
-                    }
-                    catch
+                    if (released)
                     {
-                        await tx.RollbackAsync(cancellationToken);
-                        throw;
+                        releasedCount++;
                     }
-                });
-
-                if (released)
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    releasedCount++;
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "ExpiredOrderHoldReleaseWorker failed releasing order #{OrderId}; continuing batch.", orderId);
                 }
             }
 

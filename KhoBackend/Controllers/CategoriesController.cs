@@ -30,6 +30,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
         public async Task<IActionResult> PostCategory(CreateCategoryDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();
@@ -38,6 +39,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
         public async Task<IActionResult> PutCategory(int id, UpdateCategoryDto request)
         {
             if (!ModelState.IsValid) return ModelStateBadRequest();

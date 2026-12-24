@@ -88,8 +88,31 @@ namespace KhoBackend.Services.Implementations.Inventory
                     int? voucherId = request.VoucherId;
                     string? voucherNumber = request.VoucherNumber;
 
+                    if (voucherId.HasValue)
+                    {
+                        var existingVoucher = await _context.InventoryVouchers
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(v => v.Id == voucherId.Value);
+                        if (existingVoucher == null)
+                        {
+                            await dbTransaction.RollbackAsync();
+                            return ServiceResult<InventoryTransactionDto>.Fail(400, $"Phiếu kho ID {voucherId.Value} không tồn tại.");
+                        }
+                        if (string.IsNullOrWhiteSpace(voucherNumber))
+                        {
+                            voucherNumber = existingVoucher.VoucherNumber;
+                        }
+                    }
+
                     if (voucherId == null)
                     {
+                        var manualNumber = voucherNumber?.Trim();
+                        if (!string.IsNullOrWhiteSpace(manualNumber) &&
+                            await _context.InventoryVouchers.AnyAsync(v => v.VoucherNumber == manualNumber))
+                        {
+                            await dbTransaction.RollbackAsync();
+                            return ServiceResult<InventoryTransactionDto>.Fail(400, $"Số phiếu kho '{manualNumber}' đã tồn tại trong hệ thống.");
+                        }
                         var voucher = new InventoryVoucher
                         {
                             VoucherNumber = voucherNumber ?? string.Empty,
@@ -237,12 +260,20 @@ namespace KhoBackend.Services.Implementations.Inventory
                         }
                     }
 
+                    var manualVoucherNumber = request.VoucherNumber?.Trim();
+                    if (!string.IsNullOrWhiteSpace(manualVoucherNumber) &&
+                        await _context.InventoryVouchers.AnyAsync(v => v.VoucherNumber == manualVoucherNumber))
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return ServiceResult<InventoryVoucherDto>.Fail(400, $"Số phiếu kho '{manualVoucherNumber}' đã tồn tại trong hệ thống.");
+                    }
+
                     var voucherDate = request.VoucherDate ?? DateTime.UtcNow;
                     var warehouseName = string.IsNullOrWhiteSpace(request.WarehouseName) ? "Kho chính" : request.WarehouseName.Trim();
 
                     var voucher = new InventoryVoucher
                     {
-                        VoucherNumber = request.VoucherNumber?.Trim() ?? string.Empty,
+                        VoucherNumber = manualVoucherNumber ?? string.Empty,
                         Type = typeUpper,
                         VoucherDate = voucherDate,
                         WarehouseName = warehouseName,
@@ -261,6 +292,7 @@ namespace KhoBackend.Services.Implementations.Inventory
                     int totalQty = 0;
                     decimal totalAmt = 0m;
                     var itemEntities = new List<InventoryTransaction>(request.Items.Count);
+                    var adjustOutByProduct = new SortedDictionary<int, long>();
 
                     foreach (var itemReq in request.Items)
                     {
@@ -281,6 +313,13 @@ namespace KhoBackend.Services.Implementations.Inventory
                                 itemReq.ManufacturingDate,
                                 itemReq.ExpiryDate,
                                 voucherDate);
+                        }
+                        else if (typeUpper == "ADJUST" && itemReq.Quantity < 0)
+                        {
+                            long deductLine = Math.Abs((long)itemReq.Quantity);
+                            adjustOutByProduct[product.Id] = adjustOutByProduct.TryGetValue(product.Id, out var prevOut)
+                                ? checked(prevOut + deductLine)
+                                : deductLine;
                         }
 
                         itemEntities.Add(new InventoryTransaction
@@ -321,12 +360,16 @@ namespace KhoBackend.Services.Implementations.Inventory
                     }
                     else if (typeUpper == "ADJUST")
                     {
-                        foreach (var (productId, netQty) in aggregatedQuantities)
+                        foreach (var (productId, outQtyLong) in adjustOutByProduct)
                         {
-                            if (netQty < 0)
+                            if (outQtyLong > StockLockHelper.MaxAggregatedAbsoluteQuantity)
                             {
-                                await ProductBatchHelper.DeductFefoBatchesAsync(_context, lockedProducts[productId], Math.Abs(netQty));
+                                await dbTransaction.RollbackAsync();
+                                return ServiceResult<InventoryVoucherDto>.Fail(400,
+                                    $"Tổng số lượng điều chỉnh giảm của sản phẩm ID {productId} vượt quá giới hạn cho phép.");
                             }
+
+                            await ProductBatchHelper.DeductFefoBatchesAsync(_context, lockedProducts[productId], (int)outQtyLong);
                         }
                     }
 

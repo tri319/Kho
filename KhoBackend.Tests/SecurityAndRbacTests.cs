@@ -337,5 +337,187 @@ namespace KhoBackend.Tests
                 await CleanupDbAsync(connStr);
             }
         }
+
+        [Fact]
+        public void StockLockHelper_AggregateQuantities_BlocksIntOverflowAndExcessiveQuantity()
+        {
+            var overflowEx = Assert.Throws<KhoBackend.Helpers.AppException>(() =>
+                KhoBackend.Helpers.StockLockHelper.AggregateQuantitiesByProduct(new[]
+                {
+                    (1, 1_500_000_000),
+                    (1, 1_500_000_000)
+                }));
+            Assert.Equal(400, overflowEx.StatusCode);
+
+            var minIntEx = Assert.Throws<KhoBackend.Helpers.AppException>(() =>
+                KhoBackend.Helpers.StockLockHelper.AggregateQuantitiesByProduct(new[]
+                {
+                    (1, int.MinValue)
+                }));
+            Assert.Equal(400, minIntEx.StatusCode);
+
+            var valid = KhoBackend.Helpers.StockLockHelper.AggregateQuantitiesByProduct(new[]
+            {
+                (2, 10),
+                (1, 5),
+                (2, -4)
+            });
+            Assert.Equal(5, valid[1]);
+            Assert.Equal(6, valid[2]);
+        }
+
+        [Fact]
+        public async Task Pr2a_Rbac5Roles_MassAssignmentProtection_AndAdjustBatchConsistency()
+        {
+            var dbName = $"KhoDb_Pr2a_{Guid.NewGuid():N}"[..22];
+            string? connStr = null;
+            try
+            {
+                await SqlServerTestDb.EnsureOrphanedTestDatabasesSweptOnceAsync();
+                using var factory = CreateFactory(dbName, out connStr);
+                var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+                var adminLogin = await client.PostAsJsonAsync("/api/Auth/Login", new
+                {
+                    email = "sec-admin@kho.test",
+                    password = "SecAdmin@2026!"
+                });
+                Assert.Equal(HttpStatusCode.OK, adminLogin.StatusCode);
+                var adminToken = (await adminLogin.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Users", new { name = "Emp", email = "pr2a-emp@kho.test", password = "Password@123", role = "Employee" })).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Users", new { name = "Sales", email = "pr2a-sales@kho.test", password = "Password@123", role = "SalesStaff" })).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Users", new { name = "Warehouse", email = "pr2a-wh@kho.test", password = "Password@123", role = "WarehouseStaff" })).StatusCode);
+
+                // Seed category via Admin
+                var catResp = await client.PostAsJsonAsync("/api/Categories", new { name = "PR2A Cat", description = "Test" });
+                Assert.Equal(HttpStatusCode.Created, catResp.StatusCode);
+                var catId = (await catResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+                async Task<string> LoginAsAsync(string email)
+                {
+                    client.DefaultRequestHeaders.Authorization = null;
+                    var resp = await client.PostAsJsonAsync("/api/Auth/Login", new { email, password = "Password@123" });
+                    Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                    return (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+                }
+
+                var empToken = await LoginAsAsync("pr2a-emp@kho.test");
+                var salesToken = await LoginAsAsync("pr2a-sales@kho.test");
+                var whToken = await LoginAsAsync("pr2a-wh@kho.test");
+
+                // 1) Employee blocked (403) on ALL write endpoints across the 7 core controllers
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", empToken);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Products", new { sku = "E1", name = "X", categoryId = catId, price = 1000, costPrice = 500, stockQuantity = 1 })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/Products/1", new { id = 1, sku = "E1", name = "X", categoryId = catId, price = 1000, costPrice = 500, stockQuantity = 1 })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Categories", new { name = "Blocked" })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Suppliers", new { name = "Blocked", phone = "0901111111" })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Customers", new { name = "Blocked", phone = "0901111111" })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/InventoryTransactions", new { productId = 1, type = "IN", quantity = 1 })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/InventoryVouchers", new { type = "IN", items = new[] { new { productId = 1, quantity = 1 } } })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Orders", new { customerId = 1, orderItems = new[] { new { productId = 1, quantity = 1 } } })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/Orders/1/Payment", new { status = "SHIPPED" })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Orders/1/payments", new { amount = 1000, paymentMethod = "Cash" })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Orders/1/returns", new { reason = "No", items = new[] { new { productId = 1, quantity = 1 } } })).StatusCode);
+
+                // 2) SalesStaff cannot write Products or InventoryVouchers, can create/update Customer, TotalPurchased stays server-controlled (0)
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", salesToken);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Products", new { sku = "S1", name = "X", categoryId = catId, price = 1000, costPrice = 500, stockQuantity = 1 })).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/InventoryVouchers", new { type = "IN", items = new[] { new { productId = 1, quantity = 1 } } })).StatusCode);
+
+                var custResp = await client.PostAsJsonAsync("/api/Customers", new { name = "Khách VIP Giả", phone = "0902223334", totalPurchased = 99999999m });
+                Assert.Equal(HttpStatusCode.Created, custResp.StatusCode);
+                var custJson = await custResp.Content.ReadFromJsonAsync<JsonElement>();
+                var custId = custJson.GetProperty("id").GetInt32();
+                Assert.Equal(0m, custJson.GetProperty("totalPurchased").GetDecimal());
+
+                var updCustResp = await client.PutAsJsonAsync($"/api/Customers/{custId}", new { id = custId, name = "Khách Sửa", phone = "0902223334", totalPurchased = 50000000m });
+                Assert.Equal(HttpStatusCode.NoContent, updCustResp.StatusCode);
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    Assert.Equal(0m, (await db.Customers.AsNoTracking().FirstAsync(c => c.Id == custId)).TotalPurchased);
+                }
+
+                // 3) WarehouseStaff cannot create Orders, can create Product (generates OPENING_STOCK tx + batch), cannot overwrite StockQuantity on PUT
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", whToken);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Orders", new { customerId = custId, orderItems = new[] { new { productId = 1, quantity = 1 } } })).StatusCode);
+
+                var prodResp = await client.PostAsJsonAsync("/api/Products", new
+                {
+                    sku = "WH-P1",
+                    name = "Sản phẩm Thủ kho",
+                    categoryId = catId,
+                    price = 50000m,
+                    costPrice = 30000m,
+                    stockQuantity = 10,
+                    minStockLevel = 2
+                });
+                Assert.Equal(HttpStatusCode.Created, prodResp.StatusCode);
+                var prodId = (await prodResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+                // Changing StockQuantity directly on PUT -> 400
+                var overwriteResp = await client.PutAsJsonAsync($"/api/Products/{prodId}", new
+                {
+                    id = prodId,
+                    sku = "WH-P1",
+                    name = "Sản phẩm Thủ kho",
+                    categoryId = catId,
+                    price = 50000m,
+                    costPrice = 30000m,
+                    stockQuantity = 999,
+                    minStockLevel = 2
+                });
+                Assert.Equal(HttpStatusCode.BadRequest, overwriteResp.StatusCode);
+
+                // Updating Price/Name while keeping StockQuantity unchanged -> 204
+                var okUpdResp = await client.PutAsJsonAsync($"/api/Products/{prodId}", new
+                {
+                    id = prodId,
+                    sku = "WH-P1",
+                    name = "Sản phẩm Thủ kho v2",
+                    categoryId = catId,
+                    price = 55000m,
+                    costPrice = 30000m,
+                    stockQuantity = 10,
+                    minStockLevel = 2
+                });
+                Assert.Equal(HttpStatusCode.NoContent, okUpdResp.StatusCode);
+
+                // 4) ADJUST voucher with duplicate positive + negative lines (+10, -6 => net +4) must keep Product.StockQuantity == SUM(ProductBatches.Quantity) == 14
+                var adjResp = await client.PostAsJsonAsync("/api/InventoryVouchers", new
+                {
+                    type = "ADJUST",
+                    note = "Kiểm kê dương và âm cùng mã",
+                    items = new object[]
+                    {
+                        new { productId = prodId, quantity = 10, unitPrice = 30000, batchNumber = "LOT-POS", expiryDate = "2027-06-01" },
+                        new { productId = prodId, quantity = -6, unitPrice = 30000 }
+                    }
+                });
+                Assert.Equal(HttpStatusCode.Created, adjResp.StatusCode);
+
+                using (var scope = factory.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var p = await db.Products.AsNoTracking().FirstAsync(x => x.Id == prodId);
+                    var batchSum = await db.ProductBatches.AsNoTracking().Where(b => b.ProductId == prodId).SumAsync(b => b.Quantity);
+                    var openingTx = await db.InventoryTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.ProductId == prodId && t.ReferenceType == "OPENING_STOCK");
+
+                    Assert.NotNull(openingTx);
+                    Assert.Equal(10, openingTx!.Quantity);
+                    Assert.Equal(14, p.StockQuantity);
+                    Assert.Equal(14, batchSum);
+                }
+            }
+            finally
+            {
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await CleanupDbAsync(connStr);
+                }
+            }
+        }
     }
 }

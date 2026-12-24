@@ -1,9 +1,11 @@
+using System.Data;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Auth;
 using KhoBackend.DTOs.Common;
 using KhoBackend.Helpers;
 using KhoBackend.Models;
 using KhoBackend.Services.Interfaces;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -50,7 +52,14 @@ namespace KhoBackend.Services.Implementations
             };
 
             _context.Users.Add(newUser);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+            {
+                return ServiceResult<UserActionResponseDto>.Fail(400, "Email này đã tồn tại trong hệ thống.");
+            }
 
             await _auditLogService.AddLogAsync(
                 actorEmail,
@@ -93,49 +102,65 @@ namespace KhoBackend.Services.Implementations
             string actorEmail,
             string actorName)
         {
-            var user = await _context.Users.FindAsync(id);
-            if (user == null)
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var result = await strategy.ExecuteAsync(async () =>
             {
-                return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
-            }
-
-            if (currentUserId.HasValue && currentUserId.Value == user.Id && request.Role != "Admin")
-            {
-                return ServiceResult<UserActionResponseDto>.Fail(400, "Bạn không thể tự hạ quyền Admin của chính mình.");
-            }
-
-            if (user.Role == "Admin" && user.IsActive && request.Role != "Admin")
-            {
-                var otherActiveAdmins = await _context.Users
-                    .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
-                if (otherActiveAdmins == 0)
+                _context.ChangeTracker.Clear();
+                await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                var user = await _context.Users.FindAsync(id);
+                if (user == null)
                 {
-                    return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể hạ quyền Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                    await tx.RollbackAsync();
+                    return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
                 }
-            }
 
-            var prevRole = user.Role;
-            if (!string.Equals(prevRole, request.Role, StringComparison.OrdinalIgnoreCase))
-            {
-                user.TokenVersion++;
-            }
-            user.Role = request.Role;
-            _auditLogService.AddLog(
-                actorEmail,
-                actorName,
-                "UPDATE_USER_ROLE",
-                "User",
-                user.Id,
-                $"Đổi quyền {user.Email}: {prevRole} -> {user.Role}");
+                if (currentUserId.HasValue && currentUserId.Value == user.Id && request.Role != "Admin")
+                {
+                    await tx.RollbackAsync();
+                    return ServiceResult<UserActionResponseDto>.Fail(400, "Bạn không thể tự hạ quyền Admin của chính mình.");
+                }
 
-            await _context.SaveChangesAsync();
-            await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, user.Id);
+                if (user.Role == "Admin" && user.IsActive && request.Role != "Admin")
+                {
+                    var otherActiveAdmins = await _context.Users
+                        .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
+                    if (otherActiveAdmins == 0)
+                    {
+                        await tx.RollbackAsync();
+                        return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể hạ quyền Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                    }
+                }
 
-            return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
-            {
-                Message = $"Đã cập nhật quyền của {user.Email} thành {user.Role}.",
-                User = DtoMapper.ToUserDto(user)
+                var prevRole = user.Role;
+                if (!string.Equals(prevRole, request.Role, StringComparison.OrdinalIgnoreCase))
+                {
+                    user.TokenVersion++;
+                }
+                user.Role = request.Role;
+                _auditLogService.AddLog(
+                    actorEmail,
+                    actorName,
+                    "UPDATE_USER_ROLE",
+                    "User",
+                    user.Id,
+                    $"Đổi quyền {user.Email}: {prevRole} -> {user.Role}");
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
+                {
+                    Message = $"Đã cập nhật quyền của {user.Email} thành {user.Role}.",
+                    User = DtoMapper.ToUserDto(user)
+                });
             });
+
+            if (result.Success)
+            {
+                await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, id);
+            }
+
+            return result;
         }
 
         public async Task<ServiceResult<UserActionResponseDto>> UpdateUserStatusAsync(
@@ -145,59 +170,75 @@ namespace KhoBackend.Services.Implementations
             string actorEmail,
             string actorName)
         {
-            var user = await _context.Users.FindAsync(id);
-            if (user == null)
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var result = await strategy.ExecuteAsync(async () =>
             {
-                return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
-            }
-
-            if (currentUserId.HasValue && currentUserId.Value == user.Id && !isActive)
-            {
-                return ServiceResult<UserActionResponseDto>.Fail(400, "Bạn không thể tự khóa tài khoản của chính mình.");
-            }
-
-            if (!isActive && user.Role == "Admin" && user.IsActive)
-            {
-                var otherActiveAdmins = await _context.Users
-                    .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
-                if (otherActiveAdmins == 0)
+                _context.ChangeTracker.Clear();
+                await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                var user = await _context.Users.FindAsync(id);
+                if (user == null)
                 {
-                    return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể khóa Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                    await tx.RollbackAsync();
+                    return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
                 }
-            }
 
-            user.IsActive = isActive;
-            if (!isActive)
-            {
-                user.TokenVersion++;
-                var now = DateTime.UtcNow;
-                var activeTokens = await _context.RefreshTokens
-                    .Where(rt => rt.UserId == user.Id && rt.RevokedAtUtc == null)
-                    .ToListAsync();
-                foreach (var rt in activeTokens)
+                if (currentUserId.HasValue && currentUserId.Value == user.Id && !isActive)
                 {
-                    rt.RevokedAtUtc = now;
-                    rt.RevokeReason = "UserLocked";
+                    await tx.RollbackAsync();
+                    return ServiceResult<UserActionResponseDto>.Fail(400, "Bạn không thể tự khóa tài khoản của chính mình.");
                 }
-            }
-            _auditLogService.AddLog(
-                actorEmail,
-                actorName,
-                "UPDATE_USER_STATUS",
-                "User",
-                user.Id,
-                $"{(isActive ? "Mở khóa" : "Khóa")} tài khoản {user.Email}");
 
-            await _context.SaveChangesAsync();
-            await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, user.Id);
+                if (!isActive && user.Role == "Admin" && user.IsActive)
+                {
+                    var otherActiveAdmins = await _context.Users
+                        .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
+                    if (otherActiveAdmins == 0)
+                    {
+                        await tx.RollbackAsync();
+                        return ServiceResult<UserActionResponseDto>.Fail(400, "Không thể khóa Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                    }
+                }
 
-            return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
-            {
-                Message = isActive
-                    ? $"Đã mở khóa tài khoản {user.Email}."
-                    : $"Đã khóa tài khoản {user.Email} và thu hồi phiên truy cập.",
-                User = DtoMapper.ToUserDto(user)
+                user.IsActive = isActive;
+                if (!isActive)
+                {
+                    user.TokenVersion++;
+                    var now = DateTime.UtcNow;
+                    var activeTokens = await _context.RefreshTokens
+                        .Where(rt => rt.UserId == user.Id && rt.RevokedAtUtc == null)
+                        .ToListAsync();
+                    foreach (var rt in activeTokens)
+                    {
+                        rt.RevokedAtUtc = now;
+                        rt.RevokeReason = "UserLocked";
+                    }
+                }
+                _auditLogService.AddLog(
+                    actorEmail,
+                    actorName,
+                    "UPDATE_USER_STATUS",
+                    "User",
+                    user.Id,
+                    $"{(isActive ? "Mở khóa" : "Khóa")} tài khoản {user.Email}");
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                return ServiceResult<UserActionResponseDto>.Ok(new UserActionResponseDto
+                {
+                    Message = isActive
+                        ? $"Đã mở khóa tài khoản {user.Email}."
+                        : $"Đã khóa tài khoản {user.Email} và thu hồi phiên truy cập.",
+                    User = DtoMapper.ToUserDto(user)
+                });
             });
+
+            if (result.Success)
+            {
+                await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, id);
+            }
+
+            return result;
         }
 
         public async Task<ServiceResult<ApiMessageDto>> DeleteUserAsync(
@@ -206,37 +247,65 @@ namespace KhoBackend.Services.Implementations
             string actorEmail,
             string actorName)
         {
-            var user = await _context.Users.FindAsync(id);
-            if (user == null)
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var result = await strategy.ExecuteAsync(async () =>
             {
-                return ServiceResult<ApiMessageDto>.Fail(404, "Người dùng không tồn tại.");
-            }
-
-            if (currentUserId.HasValue && currentUserId.Value == user.Id)
-            {
-                return ServiceResult<ApiMessageDto>.Fail(400, "Bạn không thể tự xóa tài khoản của chính mình.");
-            }
-
-            if (user.Role == "Admin" && user.IsActive)
-            {
-                var otherActiveAdmins = await _context.Users
-                    .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
-                if (otherActiveAdmins == 0)
+                _context.ChangeTracker.Clear();
+                await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                var user = await _context.Users.FindAsync(id);
+                if (user == null)
                 {
-                    return ServiceResult<ApiMessageDto>.Fail(400, "Không thể xóa Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                    await tx.RollbackAsync();
+                    return ServiceResult<ApiMessageDto>.Fail(404, "Người dùng không tồn tại.");
+                }
+
+                if (currentUserId.HasValue && currentUserId.Value == user.Id)
+                {
+                    await tx.RollbackAsync();
+                    return ServiceResult<ApiMessageDto>.Fail(400, "Bạn không thể tự xóa tài khoản của chính mình.");
+                }
+
+                if (user.Role == "Admin" && user.IsActive)
+                {
+                    var otherActiveAdmins = await _context.Users
+                        .CountAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id);
+                    if (otherActiveAdmins == 0)
+                    {
+                        await tx.RollbackAsync();
+                        return ServiceResult<ApiMessageDto>.Fail(400, "Không thể xóa Quản trị viên đang hoạt động cuối cùng trong hệ thống.");
+                    }
+                }
+
+                var removedEmail = user.Email;
+                _context.Users.Remove(user);
+                _auditLogService.AddLog(actorEmail, actorName, "DELETE_USER", "User", id, $"Xóa tài khoản {removedEmail}");
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                return ServiceResult<ApiMessageDto>.Ok(new ApiMessageDto
+                {
+                    Message = $"Đã xóa tài khoản {removedEmail} thành công."
+                });
+            });
+
+            if (result.Success)
+            {
+                await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, id);
+            }
+
+            return result;
+        }
+
+        private static bool IsUniqueConstraintViolation(DbUpdateException ex)
+        {
+            for (Exception? current = ex; current != null; current = current.InnerException)
+            {
+                if (current is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+                {
+                    return true;
                 }
             }
-
-            var removedEmail = user.Email;
-            _context.Users.Remove(user);
-            _auditLogService.AddLog(actorEmail, actorName, "DELETE_USER", "User", id, $"Xóa tài khoản {removedEmail}");
-            await _context.SaveChangesAsync();
-            await UserAuthCacheHelper.InvalidateUserAsync(_distributedCache, _memoryCache, id);
-
-            return ServiceResult<ApiMessageDto>.Ok(new ApiMessageDto
-            {
-                Message = $"Đã xóa tài khoản {removedEmail} thành công."
-            });
+            return false;
         }
     }
 }

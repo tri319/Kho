@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Chat;
 using KhoBackend.DTOs.Common;
@@ -53,9 +54,12 @@ namespace KhoBackend.Services.Implementations.Copilot
             CancellationToken cancellationToken = default);
     }
 
-    public class LlmGatewayService : ILlmGatewayService
+    public partial class LlmGatewayService : ILlmGatewayService
     {
         private const int MaxTransientRetries = 2;
+
+        [GeneratedRegex(@"^[a-zA-Z0-9._\-/]{1,80}$", RegexOptions.Compiled)]
+        private static partial Regex SafeModelNameRegex();
         private readonly AppDbContext _context;
         private readonly IConfiguration _config;
         private readonly IHttpClientFactory _httpClientFactory;
@@ -147,11 +151,29 @@ namespace KhoBackend.Services.Implementations.Copilot
                 };
             }
 
+            var provider = (cfg.ProviderName ?? "Gemini").Trim().ToLowerInvariant();
+            var model = (cfg.ModelName ?? "gemini-2.5-flash").Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase);
+            if (!IsSafeModelName(model))
+            {
+                return new LlmGatewayResult
+                {
+                    Success = false,
+                    ErrorMessage = "Tên model AI không hợp lệ."
+                };
+            }
+
+            // Mandatory centralized PII masking before leaving backend boundary
+            var anonymizePii = _config.GetValue<bool?>("AiSecurity:AnonymizePiiBeforeExternalCall") ?? true;
+            var safeSystem = anonymizePii ? PiiMasker.MaskPiiInText(systemInstruction) : systemInstruction;
+            var safeUserPrompt = anonymizePii ? PiiMasker.MaskPiiInText(userPrompt) : userPrompt;
+            var safeHistory = SanitizeHistory(history, anonymizePii);
+
             var dailyBudget = _config.GetValue<long?>("AiSecurity:DailyTokenBudget") ?? 500_000L;
+            var estimatedTokens = EstimateRequestTokens(safeSystem, safeHistory, safeUserPrompt, maxOutputTokens);
+            long reservedTokens = 0L;
             if (dailyBudget > 0 && _budgetTracker != null)
             {
-                var usedToday = _budgetTracker.GetUsedToday();
-                if (usedToday >= dailyBudget)
+                if (!_budgetTracker.TryReserve(estimatedTokens, dailyBudget, out var usedToday))
                 {
                     _logger?.LogWarning(
                         "Daily AI token budget reached ({UsedToday}/{DailyBudget}). Switching to internal quantitative fallback.",
@@ -164,11 +186,13 @@ namespace KhoBackend.Services.Implementations.Copilot
                         ErrorMessage = $"Đã chạm ngưỡng ngân sách AI hằng ngày ({usedToday:N0}/{dailyBudget:N0} tokens)."
                     };
                 }
+                reservedTokens = estimatedTokens;
             }
 
-            var apiKey = AiApiKeyProtector.Unprotect(_dataProtectionProvider, cfg.ApiKey);
+            var apiKey = AiApiKeyProtector.Unprotect(_dataProtectionProvider, cfg.ApiKey, _logger);
             if (string.IsNullOrWhiteSpace(apiKey))
             {
+                if (reservedTokens > 0) _budgetTracker?.Reconcile(reservedTokens, 0L);
                 return new LlmGatewayResult
                 {
                     Success = false,
@@ -176,14 +200,9 @@ namespace KhoBackend.Services.Implementations.Copilot
                 };
             }
 
-            var provider = (cfg.ProviderName ?? "Gemini").Trim().ToLowerInvariant();
-            var model = (cfg.ModelName ?? "gemini-3.5-flash").Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase);
-
-            // Mandatory centralized PII masking before leaving backend boundary
-            var anonymizePii = _config.GetValue<bool?>("AiSecurity:AnonymizePiiBeforeExternalCall") ?? true;
-            var safeSystem = anonymizePii ? PiiMasker.MaskPiiInText(systemInstruction) : systemInstruction;
-            var safeUserPrompt = anonymizePii ? PiiMasker.MaskPiiInText(userPrompt) : userPrompt;
-            var safeHistory = SanitizeHistory(history, anonymizePii);
+            var totalDeadlineSec = Math.Clamp(_config.GetValue<int?>("AiSecurity:TotalDeadlineSeconds") ?? 25, 5, 60);
+            using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadlineCts.CancelAfter(TimeSpan.FromSeconds(totalDeadlineSec));
 
             var sw = Stopwatch.StartNew();
             LlmGatewayResult result;
@@ -199,7 +218,7 @@ namespace KhoBackend.Services.Implementations.Copilot
                         safeHistory,
                         safeUserPrompt,
                         maxOutputTokens,
-                        cancellationToken),
+                        deadlineCts.Token),
                     "deepseek" => await CallOpenAiCompatibleAsync(
                         "https://api.deepseek.com/v1/chat/completions",
                         apiKey,
@@ -208,7 +227,7 @@ namespace KhoBackend.Services.Implementations.Copilot
                         safeHistory,
                         safeUserPrompt,
                         maxOutputTokens,
-                        cancellationToken),
+                        deadlineCts.Token),
                     "openrouter" => await CallOpenAiCompatibleAsync(
                         "https://openrouter.ai/api/v1/chat/completions",
                         apiKey,
@@ -217,7 +236,7 @@ namespace KhoBackend.Services.Implementations.Copilot
                         safeHistory,
                         safeUserPrompt,
                         maxOutputTokens,
-                        cancellationToken),
+                        deadlineCts.Token),
                     _ => await CallGeminiWithFallbackAsync(
                         apiKey,
                         model,
@@ -225,7 +244,16 @@ namespace KhoBackend.Services.Implementations.Copilot
                         safeHistory,
                         safeUserPrompt,
                         maxOutputTokens,
-                        cancellationToken)
+                        deadlineCts.Token)
+                };
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                result = new LlmGatewayResult
+                {
+                    Success = false,
+                    ModelUsed = model,
+                    ErrorMessage = $"Hết thời gian chờ phản hồi AI ({totalDeadlineSec}s)."
                 };
             }
             finally
@@ -237,7 +265,18 @@ namespace KhoBackend.Services.Implementations.Copilot
             if (result.Success)
             {
                 KhoTelemetry.RecordAiUsage(result.PromptTokens, result.CompletionTokens, result.ModelUsed);
-                _budgetTracker?.AddUsage(result.PromptTokens + result.CompletionTokens);
+                if (reservedTokens > 0)
+                {
+                    _budgetTracker?.Reconcile(reservedTokens, result.PromptTokens + result.CompletionTokens);
+                }
+                else
+                {
+                    _budgetTracker?.AddUsage(result.PromptTokens + result.CompletionTokens);
+                }
+            }
+            else if (reservedTokens > 0)
+            {
+                _budgetTracker?.Reconcile(reservedTokens, 0L);
             }
 
             return result;
@@ -250,15 +289,52 @@ namespace KhoBackend.Services.Implementations.Copilot
         {
             var keyToTest = !string.IsNullOrWhiteSpace(request?.ApiKey)
                 ? request.ApiKey.Trim()
-                : AiApiKeyProtector.Unprotect(_dataProtectionProvider, config.ApiKey);
+                : AiApiKeyProtector.Unprotect(_dataProtectionProvider, config.ApiKey, _logger);
 
             var modelToTest = !string.IsNullOrWhiteSpace(request?.ModelName)
                 ? request.ModelName.Trim().Replace("models/", "", StringComparison.OrdinalIgnoreCase)
                 : config.ModelName;
 
+            if (!string.IsNullOrWhiteSpace(modelToTest) && !IsSafeModelName(modelToTest))
+            {
+                return ServiceResult<TestAiConnectionResponseDto>.Fail(400, "Tên model AI không hợp lệ.");
+            }
+
             if (string.IsNullOrWhiteSpace(keyToTest))
             {
-                return ServiceResult<TestAiConnectionResponseDto>.Fail(400, "Chưa có API Key Gemini để kiểm tra.");
+                return ServiceResult<TestAiConnectionResponseDto>.Fail(400, "Chưa có API Key để kiểm tra.");
+            }
+
+            var provider = (config.ProviderName ?? "Gemini").Trim().ToLowerInvariant();
+            if (provider is "openai" or "deepseek" or "openrouter")
+            {
+                var endpoint = provider switch
+                {
+                    "deepseek" => "https://api.deepseek.com/v1/chat/completions",
+                    "openrouter" => "https://openrouter.ai/api/v1/chat/completions",
+                    _ => "https://api.openai.com/v1/chat/completions"
+                };
+                var swOai = Stopwatch.StartNew();
+                var pingRes = await CallOpenAiCompatibleAsync(
+                    endpoint,
+                    keyToTest,
+                    string.IsNullOrWhiteSpace(modelToTest) ? (provider == "deepseek" ? "deepseek-chat" : "gpt-4o-mini") : modelToTest,
+                    "Trả lời ngắn gọn 2 từ.",
+                    Array.Empty<(string, string)>(),
+                    "Xin chào",
+                    32,
+                    cancellationToken);
+                swOai.Stop();
+                return ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto
+                {
+                    Ok = pingRes.Success,
+                    Message = pingRes.Success
+                        ? $"Kết nối {config.ProviderName} thành công!"
+                        : $"Kết nối {config.ProviderName} thất bại: {pingRes.ErrorMessage}",
+                    TestedModel = pingRes.ModelUsed,
+                    PingReply = pingRes.Success ? pingRes.Content : null,
+                    LatencyMs = swOai.ElapsedMilliseconds
+                });
             }
 
             var sw = Stopwatch.StartNew();
@@ -666,6 +742,23 @@ namespace KhoBackend.Services.Implementations.Copilot
                 list.Add((role, text));
             }
             return list;
+        }
+
+        private static bool IsSafeModelName(string? model)
+            => !string.IsNullOrWhiteSpace(model) &&
+               !model.Contains("..", StringComparison.Ordinal) &&
+               SafeModelNameRegex().IsMatch(model);
+
+        private static long EstimateRequestTokens(
+            string systemInstruction,
+            IReadOnlyList<(string Role, string Text)> history,
+            string userPrompt,
+            int maxOutputTokens)
+        {
+            long inputChars = (systemInstruction?.Length ?? 0L)
+                + (userPrompt?.Length ?? 0L)
+                + history.Sum(h => (long)(h.Text?.Length ?? 0));
+            return Math.Max(64L, (inputChars / 4L) + Math.Clamp(maxOutputTokens, 32, 4096));
         }
 
         private static string MaskApiKey(string? key)

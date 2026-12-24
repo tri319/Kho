@@ -134,7 +134,7 @@ namespace KhoBackend.Services.Implementations
                 Phone = request.Phone.Trim(),
                 Address = request.Address?.Trim(),
                 Email = request.Email?.Trim(),
-                TotalPurchased = request.TotalPurchased
+                TotalPurchased = 0m
             };
 
             _context.Customers.Add(customer);
@@ -160,7 +160,6 @@ namespace KhoBackend.Services.Implementations
             customer.Phone = request.Phone.Trim();
             customer.Address = request.Address?.Trim();
             customer.Email = request.Email?.Trim();
-            customer.TotalPurchased = request.TotalPurchased;
 
             await _context.SaveChangesAsync();
             return ServiceResult.NoContent();

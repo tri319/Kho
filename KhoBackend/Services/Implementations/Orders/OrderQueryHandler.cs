@@ -1,6 +1,7 @@
 using KhoBackend.Data;
 using KhoBackend.DTOs.Common;
 using KhoBackend.DTOs.Orders;
+using KhoBackend.Helpers;
 using KhoBackend.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -57,13 +58,13 @@ namespace KhoBackend.Services.Implementations.Orders
 
             if (query.FromDate.HasValue)
             {
-                var fromUtc = query.FromDate.Value.Date;
+                var fromUtc = VnTimeHelper.ToUtcStartOfDay(query.FromDate.Value);
                 baseQuery = baseQuery.Where(o => o.OrderDate >= fromUtc);
             }
 
             if (query.ToDate.HasValue)
             {
-                var toUtc = query.ToDate.Value.Date.AddDays(1);
+                var toUtc = VnTimeHelper.ToUtcExclusiveEndOfDay(query.ToDate.Value);
                 baseQuery = baseQuery.Where(o => o.OrderDate < toUtc);
             }
 
@@ -72,7 +73,9 @@ namespace KhoBackend.Services.Implementations.Orders
                 var st = query.Status.Trim().ToUpperInvariant();
                 if (st == "DEBT")
                 {
-                    baseQuery = baseQuery.Where(o => o.Status != "CANCELLED" && (o.TotalAmount - o.PaidAmount) > 0.01m);
+                    baseQuery = baseQuery.Where(o =>
+                        o.Status != "CANCELLED" &&
+                        ((o.TotalAmount - (o.Returns.Sum(r => (decimal?)r.TotalRefundAmount) ?? 0m)) - o.PaidAmount) > 0.01m);
                 }
                 else if (st != "ALL")
                 {
@@ -111,6 +114,39 @@ namespace KhoBackend.Services.Implementations.Orders
                     PendingCount = g.Count(o => o.Status == "PENDING")
                 })
                 .FirstOrDefaultAsync();
+
+            var totalRevenue = agg?.TotalRevenue ?? 0m;
+            var totalPaidAmount = agg?.TotalPaidAmount ?? 0m;
+            var totalDebtAmount = agg?.TotalDebtAmount ?? 0m;
+
+            if ((agg?.TotalCount ?? 0) > 0)
+            {
+                var returnedByOrder = await (
+                    from r in _context.OrderReturns.AsNoTracking()
+                    join o in baseQuery on r.OrderId equals o.Id
+                    where o.Status != "CANCELLED"
+                    group r by new { r.OrderId, o.TotalAmount, o.PaidAmount } into g
+                    select new
+                    {
+                        g.Key.TotalAmount,
+                        g.Key.PaidAmount,
+                        ReturnedAmount = g.Sum(x => x.TotalRefundAmount)
+                    })
+                    .ToListAsync();
+
+                foreach (var row in returnedByOrder)
+                {
+                    var netTotal = Math.Max(0m, row.TotalAmount - row.ReturnedAmount);
+                    totalRevenue -= Math.Max(0m, row.TotalAmount - netTotal);
+
+                    var grossDebt = Math.Max(0m, row.TotalAmount - row.PaidAmount);
+                    var netDebt = Math.Max(0m, netTotal - row.PaidAmount);
+                    totalDebtAmount -= Math.Max(0m, grossDebt - netDebt);
+                }
+
+                totalRevenue = Math.Max(0m, totalRevenue);
+                totalDebtAmount = Math.Max(0m, totalDebtAmount);
+            }
 
             var totalCount = agg?.TotalCount ?? 0;
 
@@ -179,9 +215,9 @@ namespace KhoBackend.Services.Implementations.Orders
                 totalCount,
                 new PagedSummaryDto
                 {
-                    TotalRevenue = agg?.TotalRevenue ?? 0m,
-                    TotalPaidAmount = agg?.TotalPaidAmount ?? 0m,
-                    TotalDebtAmount = agg?.TotalDebtAmount ?? 0m,
+                    TotalRevenue = totalRevenue,
+                    TotalPaidAmount = totalPaidAmount,
+                    TotalDebtAmount = totalDebtAmount,
                     PendingCount = agg?.PendingCount ?? 0
                 },
                 hasNextOverride: hasNextOverride,

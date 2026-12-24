@@ -5,8 +5,10 @@ using System.Text.Json;
 using KhoBackend.Data;
 using KhoBackend.DTOs.Catalog;
 using KhoBackend.DTOs.Chat;
+using KhoBackend.DTOs.Common;
 using KhoBackend.Models;
 using KhoBackend.Services.Implementations;
+using KhoBackend.Services.Implementations.Copilot;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -356,6 +358,18 @@ namespace KhoBackend.Tests
                 var restockJson = await restockResp.Content.ReadFromJsonAsync<RestockDraftSuggestionResponseDto>();
                 Assert.NotNull(restockJson);
                 Assert.Contains(restockJson!.Items, i => i.ProductId == lowStockId && i.SuggestedQuantity > 0);
+                // [P1-10]: Employee must not receive cost/purchase prices from restock draft or advisor/inventory Copilot.
+                Assert.All(restockJson.Items, i => Assert.Equal(0m, i.SuggestedUnitPrice));
+
+                var empAdvisorResp = await client.PostAsJsonAsync("/api/chat/product-advisor", new ProductAiAdvisorRequestDto
+                {
+                    ProductIds = new List<int> { lowStockId },
+                    TaskType = "inventory_capital"
+                });
+                Assert.Equal(HttpStatusCode.OK, empAdvisorResp.StatusCode);
+                var empAdvisorJson = await empAdvisorResp.Content.ReadFromJsonAsync<ProductAiAdvisorResponseDto>();
+                Assert.NotNull(empAdvisorJson);
+                Assert.Equal(0m, empAdvisorJson!.Summary.TotalCostValue);
 
                 var upsellResp = await client.PostAsJsonAsync("/api/chat/suggest-order-upsell", new OrderUpsellRequestDto
                 {
@@ -372,6 +386,47 @@ namespace KhoBackend.Tests
                     TaskType = "restock_forecast"
                 });
                 Assert.Equal(HttpStatusCode.OK, invCopilotResp.StatusCode);
+                var invCopilotJson = await invCopilotResp.Content.ReadFromJsonAsync<ModuleCopilotResponseDto>();
+                Assert.NotNull(invCopilotJson);
+                Assert.DoesNotContain("Nhập:", invCopilotJson!.ContextMetricsSummary);
+                Assert.DoesNotContain("Xuất:", invCopilotJson.ContextMetricsSummary);
+
+                // [P1-10]: Concurrent WarehouseChatContextBuilder calls across separate DbContexts must remain thread-safe,
+                // execute SQL Server aggregations cleanly, and hide cost/capital metrics for non-privileged roles.
+                await using (var cfgCtx = new AppDbContext(opts))
+                {
+                    if (!await cfgCtx.AiApiConfigs.AnyAsync())
+                    {
+                        cfgCtx.AiApiConfigs.Add(new AiApiConfig { ProviderName = "Gemini", ModelName = "fake-model", IsEnabled = true });
+                        await cfgCtx.SaveChangesAsync();
+                    }
+                }
+                var capturedPrompts = new System.Collections.Concurrent.ConcurrentBag<(bool IsAdmin, string SystemPrompt)>();
+                var fakeGateway = new CapturingLlmGateway(sys => capturedPrompts.Add((sys.Contains("(Admin)"), sys)));
+                var emptyCfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["AiSecurity:AnonymizePiiBeforeExternalCall"] = "true"
+                }).Build();
+
+                var concurrentTasks = Enumerable.Range(0, 6).Select(async idx =>
+                {
+                    bool asAdmin = idx % 2 == 0;
+                    await using var taskCtx = new AppDbContext(opts);
+                    var svc = new AiChatService(taskCtx, emptyCfg, new AuditLogService(taskCtx), fakeGateway);
+                    return await svc.AskAsync(
+                        new ChatAskRequestDto { Message = "Tóm tắt kho" },
+                        asAdmin ? "admin@kho.test" : "nv@kho.test",
+                        asAdmin);
+                }).ToList();
+
+                var concurrentResults = await Task.WhenAll(concurrentTasks);
+                Assert.All(concurrentResults, r => Assert.True(r.Success, r.ErrorMessage));
+                Assert.Contains(capturedPrompts, p => p.IsAdmin && p.SystemPrompt.Contains("Vốn kho:") && p.SystemPrompt.Contains("Giá vốn:"));
+                Assert.All(capturedPrompts.Where(p => !p.IsAdmin), p =>
+                {
+                    Assert.DoesNotContain("Vốn kho:", p.SystemPrompt);
+                    Assert.DoesNotContain("Giá vốn:", p.SystemPrompt);
+                });
 
                 var ordCopilotResp = await client.PostAsJsonAsync("/api/chat/copilot", new ModuleCopilotRequestDto
                 {
@@ -421,6 +476,47 @@ namespace KhoBackend.Tests
                 {
                     await CleanupDbAsync(connStr);
                 }
+            }
+        }
+
+        private sealed class CapturingLlmGateway : ILlmGatewayService
+        {
+            private readonly Action<string> _onPrompt;
+            public CapturingLlmGateway(Action<string> onPrompt) => _onPrompt = onPrompt;
+
+            public Task<AiApiConfig> GetOrCreateConfigAsync() =>
+                Task.FromResult(new AiApiConfig { IsEnabled = true, ModelName = "fake-model" });
+
+            public AiConfigSecretStatus GetSecretStatus(AiApiConfig cfg) =>
+                new() { HasApiKey = true, MaskedApiKey = "AIza***test" };
+
+            public string ProtectApiKey(string? plainKey) => plainKey ?? string.Empty;
+
+            public Task<ServiceResult<TestAiConnectionResponseDto>> TestConnectionAsync(
+                TestAiConnectionRequestDto? request,
+                AiApiConfig config,
+                CancellationToken cancellationToken = default) =>
+                Task.FromResult(ServiceResult<TestAiConnectionResponseDto>.Ok(new TestAiConnectionResponseDto { Ok = true }));
+
+            public Task<LlmGatewayResult> GenerateAsync(
+                string systemInstruction,
+                string userPrompt,
+                int maxOutputTokens = 1400,
+                CancellationToken cancellationToken = default)
+            {
+                _onPrompt(systemInstruction);
+                return Task.FromResult(new LlmGatewayResult { Success = true, Content = "ok", ModelUsed = "fake-model" });
+            }
+
+            public Task<LlmGatewayResult> GenerateAsync(
+                string systemInstruction,
+                IReadOnlyList<ChatHistoryItemDto>? history,
+                string userPrompt,
+                int maxOutputTokens = 1400,
+                CancellationToken cancellationToken = default)
+            {
+                _onPrompt(systemInstruction);
+                return Task.FromResult(new LlmGatewayResult { Success = true, Content = "ok", ModelUsed = "fake-model" });
             }
         }
     }

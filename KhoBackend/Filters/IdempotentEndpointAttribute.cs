@@ -96,7 +96,10 @@ namespace KhoBackend.Filters
                 var existing = await idempDb.IdempotencyRecords
                     .AsNoTracking()
                     .FirstOrDefaultAsync(
-                        r => r.UserId == userId && r.IdempotencyKey == idempotencyKey && r.RequestPath == requestPath,
+                        r => r.UserId == userId
+                             && r.RequestMethod == requestMethod
+                             && r.IdempotencyKey == idempotencyKey
+                             && r.RequestPath == requestPath,
                         httpContext.RequestAborted);
 
                 if (existing != null)
@@ -165,7 +168,7 @@ namespace KhoBackend.Filters
             }
 
             var (statusCode, serializedBody) = ExtractResponse(executed.Result, _jsonOptions);
-            if (statusCode >= 500)
+            if (statusCode >= 500 || statusCode == StatusCodes.Status409Conflict || statusCode == StatusCodes.Status429TooManyRequests || statusCode == StatusCodes.Status400BadRequest || statusCode == StatusCodes.Status422UnprocessableEntity)
             {
                 await DeleteLockBestEffortAsync(record.Id);
                 return;
@@ -209,6 +212,7 @@ namespace KhoBackend.Filters
                     db.ChangeTracker.Clear();
                     var existing = await db.IdempotencyRecords.FirstOrDefaultAsync(
                         r => r.UserId == newRecord.UserId
+                             && r.RequestMethod == newRecord.RequestMethod
                              && r.IdempotencyKey == newRecord.IdempotencyKey
                              && r.RequestPath == newRecord.RequestPath,
                         ct);

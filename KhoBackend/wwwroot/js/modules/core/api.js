@@ -100,3 +100,34 @@ export async function api(endpoint, method = 'GET', data = null, extraHeaders = 
     throw err;
   }
 }
+
+export async function apiUpload(endpoint, formData, _retriedAfterRefresh = false) {
+  const headers = {};
+  if (state.token) {
+    headers['Authorization'] = `Bearer ${state.token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    method: 'POST',
+    headers,
+    credentials: 'same-origin',
+    body: formData
+  });
+
+  if (res.status === 401) {
+    if (!_retriedAfterRefresh) {
+      const refreshed = await tryRefreshSession();
+      if (refreshed) {
+        return apiUpload(endpoint, formData, true);
+      }
+    }
+    if (onUnauthorizedCallback) onUnauthorizedCallback();
+    throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+  }
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json?.message || 'Lỗi khi tải ảnh lên máy chủ');
+  }
+  return json;
+}

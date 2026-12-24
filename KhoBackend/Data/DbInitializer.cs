@@ -1,5 +1,6 @@
 using KhoBackend.Helpers;
 using KhoBackend.Models;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace KhoBackend.Data
@@ -10,7 +11,8 @@ namespace KhoBackend.Data
             AppDbContext context,
             IHostEnvironment environment,
             IConfiguration configuration,
-            bool forceRecreate = false)
+            bool forceRecreate = false,
+            IDataProtectionProvider? dataProtectionProvider = null)
         {
             await context.Database.MigrateAsync();
 
@@ -40,7 +42,7 @@ namespace KhoBackend.Data
             await SeedCustomersAsync(context);
             await SeedProductsAsync(context, categoryMap);
             await DemoOperationsSeeder.SeedAsync(context);
-            await SeedAiApiConfigAsync(context);
+            await SeedAiApiConfigAsync(context, configuration, dataProtectionProvider);
         }
 
         private static async Task ResetDemoTablesAsync(AppDbContext context)
@@ -114,10 +116,12 @@ IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'dbo.
 
         private static async Task SeedUsersAsync(AppDbContext context, List<SeedUserItem> seedUsers)
         {
-            var existingEmails = (await context.Users.Select(u => u.Email.ToLower()).ToListAsync()).ToHashSet();
+            var existingEmails = new HashSet<string>(
+                await context.Users.AsNoTracking().Select(u => u.Email).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
             foreach (var item in seedUsers)
             {
-                if (existingEmails.Contains(item.Email.ToLower())) continue;
+                if (existingEmails.Contains(item.Email)) continue;
                 context.Users.Add(new User
                 {
                     Email = item.Email,
@@ -192,16 +196,29 @@ IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'dbo.
             await context.SaveChangesAsync();
         }
 
-        private static async Task SeedAiApiConfigAsync(AppDbContext context)
+        private static async Task SeedAiApiConfigAsync(
+            AppDbContext context,
+            IConfiguration configuration,
+            IDataProtectionProvider? dataProtectionProvider)
         {
             var envKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
             if (await context.AiApiConfigs.AnyAsync() || string.IsNullOrWhiteSpace(envKey)) return;
 
+            var defaultModel = configuration["Gemini:DefaultModel"];
+            if (string.IsNullOrWhiteSpace(defaultModel))
+            {
+                defaultModel = "gemini-2.5-flash";
+            }
+
             context.AiApiConfigs.Add(new AiApiConfig
             {
-                ProviderName = "Gemini", ApiKey = envKey, ModelName = "gemini-3.5-flash", IsEnabled = true,
+                ProviderName = "Gemini",
+                ApiKey = AiApiKeyProtector.Protect(dataProtectionProvider, envKey),
+                ModelName = defaultModel.Trim(),
+                IsEnabled = true,
                 SystemPrompt = "Bạn là Trợ lý AI KhoXR chuyên nghiệp. Hãy trả lời ngắn gọn, chính xác bằng tiếng Việt dựa trên dữ liệu thực tế của kho hàng, đơn hàng, công nợ, khách hàng và nhà cung cấp được cung cấp.",
-                UpdatedAt = DateTime.UtcNow, UpdatedBy = "System Seed"
+                UpdatedAt = DateTime.UtcNow,
+                UpdatedBy = "System Seed"
             });
             await context.SaveChangesAsync();
         }

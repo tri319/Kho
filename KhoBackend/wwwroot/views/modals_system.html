@@ -93,12 +93,15 @@
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Mật Khẩu *</label>
-              <input type="password" class="form-control" id="user-password" required placeholder="Tối thiểu 6 ký tự">
+              <input type="password" class="form-control" id="user-password" required minlength="8" placeholder="Tối thiểu 8 ký tự">
             </div>
             <div class="form-group">
               <label class="form-label">Vai Trò Phân Quyền *</label>
               <select class="form-control" id="user-role" required>
                 <option value="Employee">Nhân viên (Employee)</option>
+                <option value="SalesStaff">Nhân viên bán hàng (SalesStaff)</option>
+                <option value="WarehouseStaff">Thủ kho (WarehouseStaff)</option>
+                <option value="Manager">Quản lý (Manager)</option>
                 <option value="Admin">Quản trị viên (Admin)</option>
               </select>
             </div>

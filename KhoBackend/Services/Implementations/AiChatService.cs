@@ -20,17 +20,12 @@ namespace KhoBackend.Services.Implementations
 
         private static readonly string[] RecommendedModels =
         {
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.6-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-lite-latest",
-            "gemini-3.7-flash",
-            "gemini-3.8-flash",
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-pro",
+            "gemini-2.0-flash",
             "gemini-flash-latest",
-            "gemini-3-flash-preview",
-            "gemini-3.1-pro-preview",
-            "gemini-4-hydrogen"
+            "gemini-flash-lite-latest"
         };
 
         private const string DefaultSystemPrompt =
@@ -49,22 +44,25 @@ namespace KhoBackend.Services.Implementations
             _llmGateway = llmGateway;
         }
 
-        public async Task<AiConfigResponseDto> GetConfigAsync(bool isAdmin)
+        public async Task<AiConfigResponseDto> GetConfigAsync(bool isAdmin, bool canViewDetails = false)
         {
             var cfg = await GetOrCreateTrackedConfigAsync();
             var secretStatus = _llmGateway.GetSecretStatus(cfg);
+            var allowDetails = isAdmin || canViewDetails;
 
             return new AiConfigResponseDto
             {
                 ProviderName = cfg.ProviderName,
                 HasApiKey = secretStatus.HasApiKey,
-                MaskedApiKey = secretStatus.MaskedApiKey,
+                MaskedApiKey = allowDetails ? secretStatus.MaskedApiKey : string.Empty,
                 ApiKey = null,
                 ModelName = string.IsNullOrWhiteSpace(cfg.ModelName) ? "gemini-3.5-flash" : cfg.ModelName,
                 IsEnabled = cfg.IsEnabled,
-                SystemPrompt = string.IsNullOrWhiteSpace(cfg.SystemPrompt) ? DefaultSystemPrompt : cfg.SystemPrompt,
+                SystemPrompt = allowDetails
+                    ? (string.IsNullOrWhiteSpace(cfg.SystemPrompt) ? DefaultSystemPrompt : cfg.SystemPrompt)
+                    : string.Empty,
                 UpdatedAt = cfg.UpdatedAt,
-                UpdatedBy = cfg.UpdatedBy,
+                UpdatedBy = allowDetails ? cfg.UpdatedBy : null,
                 IsAdmin = isAdmin,
                 RecommendedModels = RecommendedModels
             };
@@ -231,7 +229,7 @@ namespace KhoBackend.Services.Implementations
                 TotalMatchedProducts = matchedProducts.Count,
                 AnalyzedDetailCount = topProducts.Count,
                 TotalStockUnits = matchedProducts.Sum(p => p.StockQuantity),
-                TotalCostValue = matchedProducts.Sum(p => p.CostPrice * p.StockQuantity),
+                TotalCostValue = isAdmin ? matchedProducts.Sum(p => p.CostPrice * p.StockQuantity) : 0m,
                 TotalRetailValue = matchedProducts.Sum(p => p.Price * p.StockQuantity),
                 ExpiredCount = matchedProducts.Count(p => p.ExpiryDate.HasValue && p.ExpiryDate.Value.Date < todayUtc),
                 ExpiringSoonCount = matchedProducts.Count(p => p.ExpiryDate.HasValue && p.ExpiryDate.Value.Date >= todayUtc && (p.ExpiryDate.Value.Date - todayUtc).TotalDays <= 30),

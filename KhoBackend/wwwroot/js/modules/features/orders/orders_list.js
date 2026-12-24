@@ -168,14 +168,20 @@ export function renderOrdersTable(orders) {
 
 export async function exportOrdersCsvWeb() {
   try {
-    const allOrders = await api('/api/Orders');
-    if (!allOrders || !allOrders.length) {
+    const allOrders = [];
+    for (let page = 1; page <= 100; page++) {
+      const res = await api(`/api/Orders/paged?page=${page}&pageSize=100&status=ALL`);
+      const items = Array.isArray(res?.items) ? res.items : [];
+      allOrders.push(...items);
+      if (!res?.hasNextPage || items.length === 0) break;
+    }
+    if (!allOrders.length) {
       showToast('Chưa có đơn hàng nào để xuất CSV!', 'warning');
       return;
     }
-    const rows = [['Mã đơn', 'Khách hàng', 'Ngày đặt', 'Nhân viên', 'Trạng thái', 'Tổng tiền', 'Đã thanh toán', 'Còn nợ']];
+    const rows = [['Mã đơn', 'Khách hàng', 'Ngày đặt', 'Nhân viên', 'Trạng thái', 'Tổng tiền', 'Đã trả hàng', 'Đã thanh toán', 'Còn nợ']];
     allOrders.forEach(o => {
-      const { paid, debt } = computeOrderDebtMetrics(o);
+      const { returnedSum, paid, debt } = computeOrderDebtMetrics(o);
       rows.push([
         `#${o.id}`,
         o.customer ? o.customer.name : `Khách #${o.customerId}`,
@@ -183,6 +189,7 @@ export async function exportOrdersCsvWeb() {
         o.createdByName || 'Hệ thống',
         o.status,
         o.totalAmount || 0,
+        returnedSum,
         paid,
         debt
       ]);

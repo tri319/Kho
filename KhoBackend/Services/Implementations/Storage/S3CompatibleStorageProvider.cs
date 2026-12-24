@@ -139,6 +139,10 @@ namespace KhoBackend.Services.Implementations.Storage
             if (Uri.TryCreate(trimmed, UriKind.Absolute, out var abs) &&
                 (abs.Scheme == Uri.UriSchemeHttp || abs.Scheme == Uri.UriSchemeHttps))
             {
+                if (!IsAllowedStorageUri(abs))
+                {
+                    return null;
+                }
                 targetUri = abs;
             }
             else if (!string.IsNullOrWhiteSpace(_publicBaseUrl))
@@ -148,7 +152,11 @@ namespace KhoBackend.Services.Implementations.Storage
                 {
                     rel = $"uploads/{rel}";
                 }
-                Uri.TryCreate($"{_publicBaseUrl}/{rel}", UriKind.Absolute, out targetUri);
+                if (Uri.TryCreate($"{_publicBaseUrl}/{rel}", UriKind.Absolute, out var resolved) &&
+                    IsAllowedStorageUri(resolved))
+                {
+                    targetUri = resolved;
+                }
             }
 
             if (targetUri == null)
@@ -156,6 +164,7 @@ namespace KhoBackend.Services.Implementations.Storage
                 return null;
             }
 
+            const int maxBytes = 10 * 1024 * 1024;
             var client = _httpClientFactory.CreateClient("S3Storage");
             using var response = await client.GetAsync(targetUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
@@ -163,19 +172,42 @@ namespace KhoBackend.Services.Implementations.Storage
                 return null;
             }
 
+            var finalUri = response.RequestMessage?.RequestUri ?? targetUri;
+            if (!IsAllowedStorageUri(finalUri))
+            {
+                return null;
+            }
+
             var contentLength = response.Content.Headers.ContentLength;
-            if (contentLength.HasValue && contentLength.Value > 10 * 1024 * 1024)
+            if (contentLength.HasValue && contentLength.Value > maxBytes)
             {
                 return null;
             }
 
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-            if (bytes.Length == 0 || bytes.Length > 10 * 1024 * 1024)
+            await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var bufferStream = new MemoryStream();
+            var chunk = new byte[81920];
+            long totalRead = 0;
+            int bytesRead;
+            while ((bytesRead = await responseStream.ReadAsync(chunk, cancellationToken)) > 0)
             {
+                totalRead += bytesRead;
+                if (totalRead > maxBytes)
+                {
+                    await bufferStream.DisposeAsync();
+                    return null;
+                }
+                bufferStream.Write(chunk, 0, bytesRead);
+            }
+
+            if (bufferStream.Length == 0)
+            {
+                await bufferStream.DisposeAsync();
                 return null;
             }
 
-            var fileName = Path.GetFileName(targetUri.AbsolutePath);
+            bufferStream.Position = 0;
+            var fileName = Path.GetFileName(finalUri.AbsolutePath);
             if (string.IsNullOrWhiteSpace(fileName))
             {
                 fileName = "product.jpg";
@@ -184,10 +216,53 @@ namespace KhoBackend.Services.Implementations.Storage
             var mediaType = response.Content.Headers.ContentType?.MediaType ?? "image/jpeg";
             return new FileStorageOpenResult
             {
-                Stream = new MemoryStream(bytes),
+                Stream = bufferStream,
                 FileName = fileName,
                 ContentType = mediaType
             };
+        }
+
+        private bool IsAllowedStorageUri(Uri candidate)
+        {
+            if (candidate.Scheme != Uri.UriSchemeHttp && candidate.Scheme != Uri.UriSchemeHttps)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_publicBaseUrl) &&
+                Uri.TryCreate(_publicBaseUrl, UriKind.Absolute, out var pubUri) &&
+                MatchesOriginAndPathPrefix(candidate, pubUri, pubUri.AbsolutePath))
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_endpoint) &&
+                !string.IsNullOrWhiteSpace(_bucket) &&
+                Uri.TryCreate(_endpoint, UriKind.Absolute, out var endUri) &&
+                MatchesOriginAndPathPrefix(candidate, endUri, $"{endUri.AbsolutePath.TrimEnd('/')}/{_bucket}"))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool MatchesOriginAndPathPrefix(Uri candidate, Uri allowedBase, string rawPrefix)
+        {
+            if (!string.Equals(candidate.Scheme, allowedBase.Scheme, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(candidate.Host, allowedBase.Host, StringComparison.OrdinalIgnoreCase) ||
+                candidate.Port != allowedBase.Port)
+            {
+                return false;
+            }
+
+            var normalizedPrefix = rawPrefix.TrimEnd('/');
+            if (string.IsNullOrEmpty(normalizedPrefix))
+            {
+                return candidate.AbsolutePath.StartsWith('/');
+            }
+
+            return candidate.AbsolutePath.StartsWith(normalizedPrefix + "/", StringComparison.Ordinal);
         }
 
         private static byte[] DeriveSigningKey(string secretKey, string dateStamp, string region, string service)

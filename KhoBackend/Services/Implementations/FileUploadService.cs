@@ -41,7 +41,18 @@ namespace KhoBackend.Services.Implementations
             await using var memoryBuffer = new MemoryStream((int)Math.Min(file.Length, MaxFileSizeBytes));
             await using (var uploadStream = file.OpenReadStream())
             {
-                await uploadStream.CopyToAsync(memoryBuffer);
+                var buffer = new byte[81920];
+                long totalRead = 0;
+                int bytesRead;
+                while ((bytesRead = await uploadStream.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
+                {
+                    totalRead += bytesRead;
+                    if (totalRead > MaxFileSizeBytes)
+                    {
+                        return ServiceResult<UploadResponseDto>.Fail(400, "Dung lượng ảnh vượt quá giới hạn 5MB.");
+                    }
+                    await memoryBuffer.WriteAsync(buffer.AsMemory(0, bytesRead));
+                }
             }
 
             var dimensionCheck = InspectMemoryStream(memoryBuffer, extension);

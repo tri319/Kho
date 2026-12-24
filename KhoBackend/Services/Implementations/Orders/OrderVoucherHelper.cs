@@ -58,15 +58,45 @@ namespace KhoBackend.Services.Implementations.Orders
             }
         }
 
-        public static async Task CreateRestoreVoucherForOrderAsync(
+        public static async Task<int> CreateRestoreVoucherForOrderAsync(
             AppDbContext context,
             Order order,
             string? customerName,
             IReadOnlyDictionary<int, Product> lockedProducts,
             string actorName,
             string note,
-            string referenceType = "ORDER")
+            string referenceType = "ORDER",
+            IReadOnlyDictionary<int, int>? alreadyReturnedByProduct = null)
         {
+            var remainingToSkip = alreadyReturnedByProduct != null
+                ? new Dictionary<int, int>(alreadyReturnedByProduct)
+                : new Dictionary<int, int>();
+
+            var restoreLines = new List<(int ProductId, int Quantity, decimal Price)>();
+            foreach (var item in order.OrderItems)
+            {
+                var skipQty = remainingToSkip.GetValueOrDefault(item.ProductId, 0);
+                var deductedSkip = Math.Min(skipQty, item.Quantity);
+                if (deductedSkip > 0)
+                {
+                    remainingToSkip[item.ProductId] = skipQty - deductedSkip;
+                }
+
+                var qtyToRestore = item.Quantity - deductedSkip;
+                if (qtyToRestore > 0)
+                {
+                    restoreLines.Add((item.ProductId, qtyToRestore, item.Price));
+                }
+            }
+
+            if (restoreLines.Count == 0)
+            {
+                return 0;
+            }
+
+            var totalQty = restoreLines.Sum(l => l.Quantity);
+            var totalAmount = restoreLines.Sum(l => l.Price * l.Quantity);
+
             var restoreVoucher = new InventoryVoucher
             {
                 Type = "IN",
@@ -77,40 +107,42 @@ namespace KhoBackend.Services.Implementations.Orders
                 WarehouseKeeperName = actorName,
                 CreatedByName = actorName,
                 Note = note,
-                TotalQuantity = order.OrderItems.Sum(i => i.Quantity),
-                TotalAmount = order.OrderItems.Sum(i => i.Price * i.Quantity)
+                TotalQuantity = totalQty,
+                TotalAmount = totalAmount
             };
             context.InventoryVouchers.Add(restoreVoucher);
             await context.SaveChangesAsync();
             restoreVoucher.VoucherNumber = restoreVoucher.Id.ToString("D7");
 
-            foreach (var item in order.OrderItems)
+            foreach (var line in restoreLines)
             {
-                if (lockedProducts.TryGetValue(item.ProductId, out var prod))
+                if (lockedProducts.TryGetValue(line.ProductId, out var prod))
                 {
-                    prod.StockQuantity += item.Quantity;
-                    await KhoBackend.Helpers.ProductBatchHelper.RestockToBatchesAsync(context, prod, item.Quantity, restoreVoucher.VoucherDate);
+                    prod.StockQuantity += line.Quantity;
+                    await KhoBackend.Helpers.ProductBatchHelper.RestockToBatchesAsync(context, prod, line.Quantity, restoreVoucher.VoucherDate);
                 }
 
                 context.InventoryTransactions.Add(new InventoryTransaction
                 {
-                    ProductId = item.ProductId,
+                    ProductId = line.ProductId,
                     Type = "IN",
-                    Quantity = item.Quantity,
+                    Quantity = line.Quantity,
                     TransactionDate = restoreVoucher.VoucherDate,
                     ReferenceId = order.Id,
                     ReferenceType = referenceType,
                     VoucherId = restoreVoucher.Id,
                     VoucherNumber = restoreVoucher.VoucherNumber,
                     Unit = "Cái",
-                    UnitPrice = item.Price,
-                    LineTotal = item.Price * item.Quantity,
+                    UnitPrice = line.Price,
+                    LineTotal = line.Price * line.Quantity,
                     WarehouseName = restoreVoucher.WarehouseName,
                     PartnerName = restoreVoucher.PartnerName,
                     CreatedByName = actorName,
                     Note = note
                 });
             }
+
+            return totalQty;
         }
     }
 }

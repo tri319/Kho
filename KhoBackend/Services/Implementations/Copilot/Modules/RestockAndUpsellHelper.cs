@@ -10,7 +10,8 @@ namespace KhoBackend.Services.Implementations.Copilot.Modules
         public static async Task<ServiceResult<RestockDraftSuggestionResponseDto>> SuggestRestockDraftAsync(
             AppDbContext context,
             ILlmGatewayService llmGateway,
-            RestockDraftRequestDto? request)
+            RestockDraftRequestDto? request,
+            bool isPrivilegedFinancial = true)
         {
             var targetDays = Math.Clamp(request?.TargetDays ?? 14, 7, 60);
             var maxItems = Math.Clamp(request?.MaxItems ?? 10, 1, 25);
@@ -50,9 +51,11 @@ namespace KhoBackend.Services.Implementations.Copilot.Modules
                 {
                     var suggestedQty = Math.Max(5, targetStock - p.StockQuantity);
                     var latestIn = latestInMap.GetValueOrDefault(p.Id);
-                    var unitPrice = latestIn != null && latestIn.UnitPrice > 0m
-                        ? latestIn.UnitPrice
-                        : (p.CostPrice > 0m ? p.CostPrice : Math.Round(p.Price * 0.78m, 0));
+                    var unitPrice = isPrivilegedFinancial
+                        ? (latestIn != null && latestIn.UnitPrice > 0m
+                            ? latestIn.UnitPrice
+                            : (p.CostPrice > 0m ? p.CostPrice : Math.Round(p.Price * 0.78m, 0)))
+                        : 0m;
 
                     var reason = p.StockQuantity <= p.MinStockLevel
                         ? $"Tồn ({p.StockQuantity}) <= định mức ({p.MinStockLevel})"

@@ -13,6 +13,8 @@ namespace KhoBackend.Extensions
         public static IServiceCollection AddKhoApplicationServices(this IServiceCollection services)
         {
             services.AddHttpClient();
+            services.AddHttpClient("FacebookGraph", client => client.Timeout = TimeSpan.FromSeconds(25));
+            services.AddHttpClient("S3Storage", client => client.Timeout = TimeSpan.FromSeconds(30));
             services.AddSingleton<AiTokenBudgetTracker>();
 
             services.AddScoped<IAuditLogService, AuditLogService>();
@@ -35,10 +37,12 @@ namespace KhoBackend.Extensions
             services.AddSingleton<IFacebookPageTokenProtector, FacebookPageTokenProtectorService>();
             services.AddScoped<IAiFacebookPostService, AiFacebookPostService>();
             services.AddScoped<IMessengerSalesService, AiMessengerSalesService>();
-            services.AddSingleton<IMessengerWebhookQueue, ChannelMessengerWebhookQueue>();
+            services.AddSingleton<MessengerWebhookSignal>();
+            services.AddScoped<IMessengerWebhookQueue, SqlMessengerWebhookQueue>();
             services.AddScoped<IFileUploadService, FileUploadService>();
 
             services.AddHostedService<ExpiredOrderHoldReleaseWorker>();
+            services.AddHostedService<IdempotencyCleanupWorker>();
             services.AddHostedService<ScheduledEmailReportWorker>();
             services.AddHostedService<MessengerWebhookWorker>();
 

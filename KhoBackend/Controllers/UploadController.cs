@@ -19,6 +19,8 @@ namespace KhoBackend.Controllers
 
         [HttpPost]
         [EnableRateLimiting("upload_quota")]
+        [RequestSizeLimit(6_291_456)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 6_291_456)]
         public async Task<IActionResult> UploadImage(IFormFile? file, [FromQuery] string? folder = null)
         {
             return FromServiceResult(await _fileUploadService.UploadImageAsync(file, folder));

@@ -85,12 +85,19 @@ export function syncDrawerBadges() {
 }
 
 const viewLoaders = {};
+const PRIVILEGED_VIEWS = new Set(['reports', 'users']);
 
 export function registerViewLoaders(loaders) {
   Object.assign(viewLoaders, loaders);
 }
 
 export function switchView(viewName) {
+  const role = String(state.user?.role || '').toLowerCase();
+  const canManage = role === 'admin' || role === 'manager';
+  if (PRIVILEGED_VIEWS.has(viewName) && !canManage) {
+    viewName = 'dashboard';
+  }
+
   state.currentView = viewName;
 
   document.querySelectorAll('.nav-link').forEach(link => {

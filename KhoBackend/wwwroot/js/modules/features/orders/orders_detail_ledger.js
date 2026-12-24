@@ -2,11 +2,11 @@ import { state } from '../../core/state.js';
 import { api, createIdempotencyKey } from '../../core/api.js';
 import { formatCurrency, formatDate, escapeHtml, getProductImageUrl } from '../../core/utils.js';
 import { showToast, openModal, closeModal } from '../../core/ui.js';
-import { loadProducts } from '../products.js?v=20261203_v27';
-import { loadTransactions } from '../inventory.js?v=20261203_v27';
-import { loadCustomers } from '../partners.js?v=20261203_v27';
-import { loadDashboard } from '../dashboard.js?v=20261203_v27';
-import { loadReports } from '../reports.js?v=20261203_v27';
+import { loadProducts } from '../products.js?v=20261225_v33';
+import { loadTransactions } from '../inventory.js?v=20261225_v33';
+import { loadCustomers } from '../partners.js?v=20261225_v33';
+import { loadDashboard } from '../dashboard.js?v=20261225_v33';
+import { loadReports } from '../reports.js?v=20261225_v35';
 import {
   ORDER_STATUS_LABELS,
   normalizeOrderStatus,
@@ -91,11 +91,19 @@ export async function viewOrderDetail(orderId) {
   const returnsSectionHtml = buildReturnsSectionHtml(order, returns);
 
   const podSectionHtml = (() => {
-    const hasGps = order.deliveryLatitude != null && order.deliveryLongitude != null;
+    const lat = Number(order.deliveryLatitude);
+    const lng = Number(order.deliveryLongitude);
+    const hasGps = order.deliveryLatitude != null && order.deliveryLongitude != null && Number.isFinite(lat) && Number.isFinite(lng);
     const hasImg = !!order.deliveryProofImageUrl;
     if (!hasGps && !hasImg && !order.deliveredAt) return '';
-    const imgSrc = hasImg ? getProductImageUrl(order.deliveryProofImageUrl) : '';
-    const mapsUrl = hasGps ? `https://www.google.com/maps?q=${order.deliveryLatitude},${order.deliveryLongitude}` : '';
+    const rawImgSrc = hasImg ? String(getProductImageUrl(order.deliveryProofImageUrl) || '').trim() : '';
+    const isSafeImgUrl = rawImgSrc && (
+      (rawImgSrc.startsWith('/') && !rawImgSrc.startsWith('//')) ||
+      rawImgSrc.startsWith('https://') ||
+      rawImgSrc.startsWith('http://')
+    );
+    const safeImgSrc = isSafeImgUrl ? escapeHtml(rawImgSrc) : '';
+    const mapsUrl = hasGps ? escapeHtml(`https://www.google.com/maps?q=${lat},${lng}`) : '';
     return `
       <div style="padding: 14px; background: rgba(31, 157, 99, 0.08); border: 1px solid rgba(31, 157, 99, 0.25); border-radius: 12px; margin-bottom: 16px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
@@ -103,14 +111,14 @@ export async function viewOrderDetail(orderId) {
             <i class="fa-solid fa-location-dot"></i>
             Xác Thực Giao Hàng (Proof of Delivery)
           </div>
-          ${hasGps ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><i class="fa-solid fa-map-location-dot"></i> Xem trên Google Maps</a>` : ''}
+          ${hasGps ? `<a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm"><i class="fa-solid fa-map-location-dot"></i> Xem trên Google Maps</a>` : ''}
         </div>
         <div style="display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap;">
-          ${hasImg ? `<a href="${imgSrc}" target="_blank" rel="noopener" title="Bấm xem ảnh kích thước đầy đủ"><img src="${imgSrc}" alt="Ảnh bàn giao" style="width: 130px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(0,0,0,0.12);"></a>` : ''}
+          ${safeImgSrc ? `<a href="${safeImgSrc}" target="_blank" rel="noopener noreferrer" title="Bấm xem ảnh kích thước đầy đủ"><img src="${safeImgSrc}" alt="Ảnh bàn giao" style="width: 130px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(0,0,0,0.12);"></a>` : ''}
           <div style="flex: 1; min-width: 200px; font-size: 12.5px; line-height: 1.6;">
             <div><strong>Người giao:</strong> ${escapeHtml(order.deliveredByName || order.createdByName || '--')}</div>
             <div><strong>Thời gian giao:</strong> ${order.deliveredAt ? formatDate(order.deliveredAt) : '--'}</div>
-            ${hasGps ? `<div><strong>Tọa độ GPS:</strong> <code>${Number(order.deliveryLatitude).toFixed(6)}, ${Number(order.deliveryLongitude).toFixed(6)}</code> ${order.deliveryAccuracyMeters != null ? `(±${Math.round(order.deliveryAccuracyMeters)}m)` : ''}</div>` : ''}
+            ${hasGps ? `<div><strong>Tọa độ GPS:</strong> <code>${lat.toFixed(6)}, ${lng.toFixed(6)}</code> ${order.deliveryAccuracyMeters != null ? `(±${Math.round(order.deliveryAccuracyMeters)}m)` : ''}</div>` : ''}
             ${order.deliveryAddressNote ? `<div><strong>Ghi chú giao hàng:</strong> ${escapeHtml(order.deliveryAddressNote)}</div>` : ''}
           </div>
         </div>

@@ -52,6 +52,7 @@ namespace KhoBackend.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin,Manager,WarehouseStaff")]
         [IdempotentEndpoint]
         public async Task<IActionResult> CreateVoucher([FromBody] CreateVoucherRequestDto request)
         {

@@ -10,7 +10,10 @@ services:
     volumes:
       - sqlserver_data:/var/opt/mssql
     ports:
-      - "${SQLSERVER_PORT:-1433}:1433"
+      # Chỉ bind localhost để tránh phơi cổng SQL Server 1433 ra Internet/LAN
+      - "127.0.0.1:${SQLSERVER_PORT:-1433}:1433"
+    networks:
+      - khoxr_net
     healthcheck:
       test:
         [
@@ -36,19 +39,21 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
       ASPNETCORE_URLS: "http://0.0.0.0:5187"
-      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=KhoAppDB;User Id=sa;Password=${SA_PASSWORD};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;"
+      # Khuyến nghị Production: cấu hình SQLSERVER_APP_USER / SQLSERVER_APP_PASSWORD ít đặc quyền thay cho 'sa'
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=KhoAppDB;User Id=${SQLSERVER_APP_USER:-sa};Password=${SQLSERVER_APP_PASSWORD:-${SA_PASSWORD}};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true;"
       JWT_SECRET_KEY: "${JWT_SECRET_KEY}"
       KHO_BOOTSTRAP_ADMIN_USER: "${KHO_BOOTSTRAP_ADMIN_USER}"
       KHO_BOOTSTRAP_ADMIN_PASSWORD: "${KHO_BOOTSTRAP_ADMIN_PASSWORD}"
       DataProtection__KeysDirectory: "/app/keys"
       Logging__RollingFile__Directory: "/app/logs"
-      Networking__TrustedNetworks__0: "172.16.0.0/12"
-      Networking__TrustedNetworks__1: "192.168.0.0/16"
-      Networking__TrustedNetworks__2: "10.0.0.0/8"
+      # Chỉ tin cậy đúng IP tĩnh của container nginx reverse proxy (không tin cậy toàn bộ RFC1918)
+      Networking__TrustedProxies__0: "172.28.0.10"
     volumes:
       - uploads_data:/app/wwwroot/uploads
       - logs_data:/app/logs
       - dataprotection_keys:/app/keys
+    networks:
+      - khoxr_net
     expose:
       - "5187"
 
@@ -62,6 +67,16 @@ services:
       - "${HTTP_PORT:-80}:80"
     volumes:
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      khoxr_net:
+        ipv4_address: 172.28.0.10
+
+networks:
+  khoxr_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
 
 volumes:
   sqlserver_data:

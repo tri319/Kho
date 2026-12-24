@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/copilot_model.dart';
 import '../../data/repositories/chat_repository.dart';
+import '../../features/auth/providers/auth_provider.dart';
+import '../providers/repository_providers.dart';
 import '../theme/app_theme.dart';
 import 'ai_and_automation_hub_sheet.dart';
 import 'glass_widgets.dart';
@@ -65,7 +67,7 @@ class AiCopilotSheet extends ConsumerStatefulWidget {
 
 class _AiCopilotSheetState extends ConsumerState<AiCopilotSheet> {
   final TextEditingController _promptController = TextEditingController();
-  final ChatRepository _chatRepository = ChatRepository();
+  ChatRepository get _chatRepository => ref.read(chatRepositoryProvider);
 
   late String _selectedTask;
   DateTimeRange? _dateRange;
@@ -222,14 +224,15 @@ class _AiCopilotSheetState extends ConsumerState<AiCopilotSheet> {
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Cấu hình AI & Tự động hóa',
-                        icon: const Icon(Icons.key_rounded, size: 20),
-                        onPressed: () => showAiAndAutomationHubSheet(
-                          context: context,
-                          initialTabIndex: 0,
+                      if (ref.watch(authProvider).canManageEmailReports)
+                        IconButton(
+                          tooltip: 'Cấu hình AI & Tự động hóa',
+                          icon: const Icon(Icons.key_rounded, size: 20),
+                          onPressed: () => showAiAndAutomationHubSheet(
+                            context: context,
+                            initialTabIndex: 0,
+                          ),
                         ),
-                      ),
                       IconButton(
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () => Navigator.pop(context),

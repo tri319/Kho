@@ -30,6 +30,8 @@ namespace KhoBackend.Services.Implementations
         private readonly IDistributedCache? _distributedCache;
         private readonly ILogger<AuthService>? _logger;
         private const string GoogleClientId = "859134073878-kr4krund30dmhbv4q5oaepjegvt3fgu7.apps.googleusercontent.com";
+        private static readonly Lazy<string> DummyPasswordHash =
+            new(() => PasswordHelper.HashPassword("KhoXR-Timing-Equalization-Dummy-Secret-2026!"));
 
         public AuthService(
             AppDbContext context,
@@ -56,11 +58,13 @@ namespace KhoBackend.Services.Implementations
 
             if (user == null)
             {
+                _ = PasswordHelper.VerifyPassword(request.Password, DummyPasswordHash.Value);
                 KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(400, "Email hoặc mật khẩu không chính xác.");
             }
 
-            if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > DateTime.UtcNow)
+            var nowUtc = DateTime.UtcNow;
+            if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > nowUtc)
             {
                 KhoTelemetry.RecordAuthFailure();
                 return ServiceResult<LoginResponseDto>.Fail(
@@ -70,30 +74,37 @@ namespace KhoBackend.Services.Implementations
 
             if (string.IsNullOrEmpty(user.PasswordHash))
             {
+                _ = PasswordHelper.VerifyPassword(request.Password, DummyPasswordHash.Value);
                 KhoTelemetry.RecordAuthFailure();
-                return ServiceResult<LoginResponseDto>.Fail(400, "Tài khoản này được đăng ký qua Google. Vui lòng chọn 'Đăng nhập bằng Google'.");
+                return ServiceResult<LoginResponseDto>.Fail(400, "Email hoặc mật khẩu không chính xác.");
             }
 
             if (!PasswordHelper.VerifyPassword(request.Password, user.PasswordHash))
             {
                 KhoTelemetry.RecordAuthFailure();
-                if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value <= DateTime.UtcNow)
-                {
-                    user.FailedLoginCount = 0;
-                    user.LockoutEndUtc = null;
-                }
+                var lockUntil = nowUtc.AddMinutes(LockoutDurationMinutes);
 
-                user.FailedLoginCount++;
-                if (user.FailedLoginCount >= MaxFailedLoginAttempts)
+                // Atomic SQL increment prevents concurrent wrong-password bursts from bypassing lockout threshold.
+                await _context.Users
+                    .Where(u => u.Id == user.Id)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(
+                            u => u.FailedLoginCount,
+                            u => (u.LockoutEndUtc != null && u.LockoutEndUtc <= nowUtc) ? 1 : u.FailedLoginCount + 1)
+                        .SetProperty(
+                            u => u.LockoutEndUtc,
+                            u => ((u.LockoutEndUtc != null && u.LockoutEndUtc <= nowUtc) ? 1 : u.FailedLoginCount + 1) >= MaxFailedLoginAttempts
+                                ? (DateTime?)lockUntil
+                                : null));
+
+                await _context.Entry(user).ReloadAsync();
+                if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > nowUtc)
                 {
-                    user.LockoutEndUtc = DateTime.UtcNow.AddMinutes(LockoutDurationMinutes);
-                    await _context.SaveChangesAsync();
                     return ServiceResult<LoginResponseDto>.Fail(
                         429,
                         $"Tài khoản đã tạm thời bị khóa trong {LockoutDurationMinutes} phút do nhập sai mật khẩu quá {MaxFailedLoginAttempts} lần. Vui lòng thử lại sau.");
                 }
 
-                await _context.SaveChangesAsync();
                 return ServiceResult<LoginResponseDto>.Fail(400, "Email hoặc mật khẩu không chính xác.");
             }
 
@@ -513,13 +524,15 @@ namespace KhoBackend.Services.Implementations
                 return ServiceResult<UserActionResponseDto>.Fail(404, "Người dùng không tồn tại.");
             }
 
-            if (!string.IsNullOrEmpty(user.PasswordHash))
+            if (string.IsNullOrEmpty(user.PasswordHash))
             {
-                if (string.IsNullOrEmpty(request.CurrentPassword) ||
-                    !PasswordHelper.VerifyPassword(request.CurrentPassword, user.PasswordHash))
-                {
-                    return ServiceResult<UserActionResponseDto>.Fail(400, "Mật khẩu hiện tại không chính xác.");
-                }
+                return ServiceResult<UserActionResponseDto>.Fail(400, "Tài khoản đăng nhập bằng Google chưa hỗ trợ tự đặt mật khẩu không qua xác thực lại. Vui lòng liên hệ Quản trị viên.");
+            }
+
+            if (string.IsNullOrEmpty(request.CurrentPassword) ||
+                !PasswordHelper.VerifyPassword(request.CurrentPassword, user.PasswordHash))
+            {
+                return ServiceResult<UserActionResponseDto>.Fail(400, "Mật khẩu hiện tại không chính xác.");
             }
 
             var now = DateTime.UtcNow;
