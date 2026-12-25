@@ -20,7 +20,7 @@ import {
   handleProductAutoFillClick,
   openPrintBarcodeModal,
   printBarcodeLabels
-} from './products/products_modal_autofill.js';
+} from './products/products_modal_autofill.js?v=20261225_v36';
 import {
   loadCategories,
   filterCategoriesTable,

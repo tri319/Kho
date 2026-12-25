@@ -9,7 +9,6 @@ class SpatialTopBar extends StatelessWidget {
   final Map<String, dynamic>? user;
   final VoidCallback onOpenDrawer;
   final VoidCallback onOpenAiChat;
-  final VoidCallback onOpenServerDialog;
 
   const SpatialTopBar({
     super.key,
@@ -17,7 +16,6 @@ class SpatialTopBar extends StatelessWidget {
     required this.user,
     required this.onOpenDrawer,
     required this.onOpenAiChat,
-    required this.onOpenServerDialog,
   });
 
   @override
@@ -28,7 +26,6 @@ class SpatialTopBar extends StatelessWidget {
     final resolvedAvatar = ApiConstants.resolveImageUrl(
       user?['pictureUrl']?.toString(),
     );
-    final compactServerButton = topActions.length > 1;
 
     return ClipRect(
       child: BackdropFilter(
@@ -118,61 +115,6 @@ class SpatialTopBar extends StatelessWidget {
                           tooltip: 'Trợ lý AI dữ liệu kho',
                           onTap: onOpenAiChat,
                         ),
-                        const SizedBox(width: 6),
-                        if (compactServerButton)
-                          GlassCircleButton(
-                            size: 36,
-                            icon: Icons.settings_outlined,
-                            tooltip: 'Cài đặt kết nối máy chủ',
-                            onTap: onOpenServerDialog,
-                          )
-                        else
-                          Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(999),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(999),
-                              onTap: onOpenServerDialog,
-                              child: Ink(
-                                height: 36,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.92),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: Colors.white),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF1C1917)
-                                          .withValues(alpha: 0.05),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.settings_outlined,
-                                      size: 15,
-                                      color: AppTheme.obsidian,
-                                    ),
-                                    SizedBox(width: 5),
-                                    Text(
-                                      'Máy chủ',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.obsidian,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
                         const SizedBox(width: 6),
                         GestureDetector(
                           onTap: onOpenDrawer,

@@ -1,0 +1,22 @@
+# Mau cau hinh Cloudflare Named Tunnel (khi da co ten mien rieng, vi du: kho.tenmien.vn)
+#
+# Buoc 1: .\scripts\cloudflared.exe tunnel login
+# Buoc 2: .\scripts\cloudflared.exe tunnel create khoxr-prod
+# Buoc 3: Copy file nay thanh %USERPROFILE%\.cloudflared\config.yml va dien TUNNEL_UUID + ten mien that
+# Buoc 4: .\scripts\cloudflared.exe tunnel route dns khoxr-prod kho.tenmien.vn
+# Buoc 5: .\scripts\cloudflared.exe tunnel run khoxr-prod
+#
+# Sau khi co ten mien co dinh:
+# - Them https://kho.tenmien.vn vao Google Cloud Console > Authorized JavaScript origins
+# - Cap nhat Webhook Facebook Messenger: https://kho.tenmien.vn/api/messenger/webhook
+# - Build APK Release: flutter build apk --release --dart-define=API_BASE_URL=https://kho.tenmien.vn
+
+tunnel: <TUNNEL_UUID>
+credentials-file: C:\Users\<USER>\.cloudflared\<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: kho.tenmien.vn
+    service: http://127.0.0.1:5187
+    originRequest:
+      noTLSVerify: false
+  - service: http_status:404

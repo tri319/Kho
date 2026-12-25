@@ -299,7 +299,9 @@ void main() {
       ];
 
       for (final value in defaults) {
-        expect(value, contains('127.0.0.1'));
+        final uri = Uri.parse(value);
+        expect(uri.host, equals('khoxr.runasp.net'));
+        expect(uri.scheme, anyOf('https', 'http'));
         expect(privateLanIpRegex.hasMatch(value), isFalse,
             reason: 'Không được hardcode IP LAN riêng trong $value');
       }

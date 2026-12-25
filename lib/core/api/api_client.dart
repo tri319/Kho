@@ -140,9 +140,17 @@ Future<standard_http.Response> _executeWithFallback(
   try {
     return await executor(targetUrl).timeout(timeout);
   } catch (e) {
-    final shouldFallback = e is TimeoutException
-        ? allowFallbackOnTimeout
-        : _isNetworkConnectionError(e);
+    final isLocalLoopback = targetUrl.host == '127.0.0.1' || targetUrl.host == 'localhost';
+    final isRemoteHost = targetUrl.scheme == 'https' || !isLocalLoopback;
+    final shouldFallback = !isRemoteHost &&
+        (e is TimeoutException ? allowFallbackOnTimeout : _isNetworkConnectionError(e));
+
+    if (isRemoteHost && (e is TimeoutException || _isNetworkConnectionError(e))) {
+      throw BackendConnectionException(
+        'Không thể kết nối đến máy chủ (${targetUrl.host}). Vui lòng kiểm tra kết nối Internet và thử lại.',
+        details: e.toString(),
+      );
+    }
 
     if (shouldFallback) {
       final alternateUrl = _getAlternateUrl(targetUrl);

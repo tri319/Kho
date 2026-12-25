@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'glass_widgets.dart';
-import 'server_connection_dialog.dart';
 
 class CommonErrorWidget extends StatelessWidget {
   final Object error;
@@ -36,7 +35,7 @@ class CommonErrorWidget extends StatelessWidget {
 
     final title = customTitle ?? (isConnErr ? 'Mất kết nối máy chủ' : 'Đã xảy ra sự cố');
     final message = isConnErr
-        ? 'Không thể kết nối đến máy chủ backend. Vui lòng kiểm tra cáp USB hoặc đảm bảo điện thoại cùng mạng Wi-Fi với máy tính.'
+        ? 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối Internet và thử lại.'
         : rawError.replaceFirst('Exception: ', '').replaceFirst('ClientException: ', '');
 
     return Center(
@@ -95,21 +94,6 @@ class CommonErrorWidget extends StatelessWidget {
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh_rounded, size: 17, color: AppTheme.solarGold),
                       label: Text(retryLabel ?? 'Thử lại'),
-                    ),
-                  if (isConnErr)
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (_) => ServerConnectionDialog(
-                            onConnected: () {
-                              if (onRetry != null) onRetry!();
-                            },
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.settings_ethernet_rounded, size: 17),
-                      label: const Text('Đổi máy chủ'),
                     ),
                 ],
               ),

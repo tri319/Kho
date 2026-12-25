@@ -14,12 +14,12 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('vi_VN', null);
 
-  // Khôi phục máy chủ ưu tiên đã lưu trước đó nếu có
+  // Luôn kết nối mặc định về máy chủ web và xóa host tạm cũ nếu có
   final prefs = await SharedPreferences.getInstance();
-  final savedHost = prefs.getString('preferred_server_host');
-  if (savedHost != null && savedHost.isNotEmpty) {
-    ApiConstants.activeHost = savedHost;
+  if (prefs.containsKey('preferred_server_host')) {
+    await prefs.remove('preferred_server_host');
   }
+  ApiConstants.activeHost = ApiConstants.defaultBaseUrl;
 
   runApp(
     // Bọc toàn bộ ứng dụng bằng ProviderScope để Riverpod hoạt động

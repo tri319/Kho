@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/glass_widgets.dart';
-import '../../../core/widgets/server_connection_dialog.dart';
 import '../providers/auth_provider.dart';
 
 class AuthErrorBanner extends StatelessWidget {
@@ -24,7 +23,7 @@ class AuthErrorBanner extends StatelessWidget {
         lower.contains('errno = 111') ||
         lower.contains('không thể kết nối');
     final displayMsg = isConnErr
-        ? 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra cáp USB hoặc Wi-Fi.'
+        ? 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối Internet.'
         : error;
 
     return GlassCard(
@@ -48,14 +47,6 @@ class AuthErrorBanner extends StatelessWidget {
               ),
             ),
           ),
-          if (isConnErr)
-            TextButton(
-              onPressed: () => ServerConnectionDialog.show(context),
-              child: const Text(
-                'Đổi',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-              ),
-            ),
           GestureDetector(
             onTap: onClear,
             child: const Icon(

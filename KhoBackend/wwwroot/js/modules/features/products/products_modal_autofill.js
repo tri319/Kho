@@ -1,3 +1,4 @@
+import { state } from '../../core/state.js';
 import { api, apiUpload } from '../../core/api.js';
 import { formatCurrency, getProductImageUrl, escapeHtml } from '../../core/utils.js';
 import { showToast, openModal, closeModal } from '../../core/ui.js';

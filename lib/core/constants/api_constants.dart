@@ -1,19 +1,20 @@
 import 'package:flutter/foundation.dart';
 
 class ApiConstants {
-  static const String defaultBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:5187',
-  );
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
-  // Kết nối qua cáp USB bằng ADB reverse (adb reverse tcp:5187 tcp:5187)
+  // Tạm thời dùng HTTP ở bản debug khi chờ MonsterASP bật HTTPS; bản profile/release luôn bắt buộc HTTPS.
+  static const String defaultBaseUrl = _envBaseUrl != ''
+      ? _envBaseUrl
+      : (kDebugMode ? 'http://khoxr.runasp.net' : 'https://khoxr.runasp.net');
+
   static const String defaultUsbHost = defaultBaseUrl;
   static const String defaultLanHost = String.fromEnvironment(
     'API_LAN_URL',
     defaultValue: defaultBaseUrl,
   );
 
-  // Host đang được sử dụng (có thể thay đổi qua ServerConnectionDialog và lưu trong máy)
+  // Máy chủ web mặc định của hệ thống
   static String activeHost = defaultBaseUrl;
 
   static const String host = defaultBaseUrl;

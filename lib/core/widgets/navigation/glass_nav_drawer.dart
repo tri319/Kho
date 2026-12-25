@@ -10,7 +10,6 @@ import '../../constants/api_constants.dart';
 import '../../theme/app_theme.dart';
 import '../ai_and_automation_hub_sheet.dart';
 import '../glass_widgets.dart';
-import '../server_connection_dialog.dart';
 
 class GlassNavDrawer extends ConsumerWidget {
   final int selectedIndex;
@@ -303,48 +302,6 @@ class GlassNavDrawer extends ConsumerWidget {
                             MaterialPageRoute(
                               builder: (_) => const AiChatScreen(),
                             ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-                    child: Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(14),
-                      child: ListTile(
-                        dense: true,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        leading: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.9),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppTheme.border),
-                          ),
-                          child: const Icon(
-                            Icons.settings_ethernet_rounded,
-                            color: AppTheme.obsidian,
-                            size: 17,
-                          ),
-                        ),
-                        title: const Text(
-                          'Kết nối máy chủ (USB / Wi-Fi)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                        onTap: () {
-                          Navigator.pop(context);
-                          ServerConnectionDialog.show(
-                            context,
-                            onConnected: onServerConnected,
                           );
                         },
                       ),

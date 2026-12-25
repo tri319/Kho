@@ -407,6 +407,7 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
                         });
                       }
                       return DropdownButtonFormField<int>(
+                        isExpanded: true,
                         initialValue: effectiveId,
                         decoration: const InputDecoration(
                           labelText: 'Danh mục sản phẩm',
@@ -417,7 +418,11 @@ class _AddProductBottomSheetState extends ConsumerState<AddProductBottomSheet> {
                             .map(
                               (c) => DropdownMenuItem<int>(
                                 value: c.id!,
-                                child: Text(c.name),
+                                child: Text(
+                                  c.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),

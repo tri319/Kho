@@ -83,3 +83,12 @@ android/key.properties
 
 # Large standalone binaries
 scripts/cloudflared.exe
+
+# Generated active nginx config for VPS deployment
+deploy/nginx.active.conf
+
+# Local publish staging folder for MonsterASP.NET
+publish_monsterasp/
+
+# Local SQL backups & exports
+backups/

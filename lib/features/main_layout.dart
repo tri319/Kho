@@ -6,7 +6,6 @@ import '../core/widgets/glass_widgets.dart';
 import '../core/widgets/navigation/glass_nav_drawer.dart';
 import '../core/widgets/navigation/spatial_top_bar.dart';
 import '../core/widgets/pdf_preview_screen.dart';
-import '../core/widgets/server_connection_dialog.dart';
 import '../data/models/order_model.dart';
 import '../data/models/product_model.dart';
 import 'auth/providers/auth_provider.dart';
@@ -351,7 +350,6 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
                 onOpenAiChat: () {
                   Navigator.push(context, MaterialPageRoute(builder: (_) => const AiChatScreen()));
                 },
-                onOpenServerDialog: () => ServerConnectionDialog.show(context, onConnected: _refreshAllData),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
